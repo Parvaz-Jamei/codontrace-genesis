@@ -16,8 +16,11 @@
   design (`PILOT_POPULATION_DESIGN`, generation model included) is decided
   and its digest is named in a verified pre-pilot `DEVIATIONS.md` entry.
   Smoke mode is blind: invariants and the fit run in memory, but no smoke
-  file, log line or error text holds a census, asexual or per-type count,
-  a fixation or loss generation, or a realised-w estimate. Kept pilot seed
+  file, log line or error text holds a census, asexual, per-type, births or
+  mothers count, a fixation or loss generation, a fit convergence flag or a
+  realised-w estimate (births are withheld because only mothers bear
+  offspring, so with m known a births series gives the asexual share; the
+  births checks still run in memory). Kept pilot seed
   files are re-verified on resume (a kept smoke seed is run again and must
   give the same bytes); killed or failed attempt copies are kept but are
   not part of the body digest; outputs are replaced atomically, and
@@ -60,6 +63,15 @@
   unchanged. The preregistration and claimgate log checks pin a checkpoint
   through the new entries, and the sexes-on toy E1 regression pins that pair
   a male were re-pinned by script without quoting the new values.
+- JR5 pilot runner, smoke blinding tightened: smoke seed rows and smoke
+  progress events no longer carry each generation's births, and the smoke
+  fit row, `populations.csv` and per-seed progress event no longer carry the
+  fit's convergence flag (both could give back the asexual share or early
+  fixation). Pilot-mode outputs and engine behaviour are unchanged. Any
+  deviations-log line naming a design digest outside a strict design line
+  is refused. A deviations-log entry records the change; both `record.json`
+  copies are refreshed and a checkpoint is pinned through it; the plan
+  digest and constants are unchanged.
 
 ## [0.3.0b31] — 2026-11-15
 

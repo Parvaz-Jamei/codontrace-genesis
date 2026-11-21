@@ -67,6 +67,8 @@ ACCEPTED_LOG_CHECKPOINTS: tuple[tuple[int, str], ...] = (
     (9117, "cf202b488e356206f6a19da7eeded08d43618b802c2f04adf815ff2b1abac98c"),
     # Through the 2026-11-21 male-never-mother entry (with the pilot-runner exposure entry before it).
     (14456, "400623c80a5858c7c71de56bef46d164822d1b614be15492fd3e3da9e3f6e4e9"),
+    # Through the 2026-11-21 entry on smoke outputs withholding births and the convergence flag.
+    (16366, "15c46c7879e36534894346980a74aa0092dfee9fa147ffc8c1e51d1687d02652"),
 )
 
 

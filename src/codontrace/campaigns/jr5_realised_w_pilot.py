@@ -41,9 +41,11 @@ digest in an entry that declares no pilot seed ran before it. The smoke mode
 (development and tests) runs any design on seeds outside every registered
 and sealed block, at a host N below the pilot's, and never produces a pilot
 decision. Smoke mode is blind: invariants and the fit are run in memory, but
-no smoke file, log line or error text holds a census, asexual or per-type
-count, a fixation or loss generation, or a realised-w estimate, so a design
-cannot be tuned on w.
+no smoke file, log line or error text holds a census, asexual, per-type,
+births or mothers count, a fixation or loss generation, a fit convergence
+flag or a realised-w estimate, so a design cannot be tuned on w. Births are
+withheld because only mothers bear offspring: with the sex ratio known, a
+births series gives the asexual share.
 
 Outputs, all under one output directory that may not lie in the prereg
 folder or the packaged constants: ``run.json`` (configuration, fixed at
@@ -170,6 +172,8 @@ DESIGN_DIGEST_LINE = re.compile(
     r"^- Realised-w pilot population design: `(jr5_e1_population_design:[0-9a-f]{64})`$", re.M
 )
 DESIGN_LINE_PREFIX = "- Realised-w pilot population design:"
+# Any log line holding this token must be a strict design line.
+DESIGN_DIGEST_TOKEN = "jr5_e1_population_design:"
 PRE_PILOT_LINE = "- Pilot seeds run before this entry: none."
 # Paths under the repo root the runner never writes into.
 _PROTECTED_RELDIRS = (PREREG_RELDIR, "src", "tests")
@@ -564,10 +568,14 @@ def verified_pilot_design_digest(root: str | Path | None = None) -> tuple[str, s
     named: list[tuple[str, str]] = []
     for entry in deviations_log_entries(text):
         found = DESIGN_DIGEST_LINE.findall(entry)
-        claimed = [line for line in entry.splitlines() if line.startswith(DESIGN_LINE_PREFIX)]
+        claimed = [
+            line for line in entry.splitlines() if line.startswith(DESIGN_LINE_PREFIX) or DESIGN_DIGEST_TOKEN in line
+        ]
         if len(claimed) != len(found):
             # A design line that is not exactly one 64-hex digest is refused, so
-            # a malformed later entry cannot leave an earlier design in force.
+            # a malformed later entry cannot leave an earlier design in force;
+            # so is any other line naming a design digest (indented, another
+            # prefix, inside prose), which the strict pattern would not read.
             raise ConfigurationError("a DEVIATIONS.md design line is malformed (it needs one 64-hex digest).")
         if len(found) > 1:
             raise ConfigurationError("a DEVIATIONS.md entry names more than one pilot population design.")
@@ -838,11 +846,13 @@ def census_row(
 
 
 # Keys a smoke (blind) generation row keeps on disk: pooled checks only, no
-# census, asexual or per-type count, so no series w could be fitted from.
+# census, asexual, per-type or births count, so no series w could be fitted
+# from. Births are left out because males place no offspring: with the sex
+# ratio known, the births series gives the asexual share. They stay in memory
+# for the births_present and census_is_thinned_offspring checks.
 SMOKE_ROW_KEYS = (
     "kind",
     "generation",
-    "births",
     "genome_lengths",
     "genome_length_founders",
     "ledger_residual",
@@ -1140,19 +1150,19 @@ def _fit_row(
     lost_at: int | None = None,
 ) -> dict[str, Any]:
     """The fit row. A lost population is not fitted. Smoke mode is blind: the fit runs, but the
-    row holds no estimate, no fixation or loss generation and no series."""
+    row holds no estimate, no convergence flag, no fixation or loss generation and no series."""
 
     if lost_at is None:
         log_w, fixed, lost, converged = fit_population(fit_module, spec, rows)
     else:
         log_w, fixed, lost, converged = None, None, None, False
     if mode != MODE_PILOT:
+        # No convergence flag either: an early stop can signal asexual fixation.
         return {
             "kind": "fit",
             "seed": seed,
             "log_w": None,
             "blinded": True,
-            "converged": converged,
             "population_lost_generation": lost_at,
         }
     return {
@@ -1322,9 +1332,9 @@ def _populations_csv(run_seeds: Sequence[int], fits: Mapping[int, Mapping[str, A
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\n")
     if mode != MODE_PILOT:
-        writer.writerow(["seed", "converged", "population_lost_generation"])
+        writer.writerow(["seed", "population_lost_generation"])
         for seed in run_seeds:
-            writer.writerow([seed, fits[seed]["converged"], fits[seed]["population_lost_generation"]])
+            writer.writerow([seed, fits[seed]["population_lost_generation"]])
         return buffer.getvalue().encode("utf-8")
     header = ["seed", "log_w", "fixed_generation", "lost_generation", "converged", "population_lost_generation"]
     writer.writerow(header)
@@ -1467,9 +1477,11 @@ def run_pilot(
                     _fh.write(_line(disk_row(row, mode)))
                     _fh.flush()
                     rows_written += 1
-                    shown: dict[str, Any] = {"seed": seed, "generation": row["generation"], "births": row["births"]}
-                    if mode == MODE_PILOT and row["kind"] == "generation":
-                        shown.update(census=row["census"], asexual=row["asexual"])
+                    shown: dict[str, Any] = {"seed": seed, "generation": row["generation"]}
+                    if mode == MODE_PILOT:
+                        shown["births"] = row["births"]
+                        if row["kind"] == "generation":
+                            shown.update(census=row["census"], asexual=row["asexual"])
                     event = "generation" if row["kind"] == "generation" else "population_lost"
                     progress.write(event, invariants_ok=checked, **shown)
 
@@ -1488,13 +1500,13 @@ def run_pilot(
                 "seed": seed,
                 "rows_written": rows_written,
                 "seconds": round(elapsed, 3),
-                "converged": fit_row["converged"],
                 "population_lost_generation": fit_row["population_lost_generation"],
                 "eta_seconds": round(remaining * (sum(durations) / len(durations)), 1),
                 "sha256": _sha256_file(final),
             }
             if mode == MODE_PILOT:
                 end_fields.update(
+                    converged=fit_row["converged"],
                     log_w=fit_row["log_w"],
                     fixed_generation=fit_row["fixed_generation"],
                     lost_generation=fit_row["lost_generation"],

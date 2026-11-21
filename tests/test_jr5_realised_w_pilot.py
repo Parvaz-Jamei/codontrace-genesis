@@ -631,7 +631,7 @@ def test_smoke_run_logs_progress_and_writes_a_manifest_with_digests(spec: P.Real
     assert end["rows_written"] == 5 and end["eta_seconds"] == 0.0 and "log_w" not in end
     lines = (out / "seeds" / f"seed-{SMOKE_SEED}.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(lines) == 5 and json.loads(lines[-1])["kind"] == "fit"
-    assert set(gens[0]) == {"ts", "event", "seed", "generation", "births", "invariants_ok"}
+    assert all(set(g) == {"ts", "event", "seed", "generation", "invariants_ok"} for g in gens)
     manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     for entry in manifest["files"]:
         assert hashlib.sha256((out / entry["path"]).read_bytes()).hexdigest() == entry["sha256"]
@@ -756,12 +756,27 @@ def test_cli_smoke_run_with_a_design_file(tmp_path: Path, capsys: pytest.Capture
 
 
 # Keys that would carry the asexual or census series (or counts by type) in smoke outputs.
+# Births and mothers count too (R51b-M1): only mothers bear offspring, so with m known they
+# give the asexual share; the fit's convergence flag can signal early fixation (R51b-L).
 _SERIES_KEYS = frozenset(
-    {"asexual", "census", "counts", "fixed_generation", "lost_generation", "generations", "thinned"}
+    {
+        "asexual",
+        "census",
+        "counts",
+        "fixed_generation",
+        "lost_generation",
+        "generations",
+        "thinned",
+        "births",
+        "mothers",
+        "converged",
+    }
 )
 _TYPE_KEYS = frozenset({"male", "female", "hermaphrodite"})
 # A count named next to a number in free text, or a printed dict of counts.
-_COUNT_TEXT = re.compile(r"(asexual|census|counts|male|female|hermaphrodite|offspring|of)\W{0,4}[0-9]|\{'")
+_COUNT_TEXT = re.compile(
+    r"(asexual|census|counts|male|female|hermaphrodite|offspring|births|mothers|of)\W{0,4}[0-9]|\{'"
+)
 
 
 def _series_leaks(value: Any, where: str) -> list[str]:
@@ -822,8 +837,9 @@ def test_smoke_outputs_hold_no_series_or_estimate(
 ) -> None:
     """Basis: smoke mode is blind (R50-M1a, R51-M1a): w can be fitted from the per-generation
     asexual count out of the census, so no smoke file may hold that series. Seed rows keep only
-    pooled checks (births, genome lengths, ledger, fee, discrete-step checks); the fit row has
-    log_w null and no arrays, fixation or loss generation; progress lines, populations.csv,
+    pooled checks (genome lengths, ledger, fee, discrete-step checks; births are withheld since
+    R51b-M1); the fit row has log_w null and no arrays, convergence flag, fixation or loss
+    generation; progress lines, populations.csv,
     run.json, manifest.json and the CLI's stdout carry none either. Failures list paths only."""
 
     chosen = smoke_design() if design == "overlapping" else discrete_design()
@@ -833,10 +849,10 @@ def test_smoke_outputs_hold_no_series_or_estimate(
     rows = [json.loads(x) for x in (out / "seeds/seed-20011.jsonl").read_text(encoding="utf-8").splitlines()]
     assert all(r["blinded"] is True for r in rows)
     assert set(rows[0]) <= set(P.SMOKE_ROW_KEYS) | {"blinded"}
-    assert set(rows[-1]) == {"kind", "seed", "log_w", "blinded", "converged", "population_lost_generation"}
+    assert set(rows[-1]) == {"kind", "seed", "log_w", "blinded", "population_lost_generation"}
     assert rows[-1]["log_w"] is None
     header = (out / "populations.csv").read_text(encoding="utf-8").splitlines()[0]
-    assert header == "seed,converged,population_lost_generation"
+    assert header == "seed,population_lost_generation"
     assert json.loads((out / "run.json").read_text(encoding="utf-8"))["blinded"] is True
     assert not (out / "result.json").exists()
     design_path = tmp_path / "design.json"
@@ -846,6 +862,55 @@ def test_smoke_outputs_hold_no_series_or_estimate(
     captured = capsys.readouterr()
     assert _series_leaks(json.loads(captured.out), "stdout") == [] and captured.err == ""
     assert _leaks(tmp_path / "cli") == []
+
+
+# Row fields a smoke generation row may vary over generations, and the value the invariants
+# force for every other kept field (R51b-M1).
+_SMOKE_FREE_FIELDS = frozenset({"kind", "generation", "ledger_residual", "blinded"})
+_SMOKE_FORBIDDEN = frozenset({"births", "census", "asexual", "mothers", "counts", "thinned", "converged"})
+
+
+@pytest.mark.parametrize("design", ["overlapping", "discrete"])
+def test_smoke_outputs_carry_no_births_census_asexual_or_mothers_series(
+    spec: P.RealisedWPilotSpec, tmp_path: Path, design: str
+) -> None:
+    """Basis (R51b-M1): with m = 0.5 and only mothers bearing offspring, expected births are
+    b * N * (a + (1 - a)(1 - m)) for asexual share a, so a births series gives a back per
+    generation; a mothers series does the same, and census/asexual are the fit inputs. A
+    successful smoke run (2 seeds, T 3) must therefore write none of them per generation:
+    SMOKE_ROW_KEYS holds none of births, census, asexual, mothers, counts, thinned, converged;
+    each generation row (4 per seed: g 0..3) keeps only SMOKE_ROW_KEYS + blinded, and every kept
+    field other than generation and ledger_residual holds the value the invariants force
+    (genome_lengths = [founder length], fee 0.0, parents_survived = newborns_removed =
+    capacity_refusals = 0 under the discrete model); each generation progress event (8 = 2 x 4)
+    has exactly ts, event, seed, generation and invariants_ok; no key named births or mothers
+    appears in any smoke file, and no file text holds a quoted births or mothers key."""
+
+    assert not set(P.SMOKE_ROW_KEYS) & _SMOKE_FORBIDDEN
+    chosen = smoke_design() if design == "overlapping" else discrete_design()
+    out = tmp_path / "series"
+    run_smoke(out, spec, seeds=[20011, 20012], design=chosen, horizon=3)
+    for seed in (20011, 20012):
+        rows = [json.loads(x) for x in (out / f"seeds/seed-{seed}.jsonl").read_text(encoding="utf-8").splitlines()]
+        gens = [r for r in rows if r["kind"] == "generation"]
+        assert [r["generation"] for r in gens] == [0, 1, 2, 3]
+        for row in gens:
+            assert set(row) <= set(P.SMOKE_ROW_KEYS) | {"blinded"} and not set(row) & _SMOKE_FORBIDDEN
+            forced = {k: v for k, v in row.items() if k not in _SMOKE_FREE_FIELDS}
+            assert forced.pop("genome_lengths") == [forced.pop("genome_length_founders")]
+            assert forced.pop("outcross_fee_atp") == 0.0
+            assert all(v == 0 for v in forced.values()) and set(forced) <= {
+                "parents_survived",
+                "newborns_removed",
+                "capacity_refusals",
+            }
+    gen_events = [e for e in events(out) if e["event"] == "generation"]
+    assert len(gen_events) == 8
+    assert all(set(e) == {"ts", "event", "seed", "generation", "invariants_ok"} for e in gen_events)
+    for path in sorted(p for p in out.rglob("*") if p.is_file()):
+        text = path.read_text(encoding="utf-8")
+        assert '"births"' not in text and '"mothers"' not in text, path.relative_to(out).as_posix()
+    assert _leaks(out) == []
 
 
 def test_a_failing_smoke_run_names_the_invariant_but_no_count(
@@ -927,12 +992,12 @@ def make_root(tmp_path: Path, appended: str | None) -> Path:
 
 
 def test_the_real_log_names_no_pilot_design() -> None:
-    """Basis: DEVIATIONS.md at this commit has seven entries and no design line (the
-    2026-11-21 pilot-runner entry records exposures but fixes no design), so the pin check
-    refuses and no pilot can run."""
+    """Basis: DEVIATIONS.md at this commit has eight entries and no design line (the
+    2026-11-21 pilot-runner entry records exposures and the smoke-births entry a blinding fix,
+    neither fixes a design), so the pin check refuses and no pilot can run."""
 
     text = (ROOT / P.DEVIATIONS_RELPATH).read_text(encoding="utf-8")
-    assert len(P.deviations_log_entries(text)) == 7
+    assert len(P.deviations_log_entries(text)) == 8
     assert not P.DESIGN_DIGEST_LINE.findall(text)
     with pytest.raises(ConfigurationError, match="no DEVIATIONS.md entry names a pilot population design"):
         P.verified_pilot_design_digest(ROOT)
@@ -1098,7 +1163,9 @@ def test_pilot_path_writes_the_decision_after_the_last_seed(
     """Basis: block 30001-30003 at N 20, T 3, with the fit stubbed to log 2 for all three: a
     constant sample has zero spread, so the 90% and 95% intervals are [log 2, log 2], inside
     [log 1.8, log 2.2] and excluding 0; the cell passes. run.json carries N 20 and T 3; the
-    decision is written once, after seed 30003."""
+    decision is written once, after seed 30003. Pilot mode is not blind: each of the 12
+    generation events (3 seeds x g 0..3) carries births, census and asexual, and each seed_end
+    the stub's convergence flag (True); smoke-only withholding does not reach the pilot."""
 
     root, spec = pilot_env
     out = tmp_path / "pilot"
@@ -1114,6 +1181,9 @@ def test_pilot_path_writes_the_decision_after_the_last_seed(
     assert result["cell"]["seeds"] == [30001, 30002, 30003] and result["confirmatory"] is False
     rows = (out / "seeds/seed-30003.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(rows) == 5 and json.loads(rows[-1])["blinded"] is False
+    gens = [e for e in events(out) if e["event"] == "generation"]
+    assert len(gens) == 12 and all({"births", "census", "asexual"} <= set(e) for e in gens)
+    assert [e["converged"] for e in events(out) if e["event"] == "seed_end"] == [True, True, True]
 
 
 def test_pilot_path_writes_no_decision_for_part_of_the_block(
@@ -1233,8 +1303,12 @@ def test_resume_refuses_a_kept_pilot_seed_file_that_would_not_be_written_again(
 
 @pytest.mark.parametrize(
     "edit",
-    [lambda r: r[:-1], lambda r: [r[0], {**r[1], "births": r[1]["births"] + 1}, *r[2:]], lambda r: [*r, r[-1]]],
-    ids=["no-fit-row", "edited-births", "extra-row"],
+    [
+        lambda r: r[:-1],
+        lambda r: [r[0], {**r[1], "genome_length_founders": r[1]["genome_length_founders"] + 1}, *r[2:]],
+        lambda r: [*r, r[-1]],
+    ],
+    ids=["no-fit-row", "edited-row", "extra-row"],
 )
 def test_resume_reruns_a_kept_smoke_seed_and_refuses_other_bytes(
     spec: P.RealisedWPilotSpec, tmp_path: Path, edit: Any
@@ -1550,7 +1624,8 @@ def test_a_population_with_no_offspring_is_lost_and_not_fitted(
     summary = run_smoke(out, spec, design=discrete_design())
     records = [json.loads(x) for x in _seed_file(out).read_text(encoding="utf-8").splitlines()]
     assert [r["kind"] for r in records] == ["generation", "generation", "population_lost", "fit"]
-    assert records[-1]["population_lost_generation"] == 2 and records[-1]["converged"] is False
+    assert records[-1]["population_lost_generation"] == 2 and "converged" not in records[-1]
+    assert "births" not in records[2] and set(records[2]) <= set(P.SMOKE_ROW_KEYS) | {"blinded"}
     assert summary["populations_lost"] == 1
     assert "population_lost" in [e["event"] for e in events(out)]
     run_smoke(out, spec, design=discrete_design())
@@ -1712,6 +1787,31 @@ def test_design_pin_refuses_a_malformed_design_line_after_a_valid_one(tmp_path: 
     good = smoke_design().digest()
     later = _entry(None, extra=f"- Realised-w pilot population design: `jr5_e1_population_design:{bad}`")
     later = later.replace("(test fixture)", "(test fixture, later)")
+    root = make_root(tmp_path, _entry(good) + later)
+    with pytest.raises(ConfigurationError, match="design line is malformed"):
+        P.verified_pilot_design_digest(root)
+
+
+@pytest.mark.parametrize(
+    "form",
+    [
+        "  - Realised-w pilot population design: `{d}`",
+        "- Pilot population design: `{d}`",
+        "- Note: the design `{d}` is the one used.",
+        "- Realised-w pilot population design: `{d}` ",
+    ],
+    ids=["indented", "other-prefix", "in-prose", "trailing-space"],
+)
+def test_design_pin_refuses_a_design_digest_outside_a_strict_design_line(tmp_path: Path, form: str) -> None:
+    """Basis (R51b, Info): the strict pattern reads only an exact design line, so a later entry
+    naming a well-formed digest in any other form (indented, another prefix, inside prose, a
+    trailing space) would be skipped and leave the earlier design in force. Any line holding
+    the design digest token must be a strict design line: each form is refused as malformed."""
+
+    good = smoke_design().digest()
+    other = discrete_design().digest()
+    assert other != good and P.DESIGN_DIGEST_TOKEN in other
+    later = _entry(None, extra=form.format(d=other)).replace("(test fixture)", "(test fixture, later)")
     root = make_root(tmp_path, _entry(good) + later)
     with pytest.raises(ConfigurationError, match="design line is malformed"):
         P.verified_pilot_design_digest(root)

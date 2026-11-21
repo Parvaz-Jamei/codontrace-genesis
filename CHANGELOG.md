@@ -68,8 +68,10 @@
   fit row, `populations.csv` and per-seed progress event no longer carry the
   fit's convergence flag (both could give back the asexual share or early
   fixation). Pilot-mode outputs and engine behaviour are unchanged. Any
-  deviations-log line naming a design digest outside a strict design line
-  is refused. A deviations-log entry records the change; both `record.json`
+  deviations-log line naming a design digest, or opening like a design line
+  (indented, without the colon, in another case), is refused unless it is a
+  strict design line. A broken lost-population marker in smoke mode is
+  tested to fail without its counts. A deviations-log entry records the change; both `record.json`
   copies are refreshed and a checkpoint is pinned through it; the plan
   digest and constants are unchanged.
 

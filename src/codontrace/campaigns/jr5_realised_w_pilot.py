@@ -172,8 +172,10 @@ DESIGN_DIGEST_LINE = re.compile(
     r"^- Realised-w pilot population design: `(jr5_e1_population_design:[0-9a-f]{64})`$", re.M
 )
 DESIGN_LINE_PREFIX = "- Realised-w pilot population design:"
-# Any log line holding this token must be a strict design line.
-DESIGN_DIGEST_TOKEN = "jr5_e1_population_design:"
+# Any log line holding this token, or opening like a design line (indented,
+# any case, with or without the colon), must be a strict design line.
+DESIGN_DIGEST_TOKEN = "jr5_e1_population_design"
+_DESIGN_LINE_OPENING = "- realised-w pilot population design"
 PRE_PILOT_LINE = "- Pilot seeds run before this entry: none."
 # Paths under the repo root the runner never writes into.
 _PROTECTED_RELDIRS = (PREREG_RELDIR, "src", "tests")
@@ -545,6 +547,12 @@ class PopulationDesign:
 PILOT_POPULATION_DESIGN: PopulationDesign | None = None
 
 
+def _claims_design(line: str) -> bool:
+    """True for a line that names or opens a design line, strict or not."""
+
+    return DESIGN_DIGEST_TOKEN in line or line.lstrip().lower().startswith(_DESIGN_LINE_OPENING)
+
+
 def verified_pilot_design_digest(root: str | Path | None = None) -> tuple[str, str]:
     """(design digest, entry heading) from the latest design line of the verified deviations log.
 
@@ -568,14 +576,13 @@ def verified_pilot_design_digest(root: str | Path | None = None) -> tuple[str, s
     named: list[tuple[str, str]] = []
     for entry in deviations_log_entries(text):
         found = DESIGN_DIGEST_LINE.findall(entry)
-        claimed = [
-            line for line in entry.splitlines() if line.startswith(DESIGN_LINE_PREFIX) or DESIGN_DIGEST_TOKEN in line
-        ]
+        claimed = [line for line in entry.splitlines() if _claims_design(line)]
         if len(claimed) != len(found):
             # A design line that is not exactly one 64-hex digest is refused, so
             # a malformed later entry cannot leave an earlier design in force;
-            # so is any other line naming a design digest (indented, another
-            # prefix, inside prose), which the strict pattern would not read.
+            # so is any other line naming a design digest or opening like a
+            # design line (indented, no colon, another prefix, inside prose),
+            # which the strict pattern would not read.
             raise ConfigurationError("a DEVIATIONS.md design line is malformed (it needs one 64-hex digest).")
         if len(found) > 1:
             raise ConfigurationError("a DEVIATIONS.md entry names more than one pilot population design.")

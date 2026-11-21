@@ -913,6 +913,34 @@ def test_smoke_outputs_carry_no_births_census_asexual_or_mothers_series(
     assert _leaks(out) == []
 
 
+def test_a_broken_lost_marker_in_smoke_names_the_invariant_but_no_count(
+    spec: P.RealisedWPilotSpec, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Basis (R51b-L4): a population with no offspring must still have lost every parent. With
+    generation 2 of the discrete model patched to leave no organism but report one surviving
+    parent, check_lost breaks at generation 2; in smoke mode the exception, the progress log's
+    failed event (error and traceback) and the kept failed-1 rows name the invariant and the
+    generation but never the marker's counts or a printed dict."""
+
+    real = P._discrete_step
+
+    def step(arm: Any, generation: int, host_n: int, seed: int) -> dict[str, int]:
+        if generation < 2:
+            return real(arm, generation, host_n, seed)
+        arm.runner.population = dataclasses.replace(arm.runner.population, organisms=())
+        return {"births": 0, "parents_survived": 1, "newborns_removed": 0, "capacity_refusals": 0, "thinned": 0}
+
+    monkeypatch.setattr(P, "_discrete_step", step)
+    out = tmp_path / "lost-broken"
+    with pytest.raises(P.PilotInvariantError) as info:
+        run_smoke(out, spec, design=discrete_design())
+    assert str(info.value) == "invariant parents_removed broke at generation 2 (details withheld: blind run)"
+    failed = events(out)[-1]
+    assert failed["event"] == "failed" and "parents_survived" not in failed["error"]
+    assert (out / "seeds" / f"seed-{SMOKE_SEED}.jsonl.failed-1").is_file()
+    assert _leaks(out) == []
+
+
 def test_a_failing_smoke_run_names_the_invariant_but_no_count(
     spec: P.RealisedWPilotSpec, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -1799,19 +1827,41 @@ def test_design_pin_refuses_a_malformed_design_line_after_a_valid_one(tmp_path: 
         "- Pilot population design: `{d}`",
         "- Note: the design `{d}` is the one used.",
         "- Realised-w pilot population design: `{d}` ",
+        "- Realised-w pilot population design `{d}`",
+        "  - Realised-w pilot population design `{d}`",
+        "- Realised-w pilot population design: `{dn}`",
+        "- realised-w pilot population design: `{d}`",
+        "- Realised-w pilot population design: not decided",
+        "  - Realised-w pilot population design: not decided",
+        "- Realised-w pilot population design not decided",
     ],
-    ids=["indented", "other-prefix", "in-prose", "trailing-space"],
+    ids=[
+        "indented",
+        "other-prefix",
+        "in-prose",
+        "trailing-space",
+        "no-colon",
+        "indented-no-colon",
+        "token-no-colon",
+        "lower-case",
+        "no-digest",
+        "indented-no-digest",
+        "no-colon-no-digest",
+    ],
 )
 def test_design_pin_refuses_a_design_digest_outside_a_strict_design_line(tmp_path: Path, form: str) -> None:
     """Basis (R51b, Info): the strict pattern reads only an exact design line, so a later entry
     naming a well-formed digest in any other form (indented, another prefix, inside prose, a
-    trailing space) would be skipped and leave the earlier design in force. Any line holding
-    the design digest token must be a strict design line: each form is refused as malformed."""
+    trailing space, no colon after the label, indented with no colon, the token without its
+    colon, a lower-case label, a label with no digest, flush, indented or without the colon) would be skipped and leave the earlier
+    design in force (R51b-L3). Any line holding the design digest token, or opening like a design
+    line, must be a strict design line: each form is refused as malformed."""
 
     good = smoke_design().digest()
     other = discrete_design().digest()
     assert other != good and P.DESIGN_DIGEST_TOKEN in other
-    later = _entry(None, extra=form.format(d=other)).replace("(test fixture)", "(test fixture, later)")
+    no_colon = other.replace(P.DESIGN_DIGEST_TOKEN + ":", P.DESIGN_DIGEST_TOKEN + "-")
+    later = _entry(None, extra=form.format(d=other, dn=no_colon)).replace("(test fixture)", "(test fixture, later)")
     root = make_root(tmp_path, _entry(good) + later)
     with pytest.raises(ConfigurationError, match="design line is malformed"):
         P.verified_pilot_design_digest(root)

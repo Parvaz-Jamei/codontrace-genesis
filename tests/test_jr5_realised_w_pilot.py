@@ -1032,19 +1032,22 @@ LOG_BYTES_BEFORE_DESIGN = 21316
 
 
 def test_the_real_log_pins_the_pilot_design() -> None:
-    """Basis: DEVIATIONS.md at this commit has eleven entries; only the last (2026-11-28, pilot
-    population design) has a design line, and it names PILOT_POPULATION_DESIGN's digest and
-    declares no pilot seed ran before it. Expected: one strict design line in the whole log, and
-    the verified pin equals the runner's design digest, from that entry."""
+    """Basis: DEVIATIONS.md at this commit has twelve entries; only the eleventh (2026-11-28,
+    pilot population design) has a design line, and it names PILOT_POPULATION_DESIGN's digest
+    and declares no pilot seed ran before it. The twelfth (2026-11-28, extinction before T)
+    names no design, so the design pin stays with the eleventh. Expected: one strict design line
+    in the whole log, in entries[-2], and the verified pin equals the runner's design digest,
+    from that entry."""
 
     text = (ROOT / P.DEVIATIONS_RELPATH).read_text(encoding="utf-8")
     entries = P.deviations_log_entries(text)
-    assert len(entries) == 11
+    assert len(entries) == 12
     pinned = P.PILOT_POPULATION_DESIGN
     assert pinned is not None
     assert P.DESIGN_DIGEST_LINE.findall(text) == [pinned.digest()]
-    assert P.DESIGN_DIGEST_LINE.findall(entries[-1]) == [pinned.digest()]
-    assert P.PRE_PILOT_LINE in entries[-1].splitlines()
+    assert P.DESIGN_DIGEST_LINE.findall(entries[-2]) == [pinned.digest()]
+    assert P.PRE_PILOT_LINE in entries[-2].splitlines()
+    assert not P.DESIGN_DIGEST_LINE.findall(entries[-1])
     assert P.verified_pilot_design_digest(ROOT) == (
         pinned.digest(),
         "## 2026-11-28: realised-w pilot population design fixed before any pilot seed",
@@ -1803,22 +1806,60 @@ def test_pilot_path_runs_the_discrete_model_and_keeps_the_rows_on_resume(
     assert [e["event"] for e in events(out)].count("seed_kept") == 3
 
 
-def test_pilot_path_writes_no_decision_when_a_population_is_lost(
+def test_pilot_path_counts_lost_populations_as_exclusions_toward_the_cap(
     discrete_pilot_env: tuple[Path, P.RealisedWPilotSpec], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Basis: a lost population is not a fit input and the E1 cell rule needs every seed of the
-    block, so no decision is written (no_decision event); a resume re-checks the kept file with
-    its population_lost record and keeps it."""
+    """Basis: DEVIATIONS.md entry of 2026-11-28 on extinction before T: a population lost before
+    the horizon is an exclusion counted toward the 20% cap. In the synthetic block of 3 seeds
+    the cap is 0.2 x 3 = 0.6, so even one extinct population breaches it. Here every seed is
+    lost at generation 2 (before T = 3). Expected: a decision is written (no no_decision event),
+    all 3 seeds are excluded and named extinct, the cap is exceeded, there is no TOST (fewer
+    than 2 kept), and the pilot fails; a resume re-checks the kept files and keeps them."""
 
     _lost_at_two(monkeypatch)
     root, pspec = discrete_pilot_env
     out = tmp_path / "pilot"
     summary = P.run_pilot(out, root=root, spec=pspec)
-    assert summary["decision_written"] is False and summary["populations_lost"] == 3
-    assert not (out / "result.json").exists() and "no_decision" in [e["event"] for e in events(out)]
+    assert summary["decision_written"] is True and summary["populations_lost"] == 3
+    assert summary["pilot_passed"] is False and summary["ratio_ci90"] is None
+    kinds = [e["event"] for e in events(out)]
+    assert "no_decision" not in kinds and "decision" in kinds
+    decision = [e for e in events(out) if e["event"] == "decision"][-1]
+    assert decision["excluded"] == 3 and decision["cap_exceeded"] is True
+    result = json.loads((out / "result.json").read_text(encoding="utf-8"))
+    cell = result["cell"]
+    assert cell["extinct_seeds"] == [30001, 30002, 30003] == cell["excluded_seeds"]
+    assert cell["exclusion_cap_exceeded"] is True and cell["tost"] is None and cell["n_used"] == 0
+    assert result["pilot_passed"] is False and cell["passed"] is False
     (out / "manifest.json").unlink()
     P.run_pilot(out, root=root, spec=pspec)
     assert [e["event"] for e in events(out)].count("seed_kept") == 3
+
+
+def test_pilot_path_one_lost_population_of_three_still_breaches_the_cap(
+    discrete_pilot_env: tuple[Path, P.RealisedWPilotSpec], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Basis: with 3 seeds the cap is 0.6 populations, so a single extinct population (1 > 0.6)
+    fails the pilot even though the other two are fitted at log 2. Expected: excluded and
+    extinct seeds are [30002], the cap is exceeded and the pilot fails; the two kept seeds
+    give a TOST with n = 2."""
+
+    real = P._discrete_step
+
+    def step(arm: Any, generation: int, host_n: int, seed: int) -> dict[str, int]:
+        if seed != 30002 or generation < 2:
+            return real(arm, generation, host_n, seed)
+        arm.runner.population = dataclasses.replace(arm.runner.population, organisms=())
+        return {"births": 0, "parents_survived": 0, "newborns_removed": 0, "capacity_refusals": 0, "thinned": 0}
+
+    monkeypatch.setattr(P, "_discrete_step", step)
+    root, pspec = discrete_pilot_env
+    out = tmp_path / "pilot"
+    summary = P.run_pilot(out, root=root, spec=pspec)
+    assert summary["populations_lost"] == 1 and summary["pilot_passed"] is False
+    cell = json.loads((out / "result.json").read_text(encoding="utf-8"))["cell"]
+    assert cell["extinct_seeds"] == [30002] == cell["excluded_seeds"]
+    assert cell["exclusion_cap_exceeded"] is True and cell["tost"]["n"] == 2 and cell["passed"] is False
 
 
 def _discrete_row(**kw: Any) -> dict[str, Any]:

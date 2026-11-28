@@ -1034,17 +1034,26 @@ def test_deviations_log_starts_at_the_record_of_the_lock() -> None:
 
 
 def test_no_jr5_run_output_is_committed() -> None:
-    """No committed run output belongs to JR5, which backs the "no JR5 run" line in DEVIATIONS.md.
+    """No committed run output belongs to JR5 except the declared realised-w pilot.
 
     Basis: run outputs in this repository live under runs/<name>/; a JR5 run
     would add files there. The DEVIATIONS.md run line is a declaration; this
-    checks the part of it the repository can show.
-    Expected: no tracked path under runs/ contains "jr5" in any case.
+    checks the part of it the repository can show. The realised-w pilot
+    (never confirmatory) ran on 2026-11-28 and its blinded outputs may be
+    committed under runs/jr5-realised-w-pilot/ only once the deviations log
+    declares that pilot seeds ran (the entry on extinction before T).
+    Expected: every tracked path under runs/ containing "jr5" in any case
+    lies under runs/jr5-realised-w-pilot/, and if any does, the log declares
+    the pilot run.
     """
 
     listed = _git("ls-files", "runs")
     assert listed.returncode == 0, listed.stderr
-    assert [p for p in listed.stdout.splitlines() if "jr5" in p.lower()] == []
+    jr5 = [p for p in listed.stdout.splitlines() if "jr5" in p.lower()]
+    assert [p for p in jr5 if not p.startswith("runs/jr5-realised-w-pilot/")] == []
+    if jr5:
+        log = (ROOT / "docs" / "prereg" / "jr5" / "DEVIATIONS.md").read_text(encoding="utf-8")
+        assert "- Pilot seeds run before this entry: 13201-13240" in log
 
 
 def test_ci_runs_the_pin_tests_with_full_history() -> None:

@@ -2,13 +2,17 @@
 
 ## Unreleased
 
-- JR5 discrete census (`discrete_uniform_census`): mate search is locked
+## [0.3.0b32] — 2026-11-28
+
+Research-beta cut. Does not recut `0.3.0b4` through `0.3.0b31`.
+
+- JR5 discrete census (`discrete_uniform_census`, PR #141): mate search is locked
   (`DISCRETE_CENSUS_MATE_SEARCH`: global search, no per-generation outcross
   mate cap, chamber wait 2 ticks, timeout `fail`); any discrete design with
   another value is refused. Recorded in a pre-pilot `DEVIATIONS.md` entry;
   plan digest and constants unchanged.
 
-- JR5 realised-w pilot population design pinned (`PILOT_POPULATION_DESIGN`,
+- JR5 realised-w pilot population design pinned (PR #142, `PILOT_POPULATION_DESIGN`,
   digest `jr5_e1_population_design:bd493d5b...`, named in a pre-pilot
   `DEVIATIONS.md` entry): discrete census, max-age death after 2 ticks,
   brood 6, one reproduction event per lifetime, census re-endowment to
@@ -23,7 +27,7 @@
   that an early default-off digest helper ran reserved seeds 0 and 7
   (digests only, never used).
 
-- Red Queen claim flag aligned with the JR5 claim path: `red_queen_proved` is
+- Red Queen claim flag aligned with the JR5 claim path (PR #141): `red_queen_proved` is
   a default claim flag, not a permanent invariant. Records that never decide
   the claim (host-parasite analytics, calibration and metrics results, the
   T01-T12 experiment manifests) still record False and refuse True, now
@@ -32,7 +36,7 @@
   recomputes a positive JR5 verdict, conditions (a) to (e) of
   `RED_QUEEN_CLAIM_PATH.md`, bound to the bundle.
 
-- Engine and runner options for the JR5 discrete census model, all off by
+- Engine and runner options for the JR5 discrete census model (PR #141), all off by
   default (with them off, engine outputs and sealed replays equal main
   3ca25fc, pinned by default-off digest tests on seeds 20011 and 20013):
   `brood_size` (b children per reproduction event, each its own meiosis,
@@ -47,7 +51,7 @@
   brood needs a soft carrying capacity of at least (1 + b) N. The mate
   search lock (OD-B3) above applies to every discrete design.
 
-- JR5 realised-w pilot runner (`codontrace.campaigns.jr5_realised_w_pilot`,
+- JR5 realised-w pilot runner (PR #140, `codontrace.campaigns.jr5_realised_w_pilot`,
   PREREG section 7): reads every pilot setting from the locked constants and
   refuses any that disagrees with E1; seed guards (pilot block only in pilot
   mode; smoke seeds outside every registered and sealed block) and an output
@@ -77,8 +81,7 @@
   when N or fewer; no offspring ends the population, which is not a fit
   input), any birth refused at the soft carrying capacity stops the run,
   world side >= ceil(sqrt(3N)), and the chamber timeout policy derived from
-  the registered unmated-outcrosser rule (`fail`). The pilot design is not
-  set (`PILOT_POPULATION_DESIGN` is None). A malformed design line in the
+  the registered unmated-outcrosser rule (`fail`). A malformed design line in the
   deviations log (not exactly one 64-hex digest) is refused rather than
   skipped. No pilot seed has been run.
 - Tests: `test_r10_panel_execution_form_mismatch_with_actual_command` starts
@@ -108,7 +111,7 @@
   unchanged. The preregistration and claimgate log checks pin a checkpoint
   through the new entries, and the sexes-on toy E1 regression pins that pair
   a male were re-pinned by script without quoting the new values.
-- JR5 pilot runner, smoke blinding tightened: smoke seed rows and smoke
+- JR5 pilot runner, smoke blinding tightened (PR #140): smoke seed rows and smoke
   progress events no longer carry each generation's births, and the smoke
   fit row, `populations.csv` and per-seed progress event no longer carry the
   fit's convergence flag (both could give back the asexual share or early

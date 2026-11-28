@@ -205,6 +205,14 @@ python -m pip install -e ".[dev,research,causal,qd]"
 python -c "import codontrace; print(codontrace.__version__)"
 ```
 
+A PyPI install contains the library only. The pre-registered experiments
+(HARD_EXPERIMENT_01 to 03), their committed result files, the print-only
+scripts in `examples/`, and the test suite read files from `docs/`,
+`examples/` and `tests/`, so they need a clone of this repository, and
+commands that use them should be run from the repository root. For example,
+`python examples/genesis_hard_experiment_01.py` fails with "missing
+preregistration file" in a wheel-only environment.
+
 Do not treat the version tuple as a phase fence, and do not tag or publish from a red or queued CI.
 
 ---

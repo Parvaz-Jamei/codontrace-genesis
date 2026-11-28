@@ -18,10 +18,13 @@ python -m pip install -e ".[dev]"
 
 ## Required checks
 
+These are the commands that CI runs (see `.github/workflows/ci.yml`). The full
+`pytest` run takes a long time; CI runs it on Python 3.11 to 3.14.
+
 ```bash
-python -m ruff check .
-python -m ruff format --check .
-python -m mypy src/codontrace examples
+python -m ruff check src tests scripts
+python -m mypy --strict --platform linux src
+lint-imports --no-cache
 python -m pytest
 python -m build
 python -m twine check dist/*

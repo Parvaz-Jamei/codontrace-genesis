@@ -1,0 +1,423 @@
+{
+ "body_digest": "jr5_realised_w_pilot_body:59655972df5ec805a7c5b9b7542dd91a473d48288001a8ca56f9087228206232",
+ "files": [
+  {
+   "bytes": 1398,
+   "path": "populations.csv",
+   "sha256": "02023a25078ab2475d62169b2bf1a2a6c3465908ce736a25a292b83b304f1b65"
+  },
+  {
+   "bytes": 130259,
+   "path": "progress.log",
+   "sha256": "7d43a72c75dea729258168ca2678c3fb3d869486d167ffb147a7b563f870014e"
+  },
+  {
+   "bytes": 2268,
+   "path": "result.json",
+   "sha256": "101ba7d4d7e4db1255ca817de410673993e61def007de8fa4fa6dfcb7851c9a5"
+  },
+  {
+   "bytes": 4355,
+   "path": "run.json",
+   "sha256": "92f346757826173dd2fe4bf74b73937c820c62871f3ad30c3e7d91f705bf12f5"
+  },
+  {
+   "bytes": 2223,
+   "path": "seeds/seed-13201.jsonl",
+   "sha256": "1aa6d7ae7083e6dc148e47e931ebeca236c787da1fb7dbaf15f9d0016c9b23be"
+  },
+  {
+   "bytes": 2224,
+   "path": "seeds/seed-13202.jsonl",
+   "sha256": "afdb07a92527d3d05e4c47f38ae7abdb4ecf87f6d846d6bcd313b92c79304272"
+  },
+  {
+   "bytes": 2226,
+   "path": "seeds/seed-13203.jsonl",
+   "sha256": "ccf5e2830652f3fbe5e940a058cc57cf0f164f563e554737f40e24b00c0d4fbf"
+  },
+  {
+   "bytes": 2224,
+   "path": "seeds/seed-13204.jsonl",
+   "sha256": "f4d6fadb72864ebd0230479942be40e01490da3c86c6485b0b6606dadefd7e5b"
+  },
+  {
+   "bytes": 2227,
+   "path": "seeds/seed-13205.jsonl",
+   "sha256": "6a4ee76183daa2ce0c3c228c4d48826fbbc8bb68e1fa53d1a937e0e07a8c1ba3"
+  },
+  {
+   "bytes": 2227,
+   "path": "seeds/seed-13206.jsonl",
+   "sha256": "a3e7b4f36d8a52e42a2c810eb918b13116931e95c35b7966bb50bf4da2987435"
+  },
+  {
+   "bytes": 2225,
+   "path": "seeds/seed-13207.jsonl",
+   "sha256": "2f4bef61211e74a528269549ed805a58f1f6e014ea22adcc20c22225c57b05d5"
+  },
+  {
+   "bytes": 2227,
+   "path": "seeds/seed-13208.jsonl",
+   "sha256": "d9e9b4cd343938d7f472aa92a95473f10f9b2f58cab81c27ebd8a590c3462c03"
+  },
+  {
+   "bytes": 2226,
+   "path": "seeds/seed-13209.jsonl",
+   "sha256": "6dec5a088dea48f342b13daf3ecd66540f2bb545d2ea1f959724b047ae7f70cc"
+  },
+  {
+   "bytes": 2227,
+   "path": "seeds/seed-13210.jsonl",
+   "sha256": "69ed46986fd27a59d254ff48479beb751677649fbc56406595c1bfcffbb8075d"
+  },
+  {
+   "bytes": 2226,
+   "path": "seeds/seed-13211.jsonl",
+   "sha256": "9845287fbd3d6cc9bf4321dc45c8335f28fcefe60541516fbca7ab9e2fdc2e66"
+  },
+  {
+   "bytes": 2225,
+   "path": "seeds/seed-13212.jsonl",
+   "sha256": "5cfe12b956d473a58baf8945dc2126e4f112a2e29acc56d82bda45414f236bc1"
+  },
+  {
+   "bytes": 2225,
+   "path": "seeds/seed-13213.jsonl",
+   "sha256": "a910eb442ebc48ad4a4685e7fff7d2e2da9b05fb10f5f5e17b8d7121a8890264"
+  },
+  {
+   "bytes": 2228,
+   "path": "seeds/seed-13214.jsonl",
+   "sha256": "73a72c794d2a52894ef6b107649bea620c116fb70441793099107d13d2fb3b00"
+  },
+  {
+   "bytes": 2223,
+   "path": "seeds/seed-13215.jsonl",
+   "sha256": "3689a3a2ceba3362a840749c2569f9199e864e533422fd5d0cdce1b5e150d19a"
+  },
+  {
+   "bytes": 2226,
+   "path": "seeds/seed-13216.jsonl",
+   "sha256": "2aefb257269e7b731ef3b993eabcefb160dd2ed9942f0555d7dd584af99b65be"
+  },
+  {
+   "bytes": 2223,
+   "path": "seeds/seed-13217.jsonl",
+   "sha256": "0fd03a84a2669f6e2de4248ae30781dcd578c05653c123e48f7860482139c68b"
+  },
+  {
+   "bytes": 2227,
+   "path": "seeds/seed-13218.jsonl",
+   "sha256": "e09f68de72a2c724f06686fe5b1ac69c49140c62219b66aaed12788d216db17f"
+  },
+  {
+   "bytes": 2205,
+   "path": "seeds/seed-13219.jsonl",
+   "sha256": "2fe9771ee4055a25c6ebf70671cd7117195860196f4b5ac2422c5208c767247b"
+  },
+  {
+   "bytes": 2223,
+   "path": "seeds/seed-13220.jsonl",
+   "sha256": "1eee1c6edb5e260fe9d4d0758a2d8d7c0e8e2851d45e95d172085dbc5aba3cc6"
+  },
+  {
+   "bytes": 2225,
+   "path": "seeds/seed-13221.jsonl",
+   "sha256": "9c246493c2f090a6d18eed7f2545db550f3d29fd74a4b71d1ec8e3ff9d3cb576"
+  },
+  {
+   "bytes": 2224,
+   "path": "seeds/seed-13222.jsonl",
+   "sha256": "146f20befc1dff7314c80edb99bd5f74c27b9abdc69359b5fd0b43705ca1f067"
+  },
+  {
+   "bytes": 2226,
+   "path": "seeds/seed-13223.jsonl",
+   "sha256": "4b9e6fc250a53ffcb145f353f00969b96238ca7a763972f6598cb24e5a200750"
+  },
+  {
+   "bytes": 2226,
+   "path": "seeds/seed-13224.jsonl",
+   "sha256": "67e6974b8fbc3e604fd1532188db4d9b1bb09456a8877944d5fb1c754b115156"
+  },
+  {
+   "bytes": 2225,
+   "path": "seeds/seed-13225.jsonl",
+   "sha256": "d9eac0e4851643132bb40fde443c6cc7a4083d643664cb7432ceb7a81f176587"
+  },
+  {
+   "bytes": 2224,
+   "path": "seeds/seed-13226.jsonl",
+   "sha256": "23a97f69148035a9176ab768c7b3242129cd1b06637841010ddaa510baabb70b"
+  },
+  {
+   "bytes": 2226,
+   "path": "seeds/seed-13227.jsonl",
+   "sha256": "4cd74523236023f87434cee55a6abece38d2650f7a402f3de6efa2ea74f3e144"
+  },
+  {
+   "bytes": 2225,
+   "path": "seeds/seed-13228.jsonl",
+   "sha256": "1750470b9480127e972881ff3cd175d1f044481ee1e1e53e25aea091e04edefc"
+  },
+  {
+   "bytes": 2226,
+   "path": "seeds/seed-13229.jsonl",
+   "sha256": "a2c8c58d4569131e19f8f809c4437e33720a0c2723c5574c3ab2be3759163c1e"
+  },
+  {
+   "bytes": 2227,
+   "path": "seeds/seed-13230.jsonl",
+   "sha256": "d9808242f11fddf6a86626ae8aa3f68fac09375d5f012e0d643a21f9bbf412a3"
+  },
+  {
+   "bytes": 2226,
+   "path": "seeds/seed-13231.jsonl",
+   "sha256": "5f4076b9578c90f96d417d1d6390949fd732aadc552c15e6c7ff517ac4722b37"
+  },
+  {
+   "bytes": 2228,
+   "path": "seeds/seed-13232.jsonl",
+   "sha256": "82a378f4bdb7c39cb1422b463a593f75e2fe7e5fcbbe1446caa40b66b75214c4"
+  },
+  {
+   "bytes": 2226,
+   "path": "seeds/seed-13233.jsonl",
+   "sha256": "ab5e65881089e74838a08fbf061d4493678ba07dd193093250c81dbe60a3189a"
+  },
+  {
+   "bytes": 2224,
+   "path": "seeds/seed-13234.jsonl",
+   "sha256": "3357007b5c0a6303d5495a54f486bae7d7e7a5d7f279f040017087caecc393d9"
+  },
+  {
+   "bytes": 2225,
+   "path": "seeds/seed-13235.jsonl",
+   "sha256": "ba0efecdca64ea0f3c72bc3aadfbf0bdbea12a5a2f438751a1f9bd16bbf7fd31"
+  },
+  {
+   "bytes": 2226,
+   "path": "seeds/seed-13236.jsonl",
+   "sha256": "e3a5e866b339a45c721e22f03940d8221af704df6de55b18c381269202a1a621"
+  },
+  {
+   "bytes": 2225,
+   "path": "seeds/seed-13237.jsonl",
+   "sha256": "ff601fa87417ddc8c80c0e001a71aa81f2b65f90f20b76bf7abe96074a0ce2f1"
+  },
+  {
+   "bytes": 2225,
+   "path": "seeds/seed-13238.jsonl",
+   "sha256": "513ef36c18ee337b14b1d65edf3d02bb7a99a43e96e067a8386cf2d9c3c9bbe4"
+  },
+  {
+   "bytes": 2225,
+   "path": "seeds/seed-13239.jsonl",
+   "sha256": "648d2ec6a01429ff11f35694d9b4021bffebb7146fe3ca7bf91a38048feb36e2"
+  },
+  {
+   "bytes": 2226,
+   "path": "seeds/seed-13240.jsonl",
+   "sha256": "8f1a2e303ea50afeeed1f35d5d44d5661880d16b45fef45bb8386f3f9881c4b6"
+  }
+ ],
+ "run": {
+  "blinded": false,
+  "design": {
+   "basal_runtime_atp_cost": 0.05,
+   "birth_atp": 48.0,
+   "brood_size": 6,
+   "census_reendowment": true,
+   "chamber_max_birth_wait_ticks": 2,
+   "chamber_timeout_policy": "fail",
+   "enable_max_age_death": true,
+   "food_patches": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     3,
+     0
+    ],
+    [
+     3,
+     1
+    ]
+   ],
+   "founder_spatial_policy": "food_patch_interleaved",
+   "founder_windows": [
+    "000000",
+    "000001",
+    "001000",
+    "001001"
+   ],
+   "generation_model": "discrete_uniform_census",
+   "label": "jr5-e1-pilot-discrete-census-b6",
+   "mate_search_radius": null,
+   "mating_locus_lock": true,
+   "max_age_ticks": 2,
+   "max_reproduction_events_per_lifetime": 1,
+   "outcross_mates_per_generation_cap": null,
+   "passage_refill_mode": "generation_boundary_resource_bolus",
+   "resource_bolus_amount": 20.0,
+   "soft_k_multiple": 7.0,
+   "world_size": 38
+  },
+  "design_digest": "jr5_e1_population_design:bd493d5bf37018c08613cfa843c1cc76f2755327266c4c869e558acb87059ae0",
+  "fit_sha256": "1fecda121b2dae21e680f95d2ae0fc6671fd82452773b1ad399f92a4b86b2118",
+  "git_head": "d5c1a3a626549c0a9f131849a26f1e439c78f5e2",
+  "horizon": 5,
+  "host_n": 200,
+  "mode": "pilot",
+  "numpy": "2.5.4",
+  "python": "3.13.5",
+  "schema": "jr5_realised_w_pilot_run_v1",
+  "seeds": [
+   13201,
+   13202,
+   13203,
+   13204,
+   13205,
+   13206,
+   13207,
+   13208,
+   13209,
+   13210,
+   13211,
+   13212,
+   13213,
+   13214,
+   13215,
+   13216,
+   13217,
+   13218,
+   13219,
+   13220,
+   13221,
+   13222,
+   13223,
+   13224,
+   13225,
+   13226,
+   13227,
+   13228,
+   13229,
+   13230,
+   13231,
+   13232,
+   13233,
+   13234,
+   13235,
+   13236,
+   13237,
+   13238,
+   13239,
+   13240
+  ],
+  "spec": {
+   "bounds": [
+    1.8,
+    2.2
+   ],
+   "ci_level": 0.9,
+   "constants_sha256": "e27d3d9eae739097b6fa712ba6ae4f12f568c3479197c67db27bef7439fab026",
+   "engine_config": {
+    "arm_differences": [
+     "outcross_locus",
+     "mating_type_set"
+    ],
+    "closed_loop_hp_life": {
+     "outcross_enabled": true,
+     "outcross_runtime_atp": 0.0,
+     "selfing_birth_atp_endowment": 0.0
+    },
+    "delayed_selfing": false,
+    "diploid_meiosis_all_host_arms": true,
+    "engine_dependencies": {
+     "diploid_fertilisation": {
+      "branch": "fix/diploid-fertilisation",
+      "bug": "diploid_meiosis_halves_genome_length_each_generation",
+      "engine_test": "tests/test_diploid_fertilisation.py::test_genome_length_is_conserved_over_many_generations",
+      "merge_commit": "4400e07b9a16a824437af3dd6afa0fb35de7837f",
+      "must_be_merged_before": "any_jr5_arm_including_pilot",
+      "required_engine_test": "genome_length_conserved_over_at_least_3_generations"
+     },
+     "sex_fixed_for_life": {
+      "branch": "jr5/phase2b-self-mode",
+      "engine_test": "tests/test_jr5_phase2b_self_mode.py::test_no_organism_ever_changes_sex_over_many_ticks"
+     }
+    },
+    "mating_type_set": {
+     "obligate_outcross": [
+      "hermaphrodite",
+      "male"
+     ],
+     "obligate_self": [
+      "hermaphrodite"
+     ]
+    },
+    "other_settings_shared": true,
+    "outcross_locus": {
+     "obligate_outcross": "001",
+     "obligate_self": "000"
+    },
+    "sex_fixed_for_life": {
+     "depends_on": "phase_2b_fix",
+     "engine_test": "tests/test_jr5_phase2b_self_mode.py::test_no_organism_ever_changes_sex_over_many_ticks",
+     "engine_test_asserts": "zero_mating_type_changes_over_multi_tick_run",
+     "rule": "assigned_once_at_birth_or_founding_from_run_seed_and_organism_id"
+    },
+    "sexual_recombination": {
+     "diploid_meiosis": true,
+     "enabled": true,
+     "hermaphrodite_selfing": true,
+     "mating_types_enabled": true,
+     "pairing_policy": "birth_chamber",
+     "sex_assignment": "random_at_birth",
+     "two_fold_cost_sex": false
+    },
+    "single_manipulated_factor": "mating_system",
+    "unmated_outcrosser": "refused_no_selfing_at_timeout"
+   },
+   "fit_implementation": "tests/_jr5_e1_fit.py",
+   "fit_max_iter": 100,
+   "fit_tol": 1e-10,
+   "founder_share": 0.2,
+   "horizon": 5,
+   "host_n": 200,
+   "max_ledger_residual": 1e-09,
+   "max_reruns_after_fix": 1,
+   "on_fail": "instrument_failure_unless_engine_defect_shown_by_failing_engine_test",
+   "populations": 40,
+   "prereg_plan_digest": "577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382",
+   "seed_block": [
+    13201,
+    13240
+   ],
+   "sex_ratio": 0.5
+  }
+ },
+ "schema": "jr5_realised_w_pilot_run_v1"
+}

@@ -1,0 +1,197 @@
+{
+ "blinded": false,
+ "design": {
+  "basal_runtime_atp_cost": 0.05,
+  "birth_atp": 48.0,
+  "brood_size": 6,
+  "census_reendowment": true,
+  "chamber_max_birth_wait_ticks": 2,
+  "chamber_timeout_policy": "fail",
+  "enable_max_age_death": true,
+  "food_patches": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    1
+   ],
+   [
+    1,
+    0
+   ],
+   [
+    1,
+    1
+   ],
+   [
+    2,
+    0
+   ],
+   [
+    2,
+    1
+   ],
+   [
+    3,
+    0
+   ],
+   [
+    3,
+    1
+   ]
+  ],
+  "founder_spatial_policy": "food_patch_interleaved",
+  "founder_windows": [
+   "000000",
+   "000001",
+   "001000",
+   "001001"
+  ],
+  "generation_model": "discrete_uniform_census",
+  "label": "jr5-e1-pilot-discrete-census-b6",
+  "mate_search_radius": null,
+  "mating_locus_lock": true,
+  "max_age_ticks": 2,
+  "max_reproduction_events_per_lifetime": 1,
+  "outcross_mates_per_generation_cap": null,
+  "passage_refill_mode": "generation_boundary_resource_bolus",
+  "resource_bolus_amount": 20.0,
+  "soft_k_multiple": 7.0,
+  "world_size": 38
+ },
+ "design_digest": "jr5_e1_population_design:bd493d5bf37018c08613cfa843c1cc76f2755327266c4c869e558acb87059ae0",
+ "fit_sha256": "1fecda121b2dae21e680f95d2ae0fc6671fd82452773b1ad399f92a4b86b2118",
+ "git_head": "d5c1a3a626549c0a9f131849a26f1e439c78f5e2",
+ "horizon": 5,
+ "host_n": 200,
+ "mode": "pilot",
+ "numpy": "2.5.4",
+ "python": "3.13.5",
+ "schema": "jr5_realised_w_pilot_run_v1",
+ "seeds": [
+  13201,
+  13202,
+  13203,
+  13204,
+  13205,
+  13206,
+  13207,
+  13208,
+  13209,
+  13210,
+  13211,
+  13212,
+  13213,
+  13214,
+  13215,
+  13216,
+  13217,
+  13218,
+  13219,
+  13220,
+  13221,
+  13222,
+  13223,
+  13224,
+  13225,
+  13226,
+  13227,
+  13228,
+  13229,
+  13230,
+  13231,
+  13232,
+  13233,
+  13234,
+  13235,
+  13236,
+  13237,
+  13238,
+  13239,
+  13240
+ ],
+ "spec": {
+  "bounds": [
+   1.8,
+   2.2
+  ],
+  "ci_level": 0.9,
+  "constants_sha256": "e27d3d9eae739097b6fa712ba6ae4f12f568c3479197c67db27bef7439fab026",
+  "engine_config": {
+   "arm_differences": [
+    "outcross_locus",
+    "mating_type_set"
+   ],
+   "closed_loop_hp_life": {
+    "outcross_enabled": true,
+    "outcross_runtime_atp": 0.0,
+    "selfing_birth_atp_endowment": 0.0
+   },
+   "delayed_selfing": false,
+   "diploid_meiosis_all_host_arms": true,
+   "engine_dependencies": {
+    "diploid_fertilisation": {
+     "branch": "fix/diploid-fertilisation",
+     "bug": "diploid_meiosis_halves_genome_length_each_generation",
+     "engine_test": "tests/test_diploid_fertilisation.py::test_genome_length_is_conserved_over_many_generations",
+     "merge_commit": "4400e07b9a16a824437af3dd6afa0fb35de7837f",
+     "must_be_merged_before": "any_jr5_arm_including_pilot",
+     "required_engine_test": "genome_length_conserved_over_at_least_3_generations"
+    },
+    "sex_fixed_for_life": {
+     "branch": "jr5/phase2b-self-mode",
+     "engine_test": "tests/test_jr5_phase2b_self_mode.py::test_no_organism_ever_changes_sex_over_many_ticks"
+    }
+   },
+   "mating_type_set": {
+    "obligate_outcross": [
+     "hermaphrodite",
+     "male"
+    ],
+    "obligate_self": [
+     "hermaphrodite"
+    ]
+   },
+   "other_settings_shared": true,
+   "outcross_locus": {
+    "obligate_outcross": "001",
+    "obligate_self": "000"
+   },
+   "sex_fixed_for_life": {
+    "depends_on": "phase_2b_fix",
+    "engine_test": "tests/test_jr5_phase2b_self_mode.py::test_no_organism_ever_changes_sex_over_many_ticks",
+    "engine_test_asserts": "zero_mating_type_changes_over_multi_tick_run",
+    "rule": "assigned_once_at_birth_or_founding_from_run_seed_and_organism_id"
+   },
+   "sexual_recombination": {
+    "diploid_meiosis": true,
+    "enabled": true,
+    "hermaphrodite_selfing": true,
+    "mating_types_enabled": true,
+    "pairing_policy": "birth_chamber",
+    "sex_assignment": "random_at_birth",
+    "two_fold_cost_sex": false
+   },
+   "single_manipulated_factor": "mating_system",
+   "unmated_outcrosser": "refused_no_selfing_at_timeout"
+  },
+  "fit_implementation": "tests/_jr5_e1_fit.py",
+  "fit_max_iter": 100,
+  "fit_tol": 1e-10,
+  "founder_share": 0.2,
+  "horizon": 5,
+  "host_n": 200,
+  "max_ledger_residual": 1e-09,
+  "max_reruns_after_fix": 1,
+  "on_fail": "instrument_failure_unless_engine_defect_shown_by_failing_engine_test",
+  "populations": 40,
+  "prereg_plan_digest": "577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382",
+  "seed_block": [
+   13201,
+   13240
+  ],
+  "sex_ratio": 0.5
+ }
+}

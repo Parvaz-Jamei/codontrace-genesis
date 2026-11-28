@@ -726,9 +726,9 @@ def test_cli_dry_run_writes_nothing_and_pilot_cli_is_refused(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Basis: dry run prints the configuration (seeds 13201..13240 = 40; the pinned design, whose
-    digest the real log names, so runnable is true) and creates no directory. The pilot run itself
-    is never started here: with PILOT_POPULATION_DESIGN set to None it exits 2 with the refusal
-    before any seed."""
+    digest the real log names, so runnable is true) and creates no directory; with another design
+    set, the pin differs and runnable is false. The pilot run itself is never started here: with
+    PILOT_POPULATION_DESIGN set to None it exits 2 with the refusal before any seed."""
 
     out = tmp_path / "dry"
     assert P.main(["--out", str(out), "--root", str(ROOT), "--dry-run"]) == 0
@@ -740,6 +740,10 @@ def test_cli_dry_run_writes_nothing_and_pilot_cli_is_refused(
     assert shown["design"] == pinned.to_record()
     assert shown["fit_sha256"] == P.FIT_IMPLEMENTATION_SHA256
     assert not out.exists()
+    monkeypatch.setattr(P, "PILOT_POPULATION_DESIGN", smoke_design())
+    assert P.main(["--out", str(out), "--root", str(ROOT), "--dry-run"]) == 0
+    other = json.loads(capsys.readouterr().out)
+    assert other["design_pin"] == pinned.digest() != other["design_digest"] and other["runnable"] is False
     monkeypatch.setattr(P, "PILOT_POPULATION_DESIGN", None)
     assert P.main(["--out", str(out), "--root", str(ROOT), "--dry-run"]) == 0
     assert json.loads(capsys.readouterr().out)["runnable"] is False
@@ -2057,7 +2061,9 @@ def test_pinned_design_meets_the_mechanical_criteria_on_an_unregistered_seed(spe
     lengths = {len(o.genome.to_compact()) for o in arm.runner.population.organisms}
     failed: list[tuple[int, str]] = []
     for generation in range(1, SMOKE_T + 1):
-        step = P._discrete_step(arm, generation, SMOKE_N, SMOKE_SEED, endowment_atp=design.birth_atp)
+        # As the run loop: the census endowment comes from the design's census_reendowment.
+        endowment = {"endowment_atp": design.birth_atp} if design.census_reendowment else {}
+        step = P._discrete_step(arm, generation, SMOKE_N, SMOKE_SEED, **endowment)
         orgs = arm.runner.population.organisms
         size, births = len(orgs), step["births"]
         checks = {

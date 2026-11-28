@@ -13,8 +13,12 @@ Stages, in order:
    before the queue existed) is adopted: the queue waits for it and never
    starts a second one. A finished pilot output is accepted as is. The queue
    never starts or re-runs a pilot itself.
-2. ``pilot_gate``: the gate, computed from code at the extinction-rule
-   commit (``jr5_pilot_gate.py``). Pass or fail is announced.
+2. ``pilot_gate``: the gate, from this package checkout (``jr5_pilot_gate.py``),
+   after the withheld-fit commitment is checked against its external
+   anchor. The already-finished official pilot at d5c1a3a has no
+   commitment; that gate is adopted from the record named in the
+   868ec96 DEVIATIONS entry and is not recomputed. Pass or fail is
+   announced.
 3. ``main_run``: only when the gate passed, the worker-invariance self-test
    reported identical outputs, and a confirmatory runner exists in the
    checkout. Otherwise the stage records why it did not start.
@@ -51,7 +55,7 @@ import jr5_launch_common as C  # noqa: E402
 
 REPO_URL = "https://github.com/Parvaz-Jamei/codontrace-genesis.git"
 PILOT_SHA = "d5c1a3a626549c0a9f131849a26f1e439c78f5e2"
-RULE_SHA = "17c246a9e3c80d4843a80d1c034a925cda369b6f"
+# Gate code is this checkout (the package branch), not a pre-commitment sha.
 STAGES = ("pilot", "pilot_gate", "main_run", "tier0_gates", "tier1_benchmark_smoke", "tier2_full_suite")
 BANNED_STAGES = frozenset(
     {"tier3", "tier4", "tier3_extended", "tier4_publication", "tier3_extended_research", "tier4_publication_campaign"}
@@ -147,25 +151,44 @@ class Queue:
         self.finish("pilot", outcome="complete", out=str(self.pilot_out), head=PILOT_SHA)
 
     def stage_gate(self) -> None:
-        root = self.worktree("rule", RULE_SHA)
         record = self.state / "pilot-gate.json"
+        # The first official pilot has no commitment.json; adopt the recorded
+        # gate (868ec96 DEVIATIONS / the existing pilot-gate.json) and do not
+        # recompute a different decision.
+        cmd = [
+            str(self.python),
+            str(Path(__file__).resolve().parent / "jr5_pilot_gate.py"),
+            "--run",
+            str(self.pilot_out),
+            "--out",
+            str(record),
+        ]
+        script_root = Path(__file__).resolve().parents[1]
+        src = script_root / "src"
+        if str(src) not in sys.path:
+            sys.path.insert(0, str(src))
+        from codontrace.campaigns.jr5_realised_w_pilot import is_precommitment_pilot_run
+
+        if is_precommitment_pilot_run(self.pilot_out) or not (self.pilot_out / "commitment.json").is_file():
+            cmd.append("--adopt-recorded")
+            existing = self.state / "pilot-gate.json"
+            if existing.is_file():
+                cmd.extend(["--recorded-gate", str(existing)])
+        else:
+            anchor = self.state / "commitment.anchor.json"
+            sidecar = Path(str(self.pilot_out) + ".anchor.json")
+            if sidecar.is_file():
+                anchor = sidecar
+            if not anchor.is_file():
+                self.live.write("FAILED stage=pilot_gate missing_anchor")
+                raise SystemExit(2)
+            cmd.extend(["--anchor", str(anchor)])
         r = subprocess.run(
-            [
-                str(self.python),
-                str(Path(__file__).resolve().parent / "jr5_pilot_gate.py"),
-                "--root",
-                str(root),
-                "--run",
-                str(self.pilot_out),
-                "--code-head",
-                RULE_SHA,
-                "--out",
-                str(record),
-            ],
+            cmd,
             capture_output=True,
             text=True,
-            env=self.env(root),
-            cwd=str(root),
+            env=self.env(script_root),
+            cwd=str(script_root),
         )
         if r.returncode != 0:
             self.live.write(f"FAILED stage=pilot_gate {C.first_error_line_class(r.stderr)}")
@@ -185,8 +208,10 @@ class Queue:
             extinct=extinct,
             cap_exceeded=cap_exceeded,
             record=str(record),
-            code_head=summary.get("code_head") or RULE_SHA,
+            code_head=summary.get("code_head"),
             commitment=summary.get("commitment"),
+            adopted=summary.get("adopted") is True,
+            digest=summary.get("digest"),
         )
 
     def stage_main(self) -> None:
@@ -369,6 +394,8 @@ def main(argv: list[str] | None = None) -> int:
         lock = C.take_lock(args.home / "queue.lock", blocking=False)
     except C.LockBusy:
         print("The queue is already running; showing status only.")
+        if not (q.results / "STATUS.txt").is_file():
+            q.write_status()
         print((q.results / "STATUS.txt").read_text(encoding="utf-8"))
         return 0
     try:

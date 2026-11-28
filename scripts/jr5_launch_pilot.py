@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -94,14 +95,34 @@ def check_attempt(
     for item in record:
         if item.get("out") == str(out):
             return int(item["attempt"])
-    attempts = len({item["out"] for item in record})
+    local_attempts = len({item["out"] for item in record})
+    attempts = local_attempts
+    # The first official run was launched outside this record. Count it from
+    # the repository (DEVIATIONS / committed run.json) so an empty state dir
+    # cannot reset the one-rerun rule.
+    root = Path(os.environ["JR5_LAUNCH_ROOT"]) if os.environ.get("JR5_LAUNCH_ROOT") else None
+    if root is not None:
+        src = root / "src"
+        if str(src) not in sys.path:
+            sys.path.insert(0, str(src))
+        from codontrace.campaigns.jr5_realised_w_pilot import official_pilot_run_count
+
+        attempts = max(attempts, official_pilot_run_count(root))
     if attempts >= MAX_ATTEMPTS:
-        raise RuntimeError("the pilot already ran twice (first run and one re-run after a fix); no third attempt.")
-    if attempts == 1 and not rerun_after_fix:
-        raise RuntimeError("a second pilot attempt needs --rerun-after-fix <engine test id> (PREREG section 7).")
-    if attempts == 1 and not tester_approval:
+        raise RuntimeError("the official realised-w pilot has already been run twice; a third run is refused.")
+    if attempts >= 1 and not rerun_after_fix:
+        raise RuntimeError("a second official pilot run needs --rerun-after-fix <engine test id> (PREREG section 7).")
+    if attempts >= 1 and not tester_approval:
         raise RuntimeError("a pilot re-run needs --tester-approved-diagnosis <review reference>.")
     return attempts + 1
+
+
+def recheck_after_lock(root: Path, sha: str, python: Path, env: dict[str, str]) -> str:
+    """HEAD and the pinned digests must still match after waiting for a lock."""
+
+    head = C.check_checkout(root, sha)
+    load_pin(root, python, env)
+    return head
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -117,8 +138,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--heartbeat-seconds", type=float, default=60.0)
     p.add_argument("--stall-seconds", type=float, default=1800.0)
     p.add_argument("--rerun-after-fix", default=None, help="engine test id that showed the defect")
-    p.add_argument("--tester-approved-diagnosis", default=None,
-                   help="reference to the tester's approval of the engine diagnosis (required for a re-run)")
+    p.add_argument(
+        "--tester-approved-diagnosis",
+        default=None,
+        help="reference to the tester's approval of the engine diagnosis (required for a re-run)",
+    )
     return p.parse_args(argv)
 
 
@@ -138,6 +162,7 @@ def main(argv: list[str] | None = None) -> int:
         pin = load_pin(root, args.python, env)
         out_lock = C.take_lock(out.parent / f".{out.name}.launch.lock", blocking=False)
         record_path = state / "pilot-launches.json"
+        os.environ["JR5_LAUNCH_ROOT"] = str(root)
         attempt = check_attempt(launch_record(record_path), out, args.rerun_after_fix, args.tester_approved_diagnosis)
     except Exception as exc:  # refuse with a live-safe reason
         sys.stderr.write(f"refused: {exc}\n")
@@ -153,8 +178,7 @@ def main(argv: list[str] | None = None) -> int:
         suite = C.take_lock(args.suite_lock, blocking=True)
         live.write("lock_held")
         try:  # the tree or HEAD may have moved during the wait
-            head = C.check_checkout(root, args.sha)
-            load_pin(root, args.python, env)
+            head = recheck_after_lock(root, args.sha, args.python, env)
         except Exception as exc:
             live.write(f"FAILED reason=recheck_after_lock {C.sanitize_failure(type(exc).__name__)}")
             private.write(f"recheck after lock: {exc}")
@@ -162,13 +186,36 @@ def main(argv: list[str] | None = None) -> int:
         live.write(f"recheck clean=yes head={head}")
     record = launch_record(record_path)
     if not any(item.get("out") == str(out) for item in record):
-        record.append({"attempt": attempt, "out": str(out), "head": head, "at": C.stamp(),
-                       "rerun_after_fix": args.rerun_after_fix,
-                       "tester_approved_diagnosis": args.tester_approved_diagnosis})
+        record.append(
+            {
+                "attempt": attempt,
+                "out": str(out),
+                "head": head,
+                "at": C.stamp(),
+                "rerun_after_fix": args.rerun_after_fix,
+                "tester_approved_diagnosis": args.tester_approved_diagnosis,
+            }
+        )
         state.mkdir(parents=True, exist_ok=True)
         record_path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
-    cmd = [str(args.python), "-m", "codontrace.campaigns.jr5_realised_w_pilot", "--mode", "pilot",
-           "--root", str(root), "--out", str(out)]
+    anchor = state / "commitment.anchor.json"
+    cmd = [
+        str(args.python),
+        "-m",
+        "codontrace.campaigns.jr5_realised_w_pilot",
+        "--mode",
+        "pilot",
+        "--root",
+        str(root),
+        "--out",
+        str(out),
+        "--anchor",
+        str(anchor),
+    ]
+    if args.rerun_after_fix:
+        cmd.extend(["--rerun-after-fix", args.rerun_after_fix])
+    if args.tester_approved_diagnosis:
+        cmd.extend(["--tester-approved-diagnosis", args.tester_approved_diagnosis])
     guard = C.SignalGuard(live)
     guard.install()
     proc = C.start_child(cmd, cwd=root, env=env, stdio_dir=out.parent / f"{out.name}-stdio")
@@ -176,8 +223,15 @@ def main(argv: list[str] | None = None) -> int:
     live.write(f"launch pid={proc.pid}")
     st = C.WatchState(total=int(pin["seeds"][2]), started=time.monotonic())
     try:
-        code = C.watch(out / "progress.log", proc, st, live, private,
-                       heartbeat_seconds=args.heartbeat_seconds, stall_seconds=args.stall_seconds)
+        code = C.watch(
+            out / "progress.log",
+            proc,
+            st,
+            live,
+            private,
+            heartbeat_seconds=args.heartbeat_seconds,
+            stall_seconds=args.stall_seconds,
+        )
         if code not in (0, 3) and proc.returncode not in (None, 0):
             live.write(f"runner_error {C.first_error_class(out.parent / f'{out.name}-stdio' / 'runner-stderr.log')}")
     finally:

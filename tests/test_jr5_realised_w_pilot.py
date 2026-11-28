@@ -606,7 +606,9 @@ def test_founders_at_soft_k_give_no_births_and_the_runner_stops(spec: P.Realised
     with pytest.raises(P.PilotInvariantError, match="births_present"):
         run_smoke(out, spec, design=smoke_design(1.0))
     ev = events(out)
-    assert ev[-1]["event"] == "failed" and "births_present" in ev[-1]["traceback"]
+    assert ev[-1]["event"] == "failed" and ev[-1]["error"] == "PilotInvariantError"
+    assert "traceback" not in ev[-1]
+    assert "births_present" in (out / "private.log").read_text(encoding="utf-8")
     assert (out / "seeds" / f"seed-{SMOKE_SEED}.jsonl.failed-1").is_file()
     assert not (out / "seeds" / f"seed-{SMOKE_SEED}.jsonl").exists()
     assert (out / "manifest.json").is_file()
@@ -830,6 +832,8 @@ def _leaks(out: Path) -> list[str]:
     leaks: list[str] = []
     for path in sorted(p for p in out.rglob("*") if p.is_file()):
         rel = path.relative_to(out).as_posix()
+        if rel.startswith("withheld/") or path.name == "private.log":
+            continue
         text = path.read_text(encoding="utf-8")
         if path.suffix == ".csv":
             header = set(text.splitlines()[0].split(","))
@@ -868,7 +872,7 @@ def test_smoke_outputs_hold_no_series_or_estimate(
     assert set(rows[-1]) == {"kind", "seed", "log_w", "blinded", "population_lost_generation"}
     assert rows[-1]["log_w"] is None
     header = (out / "populations.csv").read_text(encoding="utf-8").splitlines()[0]
-    assert header == "seed,population_lost_generation"
+    assert header == "seed,complete"
     assert json.loads((out / "run.json").read_text(encoding="utf-8"))["blinded"] is True
     assert not (out / "result.json").exists()
     design_path = tmp_path / "design.json"
@@ -940,7 +944,7 @@ def test_a_broken_lost_marker_in_smoke_names_the_invariant_but_no_count(
 
     real = P._discrete_step
 
-    def step(arm: Any, generation: int, host_n: int, seed: int) -> dict[str, int]:
+    def step(arm: Any, generation: int, host_n: int, seed: int, endowment_atp: float | None = None) -> dict[str, int]:
         if generation < 2:
             return real(arm, generation, host_n, seed)
         arm.runner.population = dataclasses.replace(arm.runner.population, organisms=())
@@ -1032,21 +1036,21 @@ LOG_BYTES_BEFORE_DESIGN = 21316
 
 
 def test_the_real_log_pins_the_pilot_design() -> None:
-    """Basis: DEVIATIONS.md at this commit has thirteen entries; only the eleventh (2026-11-28,
+    """Basis: DEVIATIONS.md at this commit has fourteen entries; only the eleventh (2026-11-28,
     pilot population design) has a design line, and it names PILOT_POPULATION_DESIGN's digest
-    and declares no pilot seed ran before it. The twelfth (extinction before T) and thirteenth
-    (recomputed gate disclosure) name no design, so the design pin stays with the eleventh.
-    Expected: one strict design line in the whole log, in entries[-3], and the verified pin
+    and declares no pilot seed ran before it. The later entries (extinction before T, the recomputed gate disclosure,
+    and the 2026-11-29 disclosure correction) name no design, so the design pin stays with the eleventh.
+    Expected: one strict design line in the whole log, in entries[-4], and the verified pin
     equals the runner's design digest, from that entry."""
 
     text = (ROOT / P.DEVIATIONS_RELPATH).read_text(encoding="utf-8")
     entries = P.deviations_log_entries(text)
-    assert len(entries) == 13
+    assert len(entries) == 14
     pinned = P.PILOT_POPULATION_DESIGN
     assert pinned is not None
     assert P.DESIGN_DIGEST_LINE.findall(text) == [pinned.digest()]
-    assert P.DESIGN_DIGEST_LINE.findall(entries[-3]) == [pinned.digest()]
-    assert P.PRE_PILOT_LINE in entries[-3].splitlines()
+    assert P.DESIGN_DIGEST_LINE.findall(entries[-4]) == [pinned.digest()]
+    assert P.PRE_PILOT_LINE in entries[-4].splitlines()
     assert not P.DESIGN_DIGEST_LINE.findall(entries[-1]) and not P.DESIGN_DIGEST_LINE.findall(entries[-2])
     assert P.verified_pilot_design_digest(ROOT) == (
         pinned.digest(),
@@ -1256,6 +1260,15 @@ def pilot_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, P.
     return root, _synthetic_pilot_spec(root)
 
 
+def _write_anchor(out: Path) -> Path:
+    """External anchor for a just-finished pilot run (digest only; no estimates)."""
+
+    digest = json.loads((out / "commitment.json").read_text(encoding="utf-8"))["digest"]
+    path = out.parent / f"{out.name}.anchor.json"
+    P.write_commitment_anchor(path, digest)
+    return path
+
+
 def test_pilot_path_writes_the_decision_after_the_last_seed(
     pilot_env: tuple[Path, P.RealisedWPilotSpec], tmp_path: Path
 ) -> None:
@@ -1263,9 +1276,8 @@ def test_pilot_path_writes_the_decision_after_the_last_seed(
     constant sample has zero spread, so the 90% and 95% intervals are [log 2, log 2], inside
     [log 1.8, log 2.2] and excluding 0; the cell passes. run.json carries N 20 and T 3. The
     run itself writes a commitment and no result.json; write_pilot_gate then writes the
-    decision once. Pilot mode is not blind on the per-generation series: each of the 12
-    generation events (3 seeds x g 0..3) carries births, census and asexual, and each seed_end
-    the stub's convergence flag (True); smoke-only withholding does not reach the pilot."""
+    decision once. Pilot mode is blinded: public seed files and progress.log hold no
+    log_w and no births/census/asexual series; those values are only under withheld/."""
 
     root, spec = pilot_env
     out = tmp_path / "pilot"
@@ -1273,10 +1285,10 @@ def test_pilot_path_writes_the_decision_after_the_last_seed(
     assert summary["decision_written"] is False and "pilot_passed" not in summary
     assert (out / "commitment.json").is_file() and not (out / "result.json").exists()
     run = json.loads((out / "run.json").read_text(encoding="utf-8"))
-    assert (run["host_n"], run["horizon"], run["seeds"], run["blinded"]) == (20, 3, [30001, 30002, 30003], False)
+    assert (run["host_n"], run["horizon"], run["seeds"], run["blinded"]) == (20, 3, [30001, 30002, 30003], True)
     kinds = [e["event"] for e in events(out)]
     assert "decision" not in kinds and kinds.count("committed") == 1
-    gate = P.write_pilot_gate(out, root=root, spec=spec)
+    gate = P.write_pilot_gate(out, anchor=_write_anchor(out), root=root, spec=spec)
     assert gate["decision_written"] is True and gate["pilot_passed"] is True
     kinds = [e["event"] for e in events(out)]
     assert kinds.index("decision") > max(i for i, k in enumerate(kinds) if k == "seed_end")
@@ -1285,10 +1297,12 @@ def test_pilot_path_writes_the_decision_after_the_last_seed(
     assert result["design_digest"] == smoke_design().digest() and result["pilot_passed"] is True
     assert result["cell"]["seeds"] == [30001, 30002, 30003] and result["confirmatory"] is False
     rows = (out / "seeds/seed-30003.jsonl").read_text(encoding="utf-8").splitlines()
-    assert len(rows) == 5 and json.loads(rows[-1])["blinded"] is False
+    assert len(rows) == 5 and json.loads(rows[-1])["blinded"] is True
     gens = [e for e in events(out) if e["event"] == "generation"]
-    assert len(gens) == 12 and all({"births", "census", "asexual"} <= set(e) for e in gens)
-    assert [e["converged"] for e in events(out) if e["event"] == "seed_end"] == [True, True, True]
+    assert len(gens) == 12 and all("births" not in e and "census" not in e and "asexual" not in e for e in gens)
+    assert all("log_w" not in e and "converged" not in e for e in events(out) if e["event"] == "seed_end")
+    withheld = [json.loads(x) for x in (out / "withheld/seed-30003.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert any(r.get("kind") == "fit" and r.get("log_w") is not None for r in withheld)
 
 
 def test_pilot_path_writes_no_decision_for_part_of_the_block(
@@ -1403,7 +1417,7 @@ def test_resume_refuses_a_kept_pilot_seed_file_that_would_not_be_written_again(
     root, pspec = pilot_env
     out = tmp_path / "pilot"
     P.run_pilot(out, root=root, spec=pspec, seeds=[30001])
-    path = out / "seeds" / "seed-30001.jsonl"
+    path = out / "withheld" / "seed-30001.jsonl"
     records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     path.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in edit(records)), encoding="utf-8")
     (out / "manifest.json").unlink()
@@ -1749,7 +1763,7 @@ def _lost_at_two(monkeypatch: pytest.MonkeyPatch) -> None:
 
     real = P._discrete_step
 
-    def step(arm: Any, generation: int, host_n: int, seed: int) -> dict[str, int]:
+    def step(arm: Any, generation: int, host_n: int, seed: int, endowment_atp: float | None = None) -> dict[str, int]:
         if generation < 2:
             return real(arm, generation, host_n, seed)
         arm.runner.population = dataclasses.replace(arm.runner.population, organisms=())
@@ -1803,9 +1817,9 @@ def test_pilot_path_runs_the_discrete_model_and_keeps_the_rows_on_resume(
     out = tmp_path / "pilot"
     summary = P.run_pilot(out, root=root, spec=pspec)
     assert summary["decision_written"] is False
-    gate = P.write_pilot_gate(out, root=root, spec=pspec)
+    gate = P.write_pilot_gate(out, anchor=_write_anchor(out), root=root, spec=pspec)
     assert gate["decision_written"] is True
-    rows = [json.loads(x) for x in (out / "seeds/seed-30001.jsonl").read_text(encoding="utf-8").splitlines()]
+    rows = [json.loads(x) for x in (out / "withheld/seed-30001.jsonl").read_text(encoding="utf-8").splitlines()]
     for row in rows[1:-1]:
         assert (row["parents_survived"], row["newborns_removed"], row["capacity_refusals"]) == (0, 0, 0)
         assert row["census"] == min(row["births"], 20)
@@ -1831,7 +1845,7 @@ def test_pilot_path_counts_lost_populations_as_exclusions_toward_the_cap(
     assert summary["decision_written"] is False and summary["populations_lost"] == 3
     assert not (out / "result.json").exists() and "no_decision" not in [e["event"] for e in events(out)]
     assert "committed" in [e["event"] for e in events(out)]
-    gate = P.write_pilot_gate(out, root=root, spec=pspec)
+    gate = P.write_pilot_gate(out, anchor=_write_anchor(out), root=root, spec=pspec)
     assert gate["decision_written"] is True and gate["populations_lost"] == 3
     assert gate["pilot_passed"] is False and gate["ratio_ci90"] is None
     kinds = [e["event"] for e in events(out)]
@@ -1858,7 +1872,7 @@ def test_pilot_path_one_lost_population_of_three_still_breaches_the_cap(
 
     real = P._discrete_step
 
-    def step(arm: Any, generation: int, host_n: int, seed: int) -> dict[str, int]:
+    def step(arm: Any, generation: int, host_n: int, seed: int, endowment_atp: float | None = None) -> dict[str, int]:
         if seed != 30002 or generation < 2:
             return real(arm, generation, host_n, seed)
         arm.runner.population = dataclasses.replace(arm.runner.population, organisms=())
@@ -1868,7 +1882,9 @@ def test_pilot_path_one_lost_population_of_three_still_breaches_the_cap(
     root, pspec = discrete_pilot_env
     out = tmp_path / "pilot"
     summary = P.run_pilot(out, root=root, spec=pspec)
-    assert summary["populations_lost"] == 1 and summary["pilot_passed"] is False
+    assert summary["populations_lost"] == 1 and summary["decision_written"] is False
+    gate = P.write_pilot_gate(out, anchor=_write_anchor(out), root=root, spec=pspec)
+    assert gate["pilot_passed"] is False
     cell = json.loads((out / "result.json").read_text(encoding="utf-8"))["cell"]
     assert cell["extinct_seeds"] == [30002] == cell["excluded_seeds"]
     assert cell["exclusion_cap_exceeded"] is True and cell["tost"]["n"] == 2 and cell["passed"] is False
@@ -2219,9 +2235,9 @@ def test_the_gate_step_reproduces_the_same_decision_from_the_committed_data(
 
     root, spec, out = _unregistered_pilot_env(tmp_path, monkeypatch)
     P.run_pilot(out, root=root, spec=spec)
-    first = P.write_pilot_gate(out, root=root, spec=spec)
+    first = P.write_pilot_gate(out, anchor=_write_anchor(out), root=root, spec=spec)
     raw_first = (out / "result.json").read_bytes()
-    second = P.write_pilot_gate(out, root=root, spec=spec)
+    second = P.write_pilot_gate(out, anchor=_write_anchor(out), root=root, spec=spec)
     assert first["decision_written"] is True and first["commitment"] == second["commitment"]
     assert (out / "result.json").read_bytes() == raw_first
     result = json.loads(raw_first.decode("utf-8"))
@@ -2243,20 +2259,21 @@ def test_tampering_with_the_committed_records_is_refused(tmp_path: Path, monkeyp
     digest = json.loads(commit_raw)["digest"]
     manifest_path = out / "manifest.json"
     manifest_raw = manifest_path.read_bytes()
+    anchor = _write_anchor(out)
 
     tampered = json.loads(commit_raw)
     tampered["digest"] = digest[:-1] + ("0" if digest[-1] != "0" else "1")
     commit_path.write_text(json.dumps(tampered, sort_keys=True, indent=1) + "\n", encoding="utf-8")
-    with pytest.raises(ConfigurationError, match="commitment"):
-        P.write_pilot_gate(out, root=root, spec=spec)
+    with pytest.raises(ConfigurationError, match="manifest"):
+        P.write_pilot_gate(out, anchor=anchor, root=root, spec=spec)
     assert not (out / "result.json").exists()
 
     commit_path.write_bytes(commit_raw)
-    seed = out / "seeds" / "seed-20021.jsonl"
+    seed = out / P.WITHHELD_DIRNAME / "seed-20021.jsonl"
     seed_raw = seed.read_bytes()
     seed.write_bytes(seed_raw[:-1] + (b" " if not seed_raw.endswith(b" ") else b"\t"))
     with pytest.raises(ConfigurationError, match="manifest"):
-        P.write_pilot_gate(out, root=root, spec=spec)
+        P.write_pilot_gate(out, anchor=anchor, root=root, spec=spec)
     assert not (out / "result.json").exists()
     seed.write_bytes(seed_raw)
 
@@ -2271,21 +2288,19 @@ def test_tampering_with_the_committed_records_is_refused(tmp_path: Path, monkeyp
             entry["bytes"] = len(new_bytes)
     manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     with pytest.raises(ConfigurationError, match="does not match the seed files"):
-        P.write_pilot_gate(out, root=root, spec=spec)
+        P.write_pilot_gate(out, anchor=anchor, root=root, spec=spec)
     assert not (out / "result.json").exists()
 
     commit_path.write_bytes(commit_raw)
     manifest_path.write_bytes(manifest_raw)
-    assert P.verify_withheld_commitment(
-        out, P._fits_from_seed_files(out, [20021, 20022, 20023], P._previous_manifest_shas(out))
-    ) == digest
+    listed = P._previous_manifest_shas(out)
+    fits, series = P._fits_and_series_from_withheld(out, [20021, 20022, 20023], listed)
+    run_info = json.loads((out / "run.json").read_text(encoding="utf-8"))
+    assert P.verify_withheld_commitment(out, fits, series, run_info, spec, anchor=anchor) == digest
 
 
-def test_the_run_pilot_then_gate_shim_writes_the_decision(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Basis: callers that used to take a readable decision from run_pilot keep a shim.
-    Expected: run_pilot_then_gate on 20021-20023 writes result.json and reports
-    decision_written true, while run_pilot alone still does not."""
+def test_the_one_step_shim_is_removed() -> None:
+    """Basis: run_pilot_then_gate recreated a single-step reveal. Expected: the name is
+    absent from the runner module."""
 
-    root, spec, out = _unregistered_pilot_env(tmp_path, monkeypatch)
-    summary = P.run_pilot_then_gate(out, root=root, spec=spec)
-    assert summary["decision_written"] is True and (out / "result.json").is_file()
+    assert not hasattr(P, "run_pilot_then_gate")

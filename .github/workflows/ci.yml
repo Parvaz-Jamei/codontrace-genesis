@@ -182,7 +182,7 @@ jobs:
         run: python -m ruff check src tests scripts
 
       - name: Mypy
-        run: python -m mypy --strict --platform linux src
+        run: python -m mypy --strict --platform linux src scripts/jr5_pilot_gate.py scripts/jr5_launch_common.py scripts/jr5_launch_pilot.py scripts/jr5_launch_main.py scripts/genesis_queue.py scripts/jr5_record_commitment.py
 
       - name: Import contracts (import-linter)
         run: lint-imports --no-cache

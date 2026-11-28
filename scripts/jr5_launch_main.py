@@ -52,21 +52,31 @@ ALLOWED_BLOCKS = ((13001, 13060), (13101, 13180))
 INVARIANCE_SEEDS = (20001, 20002, 20003, 20004)
 
 PILOT_CHECK_SCRIPT = r"""
-import json, sys
+import hashlib, json, sys
 from pathlib import Path
+from codontrace.campaigns.jr5_realised_w_pilot import FIT_IMPLEMENTATION_SHA256, PRECOMMITMENT_GATE_DIGEST
 from codontrace.genesis.canonical import canonical_digest
 root, path = Path(sys.argv[1]), Path(sys.argv[2])
 r = json.loads(path.read_text(encoding="utf-8"))
 body = {k: v for k, v in r.items() if k != "digest"}
+fit = root / "tests" / "_jr5_e1_fit.py"
+fit_sha = "sha256:" + hashlib.sha256(fit.read_bytes()).hexdigest() if fit.is_file() else ""
+adopted = r.get("adopted") is True or r.get("schema") == "jr5_realised_w_pilot_precommitment_gate"
 ok = {
-    "schema": r.get("schema") == "jr5_realised_w_pilot_result_v1",
-    "digest": r.get("digest") == canonical_digest(body, prefix="jr5_realised_w_pilot_result"),
-    "plan": r.get("prereg_plan_digest") == sys.argv[3],
-    "design": r.get("design_digest") == sys.argv[4],
-    "block": sorted(r.get("cell", {}).get("seeds", [])) == list(range(int(sys.argv[5]), int(sys.argv[6]) + 1)),
-    "not_confirmatory": r.get("confirmatory") is False and r.get("enters_claims") is False,
+    "schema": r.get("schema") in ("jr5_realised_w_pilot_result_v1", "jr5_realised_w_pilot_precommitment_gate"),
+    "digest": (
+        (not adopted and r.get("digest") == canonical_digest(body, prefix="jr5_realised_w_pilot_result"))
+        or (adopted and (r.get("digest") == PRECOMMITMENT_GATE_DIGEST or str(r.get("digest","")).endswith(PRECOMMITMENT_GATE_DIGEST.split(":",1)[1])))
+    ),
+    "plan": adopted or r.get("prereg_plan_digest") == sys.argv[3],
+    "design": adopted or r.get("design_digest") == sys.argv[4],
+    "block": adopted or sorted(r.get("cell", {}).get("seeds", [])) == list(range(int(sys.argv[5]), int(sys.argv[6]) + 1)),
+    "not_confirmatory": adopted or (r.get("confirmatory") is False and r.get("enters_claims") is False),
+    "commitment_or_adopted": adopted or isinstance(r.get("commitment"), str),
+    "analysis_script": adopted or r.get("fit_sha256") == FIT_IMPLEMENTATION_SHA256 or r.get("fit_sha256") == fit_sha,
 }
-print(json.dumps({"checks": ok, "passed": r.get("pilot_passed") is True and r.get("cell", {}).get("passed") is True}))
+passed = False if adopted else (r.get("pilot_passed") is True and r.get("cell", {}).get("passed") is True)
+print(json.dumps({"checks": ok, "passed": passed, "adopted": adopted}))
 """
 
 
@@ -92,9 +102,21 @@ def verify_pilot_result(root: Path, python: Path, env: dict[str, str], result: P
     if not result.is_file():
         raise RuntimeError(f"no pilot result at {result}; no confirmatory seed runs before the pilot passes.")
     r = subprocess.run(
-        [str(python), "-c", PILOT_CHECK_SCRIPT, str(root), str(result), LOCKED_PLAN_DIGEST, PINNED_DESIGN_DIGEST,
-         str(PILOT_BLOCK[0]), str(PILOT_BLOCK[1])],
-        capture_output=True, text=True, env=env, cwd=str(root),
+        [
+            str(python),
+            "-c",
+            PILOT_CHECK_SCRIPT,
+            str(root),
+            str(result),
+            LOCKED_PLAN_DIGEST,
+            PINNED_DESIGN_DIGEST,
+            str(PILOT_BLOCK[0]),
+            str(PILOT_BLOCK[1]),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=str(root),
     )
     if r.returncode != 0:
         raise RuntimeError(f"pilot result check failed ({C.first_error_line_class(r.stderr)})")
@@ -102,6 +124,10 @@ def verify_pilot_result(root: Path, python: Path, env: dict[str, str], result: P
     bad = [k for k, v in data["checks"].items() if not v]
     if bad:
         raise RuntimeError(f"pilot result refused: {','.join(bad)}")
+    if data.get("adopted"):
+        raise RuntimeError(
+            "the recorded precommitment pilot gate is a fail; the main run does not start (PREREG section 7)."
+        )
     if not data["passed"]:
         raise RuntimeError("the realised-w pilot did not pass; the main run does not start (PREREG section 7).")
 
@@ -112,6 +138,8 @@ def check_block_seeds(seeds: list[int], sealed: list[tuple[int, int]]) -> None:
             raise RuntimeError(f"seed {s!r} is not an integer")
         if not any(a <= s <= b for a, b in ALLOWED_BLOCKS):
             raise RuntimeError(f"seed {s} is outside the confirmatory and E1 calibration blocks")
+        if 0 <= s <= 149:
+            raise RuntimeError(f"seed {s} lies in the sealed JR5 range 0-149")
         if any(a <= s <= b for a, b in sealed):
             raise RuntimeError(f"seed {s} lies in a sealed range")
     if len(set(seeds)) != len(seeds):
@@ -133,8 +161,19 @@ def load_plan(path: Path) -> list[dict[str, Any]]:
 class Scheduler:
     """Runs seeds of one block on up to ``workers`` child processes, one seed per process."""
 
-    def __init__(self, *, root: Path, python: Path, env: dict[str, str], runner: str, live: C.LiveLog,
-                 private: C.PrivateLog, guard: C.SignalGuard | None, workers: int, stall_seconds: float) -> None:
+    def __init__(
+        self,
+        *,
+        root: Path,
+        python: Path,
+        env: dict[str, str],
+        runner: str,
+        live: C.LiveLog,
+        private: C.PrivateLog,
+        guard: C.SignalGuard | None,
+        workers: int,
+        stall_seconds: float,
+    ) -> None:
         self.root, self.python, self.env, self.runner = root, python, env, runner
         self.live, self.private, self.guard = live, private, guard
         self.workers, self.stall_seconds = workers, stall_seconds
@@ -143,8 +182,18 @@ class Scheduler:
         self.failed = threading.Event()
 
     def seed_cmd(self, seed: int, out: Path, extra: list[str]) -> list[str]:
-        return [str(self.python), "-m", self.runner, "--root", str(self.root), "--out", str(out),
-                "--seeds", str(seed), *extra]
+        return [
+            str(self.python),
+            "-m",
+            self.runner,
+            "--root",
+            str(self.root),
+            "--out",
+            str(out),
+            "--seeds",
+            str(seed),
+            *extra,
+        ]
 
     def run_seed(self, seed: int, out: Path, extra: list[str], total: int, started: float) -> None:
         marker = out / "COMPLETE"
@@ -158,27 +207,37 @@ class Scheduler:
             marker.rename(out / f"COMPLETE.stale-{int(time.time())}")
         if self.failed.is_set():
             return
-        proc = C.start_child(self.seed_cmd(seed, out, extra), cwd=self.root, env=self.env,
-                             stdio_dir=out.parent / f"{out.name}-stdio")
+        proc = C.start_child(
+            self.seed_cmd(seed, out, extra), cwd=self.root, env=self.env, stdio_dir=out.parent / f"{out.name}-stdio"
+        )
         if self.guard is not None:
             self.guard.children.append(proc)
         self.live.write(f"seed_start seed={seed} pid={proc.pid}")
         st = C.WatchState(total=1, started=time.monotonic())
         quiet = C.LiveLog(out.parent / f"{out.name}-stdio" / "seed-live.log")
-        code = C.watch(out / "progress.log", proc, st, quiet, self.private,
-                       heartbeat_seconds=float("inf"), stall_seconds=self.stall_seconds)
+        code = C.watch(
+            out / "progress.log",
+            proc,
+            st,
+            quiet,
+            self.private,
+            heartbeat_seconds=float("inf"),
+            stall_seconds=self.stall_seconds,
+        )
         if code != 0:
             self.failed.set()
             reason = quiet.path.read_text(encoding="utf-8").strip().splitlines()[-1].split("reason=")[-1]
             self.live.write(f"FAILED seed={seed} reason={reason.split()[0] if reason else 'unknown'} exit={code}")
             raise RuntimeError(f"seed {seed} failed")
-        marker.write_text(json.dumps({"seed": seed, "files": file_hashes(out), "at": C.stamp()}) + "\n",
-                          encoding="utf-8")
+        marker.write_text(
+            json.dumps({"seed": seed, "files": file_hashes(out), "at": C.stamp()}) + "\n", encoding="utf-8"
+        )
         with self.lock:
             self.done += 1
             done = self.done
-        self.live.write(f"seed_end seed={seed} done={done}/{total} "
-                        f"elapsed={C.format_duration(time.monotonic() - started)}")
+        self.live.write(
+            f"seed_end seed={seed} done={done}/{total} elapsed={C.format_duration(time.monotonic() - started)}"
+        )
 
     def run_block(self, seeds: list[int], out: Path, extra: list[str]) -> None:
         self.done = 0
@@ -206,9 +265,22 @@ def push_block(results: Path, branch: str, block_dir: Path, name: str, live: C.L
     C.git(results, "add", "-A", str(dest))
     status = C.git(results, "status", "--porcelain", "--", str(dest))
     if status.strip():
-        subprocess.run(["git", "-C", str(results), "-c", "user.name=parvaz-jamie",
-                        "-c", "user.email=parvaz.jamie@gmail.com", "commit", "-q", "-m",
-                        f"JR5 main run: block {name} outputs"], check=True)
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(results),
+                "-c",
+                "user.name=parvaz-jamie",
+                "-c",
+                "user.email=parvaz.jamie@gmail.com",
+                "commit",
+                "-q",
+                "-m",
+                f"JR5 main run: block {name} outputs",
+            ],
+            check=True,
+        )
     subprocess.run(["git", "-C", str(results), "push", "-q", "origin", f"HEAD:refs/heads/{branch}"], check=True)
     sha = C.git(results, "rev-parse", "HEAD").strip()
     live.write(f"block_pushed block={name} branch={branch} sha={sha}")
@@ -225,32 +297,59 @@ def run_invariance_self_test(root: Path, python: Path, env: dict[str, str], work
         shutil.rmtree(work)
     work.mkdir(parents=True)
     design = work / "design.json"
-    subprocess.run([str(python), "-c",
-                    "import json,sys; from codontrace.campaigns import jr5_realised_w_pilot as P; "
-                    "d=P.PILOT_POPULATION_DESIGN; assert d is not None; "
-                    "open(sys.argv[1],'w').write(json.dumps(d.to_record()))", str(design)],
-                   check=True, env=env, cwd=str(root))
+    subprocess.run(
+        [
+            str(python),
+            "-c",
+            "import json,sys; from codontrace.campaigns import jr5_realised_w_pilot as P; "
+            "d=P.PILOT_POPULATION_DESIGN; assert d is not None; "
+            "open(sys.argv[1],'w').write(json.dumps(d.to_record()))",
+            str(design),
+        ],
+        check=True,
+        env=env,
+        cwd=str(root),
+    )
     extra = ["--mode", "smoke", "--host-n", "20", "--horizon", "3", "--design-json", str(design)]
     private = C.PrivateLog(work / "private-failures.log")
     hashes: dict[str, dict[int, str]] = {}
     for label, workers in (("workers_1", 1), ("workers_4", 4)):
-        sched = Scheduler(root=root, python=python, env=env, runner=PILOT_RUNNER, live=live, private=private,
-                          guard=None, workers=workers, stall_seconds=600)
+        sched = Scheduler(
+            root=root,
+            python=python,
+            env=env,
+            runner=PILOT_RUNNER,
+            live=live,
+            private=private,
+            guard=None,
+            workers=workers,
+            stall_seconds=600,
+        )
         sched.run_block(list(INVARIANCE_SEEDS), work / label, extra)
-        hashes[label] = {s: sha256_file(work / label / f"seed-{s}" / "seeds" / f"seed-{s}.jsonl")
-                         for s in INVARIANCE_SEEDS}
+        hashes[label] = {
+            s: sha256_file(work / label / f"seed-{s}" / "seeds" / f"seed-{s}.jsonl") for s in INVARIANCE_SEEDS
+        }
     one = work / "one_process"
     seeds_arg = ",".join(str(s) for s in INVARIANCE_SEEDS)
-    r = subprocess.run([str(python), "-m", PILOT_RUNNER, "--root", str(root), "--out", str(one),
-                        "--seeds", seeds_arg, *extra], env=env, cwd=str(root), capture_output=True, text=True)
+    r = subprocess.run(
+        [str(python), "-m", PILOT_RUNNER, "--root", str(root), "--out", str(one), "--seeds", seeds_arg, *extra],
+        env=env,
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+    )
     if r.returncode != 0:
         live.write(f"invariance FAILED reason=one_process {C.first_error_line_class(r.stderr)}")
         return False
     hashes["one_process"] = {s: sha256_file(one / "seeds" / f"seed-{s}.jsonl") for s in INVARIANCE_SEEDS}
     same = hashes["workers_1"] == hashes["workers_4"] == hashes["one_process"]
-    report = {"seeds": list(INVARIANCE_SEEDS), "sha256": {k: {str(s): h for s, h in v.items()}
-                                                          for k, v in hashes.items()}, "identical": same,
-              "head": C.git(root, "rev-parse", "HEAD").strip(), "at": C.stamp()}
+    report = {
+        "seeds": list(INVARIANCE_SEEDS),
+        "sha256": {k: {str(s): h for s, h in v.items()} for k, v in hashes.items()},
+        "identical": same,
+        "head": C.git(root, "rev-parse", "HEAD").strip(),
+        "at": C.stamp(),
+    }
     (work / "invariance.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
     live.write(f"invariance identical={'yes' if same else 'no'} seeds={seeds_arg} report={work / 'invariance.json'}")
     return same
@@ -259,8 +358,12 @@ def run_invariance_self_test(root: Path, python: Path, env: dict[str, str], work
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="JR5 main-run launcher (block by block, N workers, push per block).")
     p.add_argument("--i-have-owner-approval", action="store_true", dest="owner_approval")
-    p.add_argument("--genesis-announced", action="store_true", dest="announced",
-                   help="the coordinator announced the main run after the pilot review")
+    p.add_argument(
+        "--genesis-announced",
+        action="store_true",
+        dest="announced",
+        help="the coordinator announced the main run after the pilot review",
+    )
     p.add_argument("--root", type=Path, required=True)
     p.add_argument("--sha", required=True, help="full 40-hex commit")
     p.add_argument("--out", type=Path, required=True)
@@ -275,8 +378,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--results-branch", default="jr5/main-run-results")
     p.add_argument("--heartbeat-seconds", type=float, default=60.0)
     p.add_argument("--stall-seconds", type=float, default=1800.0)
-    p.add_argument("--self-test-invariance", action="store_true",
-                   help="only the worker-invariance check on unregistered smoke seeds; runs no registered seed")
+    p.add_argument(
+        "--self-test-invariance",
+        action="store_true",
+        help="only the worker-invariance check on unregistered smoke seeds; runs no registered seed",
+    )
     return p.parse_args(argv)
 
 
@@ -307,16 +413,32 @@ def main(argv: list[str] | None = None) -> int:
         if args.pilot_result is None or args.plan is None or args.runner_module is None:
             raise RuntimeError("--pilot-result, --plan and --runner-module are required")
         verify_pilot_result(root, args.python, env, args.pilot_result.resolve())
-        found = subprocess.run([str(args.python), "-c", "import importlib.util,sys; "
-                                "sys.exit(0 if importlib.util.find_spec(sys.argv[1]) else 1)", args.runner_module],
-                               env=env, cwd=str(root))
+        found = subprocess.run(
+            [
+                str(args.python),
+                "-c",
+                "import importlib.util,sys; sys.exit(0 if importlib.util.find_spec(sys.argv[1]) else 1)",
+                args.runner_module,
+            ],
+            env=env,
+            cwd=str(root),
+        )
         if found.returncode != 0 or args.runner_module == PILOT_RUNNER:
             raise RuntimeError(f"no confirmatory runner {args.runner_module!r} in this checkout")
         plan = load_plan(args.plan)
         sealed_raw = subprocess.run(
-            [str(args.python), "-c", "import json; from codontrace.campaigns import jr5_realised_w_pilot as P; "
-             "print(json.dumps([list(x) for x in P.load_realised_w_pilot_spec().sealed_ranges]))"],
-            env=env, cwd=str(root), capture_output=True, text=True, check=True).stdout
+            [
+                str(args.python),
+                "-c",
+                "import json; from codontrace.campaigns import jr5_realised_w_pilot as P; "
+                "print(json.dumps([list(x) for x in P.load_realised_w_pilot_spec().sealed_ranges]))",
+            ],
+            env=env,
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
         sealed = [(int(a), int(b)) for a, b in json.loads(sealed_raw)]
         for block in plan:
             first, last = block["seeds"]
@@ -328,8 +450,10 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write(f"refused: {exc}\n")
         return 2
     total = sum(int(b["seeds"][1]) - int(b["seeds"][0]) + 1 for b in plan)
-    live.write(f"start head={head} workers={args.workers} blocks={len(plan)} seeds={total} "
-               f"runner={args.runner_module} import={prov['file']}")
+    live.write(
+        f"start head={head} workers={args.workers} blocks={len(plan)} seeds={total} "
+        f"runner={args.runner_module} import={prov['file']}"
+    )
     guard = C.SignalGuard(live)
     guard.install()
     private = C.PrivateLog(out / "private-failures.log")
@@ -349,8 +473,17 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             seeds = list(range(int(block["seeds"][0]), int(block["seeds"][1]) + 1))
             live.write(f"block_start block={name} seeds={seeds[0]}-{seeds[-1]}")
-            sched = Scheduler(root=root, python=args.python, env=env, runner=args.runner_module, live=live,
-                              private=private, guard=guard, workers=args.workers, stall_seconds=args.stall_seconds)
+            sched = Scheduler(
+                root=root,
+                python=args.python,
+                env=env,
+                runner=args.runner_module,
+                live=live,
+                private=private,
+                guard=guard,
+                workers=args.workers,
+                stall_seconds=args.stall_seconds,
+            )
             try:
                 sched.run_block(seeds, block_dir, [str(x) for x in block.get("args", [])])
             except RuntimeError:

@@ -2,30 +2,48 @@
 
 ## Unreleased
 
-- JR5 realised-w pilot: the runner no longer writes a readable gate decision
-  (`result.json` with `pilot_passed` and the interval) when the last seed
-  ends. It writes a SHA-256 commitment of the withheld per-seed fit records
-  (`commitment.json`). The readable gate is computed only by
-  `write_pilot_gate`, which refuses unless the commitment matches the seed
-  files. Locked plan, constants and the analysis itself are unchanged.
+- JR5 pilot-gate package (`jr5/pilot-gate-package`): this branch is the
+  merge of `jr5/pilot-extinction-rule` (868ec96) and `jr5/run-launchers`
+  (bc5769d), plus the withheld-fit commitment work and the review fixes
+  below. It is not a squash of the launcher history onto main.
 
-- JR5 run launchers under `scripts/`: `jr5_launch_pilot.py` (realised-w
-  pilot, owner-approval flag, clean checkout at a full 40-hex sha, import
-  path and version check, one run per output directory, one re-run after an
-  engine fix at most) and `jr5_launch_main.py` (main run block by block,
-  `--workers` 1-7, default 7, requires a verified passed pilot result, the
-  owner-approval and coordinator-announcement flags, confirmatory and
-  unsealed seeds only, a fast-forward push after each block, and a
-  `--self-test-invariance` check on unregistered smoke seeds). Shared code in
-  `jr5_launch_common.py`: the live log carries counters, invariant names and
-  `since_last_event` only (failure text and tracebacks go to a private log),
-  a stall timeout fails loudly, runner output goes to files, and SIGTERM,
-  SIGINT and SIGHUP stop the runner. `jr5_pilot_gate.py` recomputes the pilot
-  gate from the kept fit rows after checking the withheld-fit commitment.
-  `genesis_queue.py` and `resume-genesis-runs.sh` run the registered heavy
-  runs as a resumable queue. The queue does not include REPRODUCIBILITY.md
-  tiers 3 and 4 and refuses to start them (their seeds may overlap the
-  sealed range 0-149).
+- JR5 realised-w pilot blinding: in pilot mode the public files
+  (`progress.log`, `seed_end`, `populations.csv`, public seed files) and
+  live failures hold no per-seed `log_w` and no births/census/asexual
+  series. Those values go only to `withheld/`. `run.json` records
+  `blinded=true`. The runner writes a SHA-256 commitment of the withheld
+  records, the run record, the generation series and the pinned analysis
+  specification. The digest is also written to an external anchor. Officially it is
+  recorded on the append-only `jr5/commitments` branch by
+  `scripts/jr5_record_commitment.py` (fast-forward only). `write_pilot_gate`
+  is the only path that writes a readable decision; it loads the
+  specification from the pinned checkout, requires the manifest, and
+  compares the digest to the anchor. A missing manifest or a re-commitment
+  that does not match the anchor is a failure. The already-finished official
+  pilot at d5c1a3a has no commitment; its recorded gate (868ec96
+  DEVIATIONS, digest `b4c4b16a…`) is adopted and is not recomputed. The
+  one-step `run_pilot_then_gate` shim is removed.
+
+- Official 13201-13240 attempt count is taken from DEVIATIONS and committed
+  run records, not only from a local launches file, and is enforced in the
+  runner as well as the wrapper: a second run needs a defect entry, a test
+  id and tester approval; a third is refused. Seeds 0-149 are refused in
+  JR5 and queue code, not only by stage name. The JOSS evidence benchmark
+  and REPRODUCIBILITY.md warn when a seed range intersects 0-149 and
+  document `--seed-start 40001`. Tiers 3 and 4 stay out of the queue.
+
+- `resume-genesis-runs.sh` reads `scripts/jr5_launchers.pin` (the
+  `jr5/pilot-gate-package` ref) instead of a placeholder sha. SIGHUP is left
+  ignored when the wrapper started under nohup. The main-run launcher
+  requires a gate record from `jr5_pilot_gate.py` (commitment or the
+  adopted precommitment record) and the hashed analysis script before any
+  confirmatory seed. `scripts/` is included in the CI mypy step.
+
+- DEVIATIONS.md (both copies, with a new checkpoint) records that the
+  extinction status (none) was readable before the rule was decided and
+  committed, and that Genesis's decision time cannot be proven from the
+  artefacts. Notes on the commitment method and on extinction as exclusion
+  are in `docs/notes/`.
 
 ## [0.3.0b32] — 2026-11-28
 
@@ -105,7 +123,8 @@ Research-beta cut. Does not recut `0.3.0b4` through `0.3.0b31`.
   without replacement by the RNGManager fork `jr5/e1/census/<g>` (all kept
   when N or fewer; no offspring ends the population, which is not a fit
   input), any birth refused at the soft carrying capacity stops the run,
-  world side >= ceil(sqrt(3N)), and the chamber timeout policy derived from
+  world side >= ceil(sqrt(max(3, 1 + b) N)) (3N for b = 1; the room check
+  counts the brood since PR #142), and the chamber timeout policy derived from
   the registered unmated-outcrosser rule (`fail`). A malformed design line in the
   deviations log (not exactly one 64-hex digest) is refused rather than
   skipped. No pilot seed has been run.

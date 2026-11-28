@@ -109,3 +109,29 @@ Record digest: `manifest.digest` in `record.json` over every plan file except th
 - Record digest: `577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382` -> `577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382`
 - Pilot seeds run before this entry: 13201-13240 (the realised-w pilot, once, at d5c1a3a).
 - Runs: the realised-w pilot is the only JR5 run so far; it is never confirmatory and never enters E1, E2 or any claim, and no confirmatory seed has run, so no endpoint moves to exploratory. This is the author's declaration.
+
+## 2026-11-29: correction of the extinction-before-T disclosure; artefacts readable before the rule
+
+- Reason: disclosure accuracy. The 2026-11-28 entry titled "realised-w pilot, extinction before T is an exclusion counted toward the cap" said the rule was "decided by the owner's instruction" and that "the owner and the coordinating reviewer decided the rule without having seen any pilot output." That wording is withdrawn and is corrected here. The earlier entry is not rewritten.
+
+  Who chose the rule: the coordinating reviewer (Genesis), under the owner's general instruction that the rule should be whichever is more scientific. The owner did not choose this specific rule.
+
+  What was readable before the rule text was committed locally at 2026-11-28 22:45:29 UTC+3:
+  - From 22:38:05, the live log `/workspace/coder-logs/pilot/progress.log` has a `decision` line at 22:38:05 and no `population_lost` or `no_decision` line. Under the d5c1a3a runner a decision is written only if no population was lost (runner at that head, around the population-lost branch before the decision write). The extinction status (none; 0 of 40) could therefore be read from the live log from 22:38:05, before the rule was decided and committed.
+  - From 22:39:32, the public commit 97463060 (pushed 22:39:32) on `jr5/pilot-results` has BLINDED_STATUS.md saying "Gate decision written by the runner: yes (withheld)." For anyone who knows the d5c1a3a runner, that line also shows that no population went extinct, and it was public before the rule.
+  - At 22:38:05 the runner also wrote `result.json` and `runner-stdio.log` with the readable gate values (`pilot_passed` false and the interval). `runner-stdio.log` was first read at 22:38:11; the reader cannot be identified from the atime.
+
+  Timings backed by artefacts (file mtimes, git objects, and the public push of 97463060): the pilot start 22:34:25, the decision and last seed file at 22:38:05, the blinded-outputs commit 22:39:30 and push 22:39:32, the local rule commit 768ad85 at 22:45:29, the amend to 17c246a at 23:09:35 (the amend touched `tests/test_jr5_prereg.py` only; DEVIATIONS.md and `src` were unchanged from the 22:45 version), the first push of the branch at 23:09:38, `gate.json` written at 23:09:56 (first read 23:12:18), and the queue recompute at 23:13:57 into `state/pilot-gate.json` (first read 23:14:41), same record digest as later named at 868ec96. Later remote updates da20eb7 and 868ec96 were fast-forward only. The earlier entry's phrase "recorded here at 22:45" names the local commit time of the rule text, not the first public push (23:09:38).
+
+  Timings and facts that are declarations, not provable from the artefacts: that Genesis decided the rule at 22:39 (that decision time cannot be proven from the artefacts); that Genesis saw no values until after 23:13 (`gate.json` was first read at 23:12:18, by an unknown reader); that the coder had no role in choosing the rule; who read `runner-stdio.log` at 22:38:11.
+
+  The rule could not change this pilot's result. No population was extinct (0 of 40). An independent recompute (tester review C) found the same FAIL and the same interval at both the pre-rule head (d5c1a3a) and the rule head (868ec96); dropping the k highest log_w values for k = 0 through 8 (the 20% cap) never turns the cell into a pass.
+
+  Scope of the rule: `_evaluate_cell` (`jr5_e1_gate.py`) is shared with the E1 calibration cells. The rule applies to any caller that sets `extinct_generation`, including E1 calibration on seeds 13101-13180, from this entry onward and before any E1 seed of that block runs. The E1 verdict path still sets no extinction generation unless a caller supplies one.
+
+  Who has seen seed-level fit rows and counts, in addition to those named in the previous entry: the tester, for the gate-package review, at about 23:30-23:34 UTC+3 on 2026-11-28, as that review brief allowed.
+
+- Files: DEVIATIONS.md (this entry), record.json.
+- Record digest: `577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382` -> `577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382`
+- Pilot seeds run before this entry: 13201-13240 (the realised-w pilot, once, at d5c1a3a).
+- Runs: the realised-w pilot is the only JR5 run so far; it is never confirmatory and never enters E1, E2 or any claim, and no confirmatory seed has run, so no endpoint moves to exploratory. This is the author's declaration.

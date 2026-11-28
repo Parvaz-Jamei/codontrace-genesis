@@ -292,6 +292,9 @@ class SignalGuard:
 
     def install(self) -> None:
         for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            if sig == signal.SIGHUP and signal.getsignal(signal.SIGHUP) is signal.SIG_IGN:
+                # nohup (or an equivalent) already ignores HUP; do not override it.
+                continue
             signal.signal(sig, self._handle)
 
     def _handle(self, signum: int, _frame: object) -> None:
@@ -455,7 +458,9 @@ def start_child(cmd: Iterable[str], *, cwd: Path, env: Mapping[str, str], stdio_
     out = (stdio_dir / "runner-stdout.log").open("ab")
     err = (stdio_dir / "runner-stderr.log").open("ab")
     try:
-        return subprocess.Popen(list(cmd), cwd=str(cwd), env=dict(env), stdout=out, stderr=err, stdin=subprocess.DEVNULL)
+        return subprocess.Popen(
+            list(cmd), cwd=str(cwd), env=dict(env), stdout=out, stderr=err, stdin=subprocess.DEVNULL
+        )
     finally:
         out.close()
         err.close()

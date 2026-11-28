@@ -74,7 +74,7 @@ def test_attempt_rule_allows_one_rerun_after_a_fix() -> None:
     with pytest.raises(RuntimeError, match="--tester-approved-diagnosis"):
         LP.check_attempt(first, Path("/b"), "tests/x.py::t")
     assert LP.check_attempt(first, Path("/b"), "tests/x.py::t", "R54") == 2
-    with pytest.raises(RuntimeError, match="no third attempt"):
+    with pytest.raises(RuntimeError, match="already been run twice|no third attempt"):
         LP.check_attempt([*first, {"attempt": 2, "out": "/b"}], Path("/c"), "t", "R54")
 
 
@@ -315,3 +315,122 @@ def test_the_queue_refuses_tier3_and_tier4(tmp_path: Path) -> None:
     q.write_status()
     status = (tmp_path / "desk" / "genesis-results" / "STATUS.txt").read_text(encoding="utf-8")
     assert "سطح ۳ و سطح ۴" in status and "ممنوع" in status
+
+
+def test_provenance_refuses_an_import_outside_the_root(tmp_path: Path) -> None:
+    """Basis: B6 — check_provenance must refuse a child that imports codontrace from
+    outside <root>/src. Expected: a dummy package on PYTHONPATH raises; the real
+    checkout is accepted."""
+
+    root = Path(__file__).resolve().parents[1]
+    env = C.runner_env(root, C.build_distshim(root, tmp_path / "shim"))
+    C.check_provenance(root, Path(sys.executable), env)
+    dummy = tmp_path / "src" / "codontrace"
+    dummy.mkdir(parents=True)
+    (dummy / "__init__.py").write_text("\n", encoding="utf-8")
+    (dummy / "_version.py").write_text("def package_version() -> str:\n    return '0'\n", encoding="utf-8")
+    bad = dict(env)
+    bad["PYTHONPATH"] = str(tmp_path / "src")
+    with pytest.raises(RuntimeError, match="not from|provenance"):
+        C.check_provenance(root, Path(sys.executable), bad)
+
+
+def test_recheck_after_lock_refuses_a_dirty_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Basis: B6 — after waiting for a lock, HEAD and the pin are checked again.
+    Expected: recheck_after_lock raises when check_checkout reports a dirty tree."""
+
+    def boom(root: Path, sha: str) -> str:
+        raise RuntimeError("worktree is dirty; refuse to run.")
+
+    monkeypatch.setattr(C, "check_checkout", boom)
+    with pytest.raises(RuntimeError, match="dirty"):
+        LP.recheck_after_lock(tmp_path, "d" * 40, Path(sys.executable), {})
+
+
+def test_verify_pilot_result_refuses_a_failed_or_forged_result(tmp_path: Path) -> None:
+    """Basis: B6 / B4 — verify_pilot_result must not trust a missing, forged, or
+    adopted-fail record. Expected: no file, a result with a bogus digest, and the
+    recorded precommitment gate are all refused; the adopted path names that the
+    main run does not start."""
+
+    root = Path(__file__).resolve().parents[1]
+    env = C.runner_env(root, None)
+    py = Path(sys.executable)
+    with pytest.raises(RuntimeError, match="no pilot result"):
+        M.verify_pilot_result(root, py, env, tmp_path / "missing.json")
+    forged = tmp_path / "forged.json"
+    forged.write_text(
+        json.dumps(
+            {
+                "schema": "jr5_realised_w_pilot_result_v1",
+                "digest": "deadbeef",
+                "pilot_passed": True,
+                "cell": {"passed": True, "seeds": list(range(13201, 13241))},
+                "confirmatory": False,
+                "enters_claims": False,
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(RuntimeError, match="refused|failed"):
+        M.verify_pilot_result(root, py, env, forged)
+    sys.path.insert(0, str(root / "src"))
+    from codontrace.campaigns.jr5_realised_w_pilot import adopt_recorded_precommitment_gate
+
+    adopted = tmp_path / "adopted.json"
+    adopted.write_text(json.dumps(adopt_recorded_precommitment_gate()), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="precommitment|does not start"):
+        M.verify_pilot_result(root, py, env, adopted)
+
+
+def test_the_gate_script_requires_an_anchor_and_can_adopt(tmp_path: Path) -> None:
+    """Basis: B6 — jr5_pilot_gate.py is the official readable-gate path. Expected:
+    --adopt-recorded writes the disclosed fail record; a non-precommitment run
+    without --anchor exits 2."""
+
+    import jr5_pilot_gate as G
+
+    out = tmp_path / "adopted.json"
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert G.main(["--run", str(empty), "--adopt-recorded", "--out", str(out)]) == 0
+    record = json.loads(out.read_text(encoding="utf-8"))
+    assert record.get("adopted") is True or record.get("pilot_passed") is False
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "run.json").write_text(json.dumps({"git_head": "a" * 40, "mode": "pilot"}), encoding="utf-8")
+    assert G.main(["--run", str(run)]) == 2
+
+
+def test_a_second_queue_process_is_refused_while_the_lock_is_held(tmp_path: Path) -> None:
+    """Basis: B6 — the queue lock is not only take_lock in isolation: a second
+    process must not start the stages while the first holds queue.lock. Expected:
+    main() returns 0, prints that the queue is already running, and does not
+    write a queue_start line."""
+
+    home = tmp_path / "home"
+    desk = tmp_path / "desk"
+    home.mkdir()
+    held = C.take_lock(home / "queue.lock", blocking=False)
+    try:
+        code = Q.main(
+            [
+                "--home",
+                str(home),
+                "--desktop",
+                str(desk),
+                "--python",
+                str(sys.executable),
+                "--pilot-out",
+                str(tmp_path / "pilot"),
+                "--pilot-live",
+                str(tmp_path / "pl.log"),
+            ]
+        )
+    finally:
+        held.close()
+    assert code == 0
+    live = home / "queue-live.log"
+    # queue_start is written by run(), which must not have run
+    if live.is_file():
+        assert "queue_start" not in live.read_text(encoding="utf-8")

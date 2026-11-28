@@ -1,0 +1,4 @@
+# Pin for scripts/resume-genesis-runs.sh and an installed Desktop copy.
+# After fetch, the resume script checks out this ref (fast-forward only).
+# Reviewers read this file; there is no placeholder sha.
+ref=origin/jr5/pilot-gate-package

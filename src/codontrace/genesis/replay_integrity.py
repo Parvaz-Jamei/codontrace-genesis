@@ -9,9 +9,12 @@ object that cannot by itself grant scientific claims.
 
 from __future__ import annotations
 
+import ast
+import pkgutil
 from dataclasses import dataclass
 from importlib import import_module
 from inspect import isclass
+from pathlib import Path
 from typing import Any
 
 from codontrace.errors import ConfigurationError
@@ -1430,17 +1433,127 @@ def resolve_class_path(class_path: str) -> type[Any]:
     return cls
 
 
+def codontrace_package_root() -> Path:
+    """Return the filesystem root of the imported ``codontrace`` package."""
+
+    import codontrace
+
+    package_file = codontrace.__file__
+    if package_file is None:
+        raise FileNotFoundError("codontrace has no __file__; cannot scan digest dataclasses")
+    return Path(package_file).resolve().parent
+
+
+def public_digest_dataclass_paths(package_root: Path) -> set[str]:
+    """AST-discover public dataclasses with a ``digest`` or ``*_digest`` field.
+
+    ``package_root`` is the ``codontrace`` directory (the folder that contains
+    ``__init__.py``). Raises ``FileNotFoundError`` if that tree contains no
+    Python files, so a wrong path cannot produce an empty set and a silent pass.
+    """
+
+    root = package_root.resolve()
+    files = [path for path in root.rglob("*.py") if path.is_file() and "FULL_RESTORE" not in path.name]
+    if not files:
+        raise FileNotFoundError(f"no Python files found under {root} for the public digest-class scan")
+    paths: set[str] = set()
+    for source in files:
+        relative = source.relative_to(root)
+        if source.name == "__init__.py":
+            parts = relative.parent.parts
+            module = "codontrace" + (("." + ".".join(parts)) if parts else "")
+        else:
+            module = "codontrace." + ".".join(relative.with_suffix("").parts)
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ClassDef):
+                continue
+            is_dataclass = False
+            for decorator in node.decorator_list:
+                if isinstance(decorator, ast.Name) and decorator.id == "dataclass":
+                    is_dataclass = True
+                if isinstance(decorator, ast.Call):
+                    fn = decorator.func
+                    if isinstance(fn, ast.Name) and fn.id == "dataclass":
+                        is_dataclass = True
+                    if isinstance(fn, ast.Attribute) and fn.attr == "dataclass":
+                        is_dataclass = True
+            if not is_dataclass:
+                continue
+            digest_fields = [
+                item.target.id
+                for item in node.body
+                if isinstance(item, ast.AnnAssign)
+                and isinstance(item.target, ast.Name)
+                and not item.target.id.startswith("_")
+                and (item.target.id == "digest" or item.target.id.endswith("_digest"))
+            ]
+            if digest_fields:
+                paths.add(f"{module}.{node.name}")
+    return paths
+
+
+def _record_optional_import_error(module_name: str, exc: BaseException, records: list[str]) -> None:
+    """Keep an explicit record of an optional-extra import failure, or re-raise."""
+
+    missing = getattr(exc, "name", None)
+    if isinstance(missing, str) and missing.startswith("codontrace"):
+        raise exc
+    records.append(f"optional_import_error:{module_name}:{type(exc).__name__}:{missing or exc}")
+
+
+def import_codontrace_package() -> tuple[str, ...]:
+    """Import every ``codontrace`` module so consumer digest registrations run.
+
+    ``pkgutil.walk_packages`` ignores package import errors when ``onerror`` is
+    omitted; this walk always supplies ``onerror`` and records the exception.
+    An ``ImportError`` or ``ModuleNotFoundError`` whose missing name is a
+    third-party (optional extra) dependency is recorded as
+    ``optional_import_error:<module>:<exc_class>:<missing>`` and the walk
+    continues. A missing ``codontrace.*`` module, or any other exception,
+    is raised.
+    """
+
+    import codontrace
+
+    records: list[str] = []
+
+    def onerror(name: str) -> None:
+        try:
+            import_module(name)
+        except (ImportError, ModuleNotFoundError) as exc:
+            _record_optional_import_error(name, exc, records)
+        # Other exceptions propagate: they are not optional-extra failures.
+
+    prefix = codontrace.__name__ + "."
+    for info in pkgutil.walk_packages(codontrace.__path__, prefix, onerror=onerror):
+        if "FULL_RESTORE" in info.name:
+            continue
+        try:
+            import_module(info.name)
+        except (ImportError, ModuleNotFoundError) as exc:
+            _record_optional_import_error(info.name, exc, records)
+    return tuple(records)
+
+
 def audit_replay_digest_policy_registry() -> tuple[str, ...]:
     """Validate that the explicit registry matches importable dataclass fields.
 
     Returns an empty tuple when the registry is complete. Each returned string is
-    a deterministic human-readable audit finding.
+    a deterministic human-readable audit finding. After the registered classes
+    are checked, any public digest-bearing dataclass discovered by AST under
+    the imported ``codontrace`` package but missing from the registry is
+    reported as ``unregistered_digest_class:<class_path>``. The audit first
+    calls ``import_codontrace_package()`` so consumer registration hooks have
+    run; optional-extra import records are not findings.
     """
 
+    import_codontrace_package()
     findings: list[str] = []
     all_paths = (*STRICT_REPLAY_CRITICAL_DIGEST_CLASSES, *NON_REPLAY_CRITICAL_DIGEST_CLASSES)
     if len(set(all_paths)) != len(all_paths):
         findings.append("duplicate_class_policy")
+    registered = set(all_paths)
     for path in sorted(all_paths):
         try:
             cls = resolve_class_path(path)
@@ -1454,6 +1567,13 @@ def audit_replay_digest_policy_registry() -> tuple[str, ...]:
         policy = build_replay_digest_class_policy(path)
         if policy.replay_critical and not hasattr(cls, "__post_init__"):
             findings.append(f"replay_critical_without_post_init:{path}")
+    try:
+        source_paths = public_digest_dataclass_paths(codontrace_package_root())
+    except FileNotFoundError as exc:
+        findings.append(f"digest_source_unreadable:{exc}")
+    else:
+        for path in sorted(source_paths - registered):
+            findings.append(f"unregistered_digest_class:{path}")
     return tuple(findings)
 
 # Integration integration/reference/evidence hardening surfaces.  These audit records

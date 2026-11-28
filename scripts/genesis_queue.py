@@ -11,7 +11,8 @@ same seed).
 Stages, in order:
 1. ``pilot``: the JR5 realised-w pilot. A pilot already running (launched
    before the queue existed) is adopted: the queue waits for it and never
-   starts a second one. A finished pilot output is accepted as is.
+   starts a second one. A finished pilot output is accepted as is. The queue
+   never starts or re-runs a pilot itself.
 2. ``pilot_gate``: the gate, computed from code at the extinction-rule
    commit (``jr5_pilot_gate.py``). Pass or fail is announced.
 3. ``main_run``: only when the gate passed, the worker-invariance self-test
@@ -114,23 +115,24 @@ class Queue:
         return [int(x) for x in out.split()]
 
     def stage_pilot(self) -> None:
+        """Adopt a running pilot or accept a finished one. The queue never starts or re-runs the pilot.
+
+        A pilot re-run is allowed only once, after an engine defect is shown by
+        a failing engine test and the tester approves the diagnosis (PREREG
+        section 7). It is started by hand with ``jr5_launch_pilot.py
+        --rerun-after-fix <test id> --tester-approved-diagnosis <ref>``, never
+        from here. An unfinished pilot that is not running is reported and the
+        queue stops, so a person decides.
+        """
+
         while self.running_pilot():
             self.live.write(f"pilot_adopted pids={self.running_pilot()} waiting=yes")
             self.write_status(running="pilot")
             time.sleep(60)
         if not (self.pilot_out / "manifest.json").is_file() or not (self.pilot_out / "populations.csv").is_file():
-            # Unfinished: resume the same attempt into the same output directory.
-            root = self.worktree("pilot", PILOT_SHA)
-            launcher = Path(__file__).resolve().parent / "jr5_launch_pilot.py"
-            self.live.write("pilot_resume")
-            self.write_status(running="pilot")
-            code = subprocess.run([str(self.python), str(launcher), "--i-have-owner-approval", "--root", str(root),
-                                   "--sha", PILOT_SHA, "--out", str(self.pilot_out), "--progress",
-                                   str(self.pilot_live), "--state", str(self.state / "pilot-launcher"),
-                                   "--python", str(self.python)]).returncode
-            if code != 0:
-                self.live.write(f"FAILED stage=pilot exit={code}")
-                raise SystemExit(code)
+            self.live.write("FAILED stage=pilot reason=pilot_unfinished_and_not_running queue_stopped=yes")
+            self.write_status(running=None, note="پایلوت نیمه‌کاره است و اجرا نمی‌شود؛ صف آن را خودکار اجرا نمی‌کند.")
+            raise SystemExit(5)
         self.finish("pilot", outcome="complete", out=str(self.pilot_out), head=PILOT_SHA)
 
     def stage_gate(self) -> None:
@@ -190,8 +192,18 @@ class Queue:
         self.finish(stage, outcome=outcome, exit_codes=codes, sha=main_sha, log=str(log))
 
     # ------------------------------------------------------------- status
-    def write_status(self, running: str | None = None) -> None:
+    def write_status(self, running: str | None = None, note: str | None = None) -> None:
         lines = ["وضعیت صف اجراهای سنگین Genesis", f"به‌روزرسانی: {C.stamp()} (به وقت امان، UTC+3)", ""]
+        gate_info = self.done("pilot_gate")
+        if gate_info and gate_info.get("outcome") == "fail":
+            lines += [
+                "مهم: گیت پایلوت رد شد. اجرای اصلی شروع نشده و شروع نمی‌شود.",
+                "تشخیص موتور در جریان است (کار جداگانه). اجرای دوبارهٔ پایلوت فقط یک بار و فقط بعد از",
+                "تأیید تشخیص توسط تستر مجاز است، و آن هم دستی و با پرچم صریح؛ این صف هرگز پایلوت را دوباره اجرا نمی‌کند.",
+                "",
+            ]
+        if note:
+            lines += [note, ""]
         for stage in STAGES:
             info = self.done(stage)
             if info:
@@ -203,6 +215,7 @@ class Queue:
             else:
                 state = "در انتظار"
             lines.append(f"- {STAGE_FA[stage]}: {state}")
+        lines.append("- اجرای دوبارهٔ پایلوت: خودکار نیست؛ فقط دستی، با --rerun-after-fix و --tester-approved-diagnosis")
         lines += [
             "",
             "از نظر بلایندینگ چه چیزی امن است:",

@@ -81,7 +81,9 @@ def launch_record(path: Path) -> list[dict[str, Any]]:
     return data
 
 
-def check_attempt(record: list[dict[str, Any]], out: Path, rerun_after_fix: str | None) -> int:
+def check_attempt(
+    record: list[dict[str, Any]], out: Path, rerun_after_fix: str | None, tester_approval: str | None = None
+) -> int:
     """The attempt number for this launch, or raise.
 
     Resuming the same output directory is the same attempt. A new output
@@ -97,6 +99,8 @@ def check_attempt(record: list[dict[str, Any]], out: Path, rerun_after_fix: str 
         raise RuntimeError("the pilot already ran twice (first run and one re-run after a fix); no third attempt.")
     if attempts == 1 and not rerun_after_fix:
         raise RuntimeError("a second pilot attempt needs --rerun-after-fix <engine test id> (PREREG section 7).")
+    if attempts == 1 and not tester_approval:
+        raise RuntimeError("a pilot re-run needs --tester-approved-diagnosis <review reference>.")
     return attempts + 1
 
 
@@ -113,6 +117,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--heartbeat-seconds", type=float, default=60.0)
     p.add_argument("--stall-seconds", type=float, default=1800.0)
     p.add_argument("--rerun-after-fix", default=None, help="engine test id that showed the defect")
+    p.add_argument("--tester-approved-diagnosis", default=None,
+                   help="reference to the tester's approval of the engine diagnosis (required for a re-run)")
     return p.parse_args(argv)
 
 
@@ -132,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
         pin = load_pin(root, args.python, env)
         out_lock = C.take_lock(out.parent / f".{out.name}.launch.lock", blocking=False)
         record_path = state / "pilot-launches.json"
-        attempt = check_attempt(launch_record(record_path), out, args.rerun_after_fix)
+        attempt = check_attempt(launch_record(record_path), out, args.rerun_after_fix, args.tester_approved_diagnosis)
     except Exception as exc:  # refuse with a live-safe reason
         sys.stderr.write(f"refused: {exc}\n")
         return 2
@@ -157,7 +163,8 @@ def main(argv: list[str] | None = None) -> int:
     record = launch_record(record_path)
     if not any(item.get("out") == str(out) for item in record):
         record.append({"attempt": attempt, "out": str(out), "head": head, "at": C.stamp(),
-                       "rerun_after_fix": args.rerun_after_fix})
+                       "rerun_after_fix": args.rerun_after_fix,
+                       "tester_approved_diagnosis": args.tester_approved_diagnosis})
         state.mkdir(parents=True, exist_ok=True)
         record_path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
     cmd = [str(args.python), "-m", "codontrace.campaigns.jr5_realised_w_pilot", "--mode", "pilot",

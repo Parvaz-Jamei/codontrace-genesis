@@ -61,18 +61,21 @@ def test_sha_must_be_full_40_hex() -> None:
 
 
 def test_attempt_rule_allows_one_rerun_after_a_fix() -> None:
-    """Basis: prereview m4 and PREREG section 7 (max_reruns_after_fix 1). Expected: same
-    output directory = same attempt; a second directory needs --rerun-after-fix and is
-    attempt 2; a third directory is refused."""
+    """Basis: prereview m4 and PREREG section 7 (max_reruns_after_fix 1), plus the
+    coordinator's rule that a re-run waits for the tester's approval of the engine
+    diagnosis. Expected: same output directory = same attempt; a second directory needs
+    --rerun-after-fix and --tester-approved-diagnosis and is attempt 2; a third is refused."""
 
     first = [{"attempt": 1, "out": "/a"}]
     assert LP.check_attempt([], Path("/a"), None) == 1
     assert LP.check_attempt(first, Path("/a"), None) == 1
     with pytest.raises(RuntimeError, match="--rerun-after-fix"):
         LP.check_attempt(first, Path("/b"), None)
-    assert LP.check_attempt(first, Path("/b"), "tests/x.py::t") == 2
+    with pytest.raises(RuntimeError, match="--tester-approved-diagnosis"):
+        LP.check_attempt(first, Path("/b"), "tests/x.py::t")
+    assert LP.check_attempt(first, Path("/b"), "tests/x.py::t", "R54") == 2
     with pytest.raises(RuntimeError, match="no third attempt"):
-        LP.check_attempt([*first, {"attempt": 2, "out": "/b"}], Path("/c"), "t")
+        LP.check_attempt([*first, {"attempt": 2, "out": "/b"}], Path("/c"), "t", "R54")
 
 
 def _child(script: str, tmp: Path) -> subprocess.Popen[bytes]:
@@ -206,3 +209,37 @@ def test_the_main_stage_does_not_start_after_a_failed_gate(tmp_path: Path) -> No
     q.stage_main()
     info = q.done("main_run")
     assert info is not None and info["outcome"] == "not_started" and "gate failed" in info["reason"]
+
+
+def test_the_queue_never_starts_a_pilot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Basis: the coordinator's rule after the failed gate: the queue must not start or
+    re-run the pilot. With no pilot running and no finished output, the pilot stage stops
+    the queue (exit 5) instead of launching. Expected: SystemExit 5, no pilot DONE marker,
+    no subprocess started (subprocess.run is replaced by a function that fails the test),
+    and STATUS.txt says the queue does not run the pilot."""
+
+    q = Q.Queue(tmp_path / "home", tmp_path / "desk", Path(sys.executable), tmp_path / "pilot", tmp_path / "pl.log")
+    monkeypatch.setattr(Q.Queue, "running_pilot", lambda self: [])
+
+    def no_launch(*a: object, **k: object) -> None:
+        raise AssertionError("the queue started a process")
+
+    monkeypatch.setattr(Q.subprocess, "run", no_launch)
+    with pytest.raises(SystemExit) as stop:
+        q.stage_pilot()
+    assert stop.value.code == 5 and q.done("pilot") is None
+    status = (tmp_path / "desk" / "genesis-results" / "STATUS.txt").read_text(encoding="utf-8")
+    assert "خودکار اجرا نمی‌کند" in status
+
+
+def test_status_after_a_failed_gate_says_main_run_not_started(tmp_path: Path) -> None:
+    """Basis: STATUS.txt must state the failed gate, the main run not started and the
+    diagnosis in progress. Expected: after a 'fail' gate marker the status holds the three
+    statements."""
+
+    q = Q.Queue(tmp_path / "home", tmp_path / "desk", Path(sys.executable), tmp_path / "pilot", tmp_path / "pl.log")
+    q.marker("pilot_gate").write_text(json.dumps({"outcome": "fail", "excluded": 0, "extinct": 0,
+                                                  "cap_exceeded": False, "code_head": "x"}), encoding="utf-8")
+    q.write_status()
+    status = (tmp_path / "desk" / "genesis-results" / "STATUS.txt").read_text(encoding="utf-8")
+    assert "گیت پایلوت رد شد" in status and "اجرای اصلی شروع نشده" in status and "تشخیص موتور در جریان است" in status

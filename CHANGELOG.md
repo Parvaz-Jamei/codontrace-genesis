@@ -2,6 +2,79 @@
 
 ## Unreleased
 
+- JR5 realised-w pilot runner (`codontrace.campaigns.jr5_realised_w_pilot`,
+  PREREG section 7): reads every pilot setting from the locked constants and
+  refuses any that disagrees with E1; seed guards (pilot block only in pilot
+  mode; smoke seeds outside every registered and sealed block) and an output
+  guard (never under `docs/prereg` or the packaged constants); per-generation
+  invariants with a stop at the first broken one or a non-finite number;
+  append-only JSON-lines progress log with ETA and traceback; raw per-seed
+  rows, a manifest of sha256 digests and resume that keeps killed runs. The
+  E1 fit file is loaded by path and pinned by sha256. The decision is the E1
+  cell rule on the pilot block (`evaluate_e1_pilot_cell`, which refuses any
+  overlap with an E1 block). Pilot mode refuses to run until the population
+  design (`PILOT_POPULATION_DESIGN`, generation model included) is decided
+  and its digest is named in a verified pre-pilot `DEVIATIONS.md` entry.
+  Smoke mode is blind: invariants and the fit run in memory, but no smoke
+  file, log line or error text holds a census, asexual, per-type, births or
+  mothers count, a fixation or loss generation, a fit convergence flag or a
+  realised-w estimate (births are withheld because only mothers bear
+  offspring, so with m known a births series gives the asexual share; the
+  births checks still run in memory). Kept pilot seed
+  files are re-verified on resume (a kept smoke seed is run again and must
+  give the same bytes); killed or failed attempt copies are kept but are
+  not part of the body digest; outputs are replaced atomically, and
+  `build_population` and each engine boot re-check the seed. New generation
+  model `discrete_uniform_census`: one `run_generations(1)` step with the
+  engine's max-age death removing every parent (`enable_max_age_death`,
+  `max_age_ticks`, now design fields), offspring thinned to N uniformly
+  without replacement by the RNGManager fork `jr5/e1/census/<g>` (all kept
+  when N or fewer; no offspring ends the population, which is not a fit
+  input), any birth refused at the soft carrying capacity stops the run,
+  world side >= ceil(sqrt(3N)), and the chamber timeout policy derived from
+  the registered unmated-outcrosser rule (`fail`). The pilot design is not
+  set (`PILOT_POPULATION_DESIGN` is None). A malformed design line in the
+  deviations log (not exactly one 64-hex digest) is refused rather than
+  skipped. No pilot seed has been run.
+- Tests: `test_r10_panel_execution_form_mismatch_with_actual_command` starts
+  the launched engine run in its own session and kills that process group
+  on teardown, so no detached `rq_full_engine_parallel.py` outlives the
+  suite.
+- Ratio-scale report ends of the E1 gate and the live adapter go through
+  `statistical_protocol.ratio_scale_end`: a log end whose exp overflows is
+  refused with `ConfigurationError` in both instead of a raw `OverflowError`.
+  Decisions are unchanged.
+- Bug fix, sexes on (`mating_types_enabled`): a male entered the birth
+  chamber as a mother. Each chamber entrant enqueued a slot with an offspring
+  endowment, and a compatible pair placed both slots as children, so a
+  hermaphrodite x male or female x male pair made two births, one with the
+  male as parent. The phase 2b rule of the mating-types design note is now
+  enforced: a male's slot is sire-only. It pays the parent cost but no
+  offspring endowment, and a pair places one child per mother (one for
+  hermaphrodite x male or female x male, with the male as second parent; two
+  for hermaphrodite x hermaphrodite). Sex is still drawn at birth, so sons are
+  placed and their endowment is paid by the mother (the `son_allocation`
+  term). `two_fold_cost_sex` is unchanged and still refused with sexes on.
+  With sexes off every digest is unchanged; sexes-on outputs change.
+- JR5 deviations log: two entries appended, one recording that the pilot
+  runner is committed without a population design together with the
+  realised-w exposures so far, one for the male-never-mother fix. Both
+  `record.json` copies are refreshed; the plan digest and constants are
+  unchanged. The preregistration and claimgate log checks pin a checkpoint
+  through the new entries, and the sexes-on toy E1 regression pins that pair
+  a male were re-pinned by script without quoting the new values.
+- JR5 pilot runner, smoke blinding tightened: smoke seed rows and smoke
+  progress events no longer carry each generation's births, and the smoke
+  fit row, `populations.csv` and per-seed progress event no longer carry the
+  fit's convergence flag (both could give back the asexual share or early
+  fixation). Pilot-mode outputs and engine behaviour are unchanged. Any
+  deviations-log line naming a design digest, or opening like a design line
+  (indented, without the colon, in another case), is refused unless it is a
+  strict design line. A broken lost-population marker in smoke mode is
+  tested to fail without its counts. A deviations-log entry records the change; both `record.json`
+  copies are refreshed and a checkpoint is pinned through it; the plan
+  digest and constants are unchanged.
+
 ## [0.3.0b31] — 2026-11-15
 
 Research-beta cut. Does not recut `0.3.0b4` through `0.3.0b30`.
@@ -49,7 +122,7 @@ Research-beta cut. Does not recut `0.3.0b4` through `0.3.0b30`.
   in the gate.
 - Engine integration P0–P5 (PR #115): wire validators live in `codontrace.contracts.wire_validation` (old names re-exported); read-only engine accessors `tick_results`, `latest_snapshot` and `world_digest()`; a `GenerationInputProvider` seam with `RecordedInputProvider` replay of recorded exogenous inputs; channel descriptors in `codontrace.contracts.channels` and FDC sampling in `swarm.adapters.fdc`; the hash-chained journal moves to `codontrace.genesis.journal`. Characterization goldens pin the swarm journal bytes, policy archive, recorder frames and engine digests. Engine digests are unchanged.
 - Engine integration P6–P11 (PR #116): swarm coordination (coordinator, membership, commands, readings, trust, fusion, active sampling, diagnosis) moves into `genesis.swarm`; parameter-space QD search and minimax coevolution in `genesis`; decision support in engine sections with a stable `apply_disturbance` signature; shared run roots, module run references and journal anchors; the STR record in `genesis.transferability` and ESP32 device code in `swarm.devices.esp32`; architecture ports, the replay contract and provisional public API rows. Those rows are labelled `0.3.0b30-engine-integration` but first ship in this cut. The old `STRDisparityResult` registry key stays as an alias. Engine outputs are unchanged.
-- Console and swarm authorization (PR #117): **only a loopback caller counts as this machine.** A private-network address is another machine and needs `CODONTRACE_API_TOKEN`, unless its network is listed in `CODONTRACE_CONSOLE_TRUSTED_NETWORKS` (fail-closed; no broader than IPv4 /16 or IPv6 /48). This replaces the private-address check pushed to main on 2026-10-13, which never shipped in a release. JSON nesting on network inputs is bounded (`MAX_JSON_DEPTH` = 64). CI runs the full test suite on Python 3.11–3.14. Engine digests are unchanged.
+- Console and swarm authorization (PR #117): **only a loopback caller counts as this machine.** A private-network address is another machine and needs `CODONTRACE_API_TOKEN`, unless its network is listed in `CODONTRACE_CONSOLE_TRUSTED_NETWORKS` (fail-closed; no broader than IPv4 /16 or IPv6 /48). This replaces the private-address check pushed to main on 2026-10-13, which never shipped in a release. JSON nesting on network inputs is bounded (`MAX_JSON_DEPTH` = 64). The console probes a lab-board LLM endpoint only when `CODONTRACE_BOARD_IP` is set (off by default; see docs/LOCAL_SCIENTIFIC_CONSOLE.md), and the LLM status probe now waits up to 0.8 s per endpoint (was 0.35 s) and 1.5 s overall (was 0.5 s). CI runs the full test suite on Python 3.11–3.14. Engine digests are unchanged.
 - Swarm MQTT follow-ups (PRs #118, #119): acknowledgement counting, journal conflict resolution, typed transaction timeouts for ingest and anchor pruning. Malformed or non-finite values in swarm messages are rejected instead of coerced. Digests are unchanged.
 - Ledger and verdict checks (PR #120): the pruned head hash and swarm id are anchored, reads of pruned records raise, verdict files whose header does not match are refused, and a missing index is handled.
 - Causal identification (PR #121): `codontrace.causal_inference` gains ID/IDC identification with d-separation and backdoor and frontdoor adjustment, an identification oracle job in CI, power analysis used by the claim auditor, and preregistration evidence (hash before run, RFC 3161 timestamps, OSF).

@@ -186,6 +186,8 @@ _LOCK_START_ENTRY_SHA256 = "be3db2e183e371f013ea52cd1581a72f508d4dc035d721373437
 _ACCEPTED_LOG_CHECKPOINTS: tuple[tuple[int, str], ...] = (
     (5452, "9b4f42ff11605453e3ccd8e546f1965a949f3fa46a42034bb286b4062820146a"),
     (9117, "cf202b488e356206f6a19da7eeded08d43618b802c2f04adf815ff2b1abac98c"),
+    (14456, "400623c80a5858c7c71de56bef46d164822d1b614be15492fd3e3da9e3f6e4e9"),
+    (16480, "791abdc853ebff43ff7fc257cb52c5be70b75ec81cf332aeffeb3e351705e36c"),
 )
 
 
@@ -560,7 +562,10 @@ def _moments(values: Sequence[float]) -> tuple[float, float, Fraction | None, Fr
     mean)^2 / n, the excess of the sum of squares about the float mean
     over the one about the exact mean, is below the rounding of the float
     sum of squares; when it is not (a sample a few ulps wide), the mean
-    and variance are exact Fractions of the float values.
+    and variance are exact Fractions of the float values. The one step of
+    that function not repeated here is its ``_require_numeric_sequence``
+    type check; the adapter's inputs are already floats taken from the
+    record, so it has no effect on any value.
     """
 
     n = len(values)
@@ -936,19 +941,42 @@ def _e1(values: _Values, k: Mapping[str, Any]) -> tuple[bool, bool, list[dict[st
             gated = n == int(g["host_n_gate"])
             if gated:
                 gated_pass = gated_pass and passed
-            cells.append({
-                "sex_ratio": float(ratio), "host_n": n, "gated": gated,
-                "n_total": len(runs), "n_used": len(log_w), "seeds": sorted(runs),
-                "excluded_seeds": excluded_seeds, "fixed_seeds": fixed_seeds, "lost_seeds": lost_seeds,
-                "exclusion_cap_exceeded": exceeded, "log_bounds": [lo, hi],
-                "ratio_bounds": list(g["equivalence_bounds"][str(ratio)]),
-                "ratio_ci": None if ci90 is None else [math.exp(ci90.lo), math.exp(ci90.hi)],
-                "ratio_ci95": None if ci95 is None else [math.exp(ci95.lo), math.exp(ci95.hi)],
-                "exclusion_interval_log": None if ci95 is None else [ci95.lo, ci95.hi],
-                "equivalent": equivalent, "excludes_null": excludes, "passed": passed,
-                "tost": tost,
-            })
+            cells.append(
+                {
+                    "sex_ratio": float(ratio),
+                    "host_n": n,
+                    "gated": gated,
+                    "n_total": len(runs),
+                    "n_used": len(log_w),
+                    "seeds": sorted(runs),
+                    "excluded_seeds": excluded_seeds,
+                    "fixed_seeds": fixed_seeds,
+                    "lost_seeds": lost_seeds,
+                    "exclusion_cap_exceeded": exceeded,
+                    "log_bounds": [lo, hi],
+                    "ratio_bounds": list(g["equivalence_bounds"][str(ratio)]),
+                    "ratio_ci": None if ci90 is None else [_ratio_end(ci90.lo), _ratio_end(ci90.hi)],
+                    "ratio_ci95": None if ci95 is None else [_ratio_end(ci95.lo), _ratio_end(ci95.hi)],
+                    "exclusion_interval_log": None if ci95 is None else [ci95.lo, ci95.hi],
+                    "equivalent": equivalent,
+                    "excludes_null": excludes,
+                    "passed": passed,
+                    "tost": tost,
+                }
+            )
     return gated_pass, breach, cells
+
+
+def _ratio_end(log_value: float) -> float:
+    """A ratio-scale report end: statistical_protocol.ratio_scale_end, as in the gate.
+
+    An end above about 709.78 on the log scale is refused with
+    ConfigurationError in both copies, with the same message.
+    """
+
+    from codontrace.genesis.statistical_protocol import ratio_scale_end
+
+    return ratio_scale_end(log_value)
 
 
 def _gate_t_interval(values: Sequence[float], level: float) -> Interval:

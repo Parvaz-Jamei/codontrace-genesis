@@ -975,6 +975,9 @@ def test_deviations_log_names_the_current_record_digest() -> None:
     (a digest cannot include its own hash). Entries chain: each old digest is
     the previous new one. Expected: the last entry's new digest equals that
     recomputed digest, every entry has a digest line, and the chain holds.
+    The last entry also declares that no endpoint moves to exploratory: before
+    the realised-w pilot ran this read "no JR5 run has started"; since the
+    pilot (never confirmatory) ran, it reads "no confirmatory seed has run".
     """
 
     rec = _record()
@@ -993,7 +996,8 @@ def test_deviations_log_names_the_current_record_digest() -> None:
     for (_, new), (old, _) in zip(pairs, pairs[1:], strict=False):
         assert old == new
     assert pairs[-1][1] == plan.digest
-    assert "no JR5 run has started" in entries[-1]
+    assert "so no endpoint moves to exploratory" in entries[-1]
+    assert "no JR5 run has started" in entries[-1] or "no confirmatory seed has run" in entries[-1]
 
 
 def test_deviations_log_starts_at_the_record_of_the_lock() -> None:

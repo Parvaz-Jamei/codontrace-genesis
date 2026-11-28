@@ -336,6 +336,63 @@ def test_exclusion_rule_and_cap() -> None:
     assert len(evaluate_e1_cell(spec, 0.5, 200, lost).lost_seeds) == 2
 
 
+def test_extinction_before_t_is_an_exclusion_counted_toward_the_cap() -> None:
+    """Basis: DEVIATIONS.md entry of 2026-11-28 on extinction before T: a population that dies
+    out before the horizon is an exclusion and counts toward the same 20% cap as early
+    fixation (PREREG section 3: 20% of 40 = 8). The planted cell alternates log 2 - d and
+    log 2 + d, so dropping the first k seeds (k even) keeps it balanced around log 2.
+    Expected: 8 extinct (no log_w) are excluded, 32 kept, cap not exceeded, the cell passes;
+    9 extinct breach the cap and the cell fails; 4 early-fixed plus 4 extinct (8) pass and 5
+    early-fixed plus 4 extinct (9) breach the shared cap."""
+
+    spec = _spec()
+    pops = _cell(math.log(2.0), 0.076)
+
+    def mark(n_fixed: int, n_extinct: int) -> list[E1Population]:
+        out = []
+        for i, p in enumerate(pops):
+            if i < n_fixed:
+                out.append(E1Population(p.seed, p.log_w, fixed_generation=2))
+            elif i < n_fixed + n_extinct:
+                out.append(E1Population(p.seed, None, extinct_generation=3))
+            else:
+                out.append(p)
+        return out
+
+    eight = evaluate_e1_cell(spec, 0.5, 200, mark(0, 8))
+    assert eight.extinct_seeds == tuple(p.seed for p in pops[:8])
+    assert eight.excluded_seeds == eight.extinct_seeds and not eight.exclusion_cap_exceeded
+    assert eight.tost is not None and eight.tost.n == 32 and eight.passed
+    nine = evaluate_e1_cell(spec, 0.5, 200, mark(0, 9))
+    assert len(nine.excluded_seeds) == 9 and nine.exclusion_cap_exceeded and not nine.passed
+    shared_ok = evaluate_e1_cell(spec, 0.5, 200, mark(4, 4))
+    assert len(shared_ok.excluded_seeds) == 8 and len(shared_ok.extinct_seeds) == 4 and shared_ok.passed
+    shared_over = evaluate_e1_cell(spec, 0.5, 200, mark(5, 4))
+    assert len(shared_over.excluded_seeds) == 9 and shared_over.exclusion_cap_exceeded and not shared_over.passed
+    # The record names the extinct seeds; the pilot cell applies the same rule.
+    assert eight.to_record()["extinct_seeds"] == [p.seed for p in pops[:8]]
+    assert eight.to_record()["n_used"] == 32
+
+
+def test_a_cell_without_extinction_keeps_its_record_unchanged() -> None:
+    """Basis: the extinction rule must not move any E1 record that has no extinct population
+    (the verdict path compares E1 records with a raw re-analysis that sets no extinction).
+    Expected: a cell with no extinct population has no extinct_seeds key and exactly the
+    record keys it had before the rule; an extinct population with a non-integer or negative
+    generation is refused like the fixation and loss generations."""
+
+    cell = evaluate_e1_cell(_spec(), 0.5, 200, _cell(math.log(2.0), 0.076))
+    assert cell.extinct_seeds == ()
+    assert set(cell.to_record()) == {
+        "sex_ratio", "host_n", "gated", "n_total", "seeds", "n_used", "excluded_seeds", "fixed_seeds",
+        "lost_seeds", "exclusion_cap_exceeded", "log_bounds", "ratio_bounds", "tost", "ratio_ci",
+        "ratio_ci95", "exclusion_interval_log", "equivalent", "excludes_null", "passed",
+    }
+    for bad in (-1, True, 2.0):
+        with pytest.raises(ConfigurationError, match="extinct_generation must be a non-negative integer"):
+            E1Population(seed=1, extinct_generation=bad)  # type: ignore[arg-type]
+
+
 def test_n50_is_reported_but_does_not_gate() -> None:
     # PREREG: E1 at N = 50 is report-only. A failing N = 50 cell leaves the
     # gate as it is, and N = 50 alone cannot pass it.
@@ -1079,10 +1136,10 @@ def test_gate_loader_reads_the_log_bytes_the_record_check_accepted(tmp_path: Pat
     the file bytes. The log here is the committed log plus one valid entry
     whose last body line holds a lone CR before ``## ``
     (_jr5_deviation_attacks.cr_inside_appended_entry). In the bytes that
-    ``## `` is not at a line start, so the log has 12 entries (the 11
+    ``## `` is not at a line start, so the log has 13 entries (the 12
     committed ones plus the new one), each with one digest line, chained and
     ending at the plan pin: accepted. record.json is refreshed over the new
-    bytes. A text-mode second read would turn the CR into LF, see a 13th
+    bytes. A text-mode second read would turn the CR into LF, see a 14th
     entry with no digest line and refuse what the first check accepted.
     Expected: the file holds one CR byte, the record check returns the plan
     pin, and load_e1_gate_spec returns a spec equal to the one loaded from
@@ -1097,7 +1154,7 @@ def test_gate_loader_reads_the_log_bytes_the_record_check_accepted(tmp_path: Pat
     log.write_bytes(_jr5_deviation_attacks.cr_inside_appended_entry(log.read_bytes()))
     raw = log.read_bytes()
     assert raw.count(b"\r") == 1
-    assert len(plan.deviations_log_entries(plan.read_deviations_log(log))) == committed_entries + 1 == 12
+    assert len(plan.deviations_log_entries(plan.read_deviations_log(log))) == committed_entries + 1 == 13
     record = json.loads(RECORD.read_bytes())
     fresh = hash_plan([path for path, _ in record["manifest"]["files"]], root=root, title=record["manifest"]["title"])
     (root / "docs/prereg/jr5/record.json").write_text(

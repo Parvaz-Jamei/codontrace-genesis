@@ -359,18 +359,27 @@ class E1Population:
     """One population (one seed) of an E1 cell.
 
     ``log_w`` may be ``None`` or non-finite only for a population that the
-    early-fixation rule excludes; the cell check refuses it otherwise.
+    early-fixation rule or the extinction rule excludes; the cell check
+    refuses it otherwise.
+
+    ``extinct_generation`` is the generation at which the whole population
+    died out before the horizon T (no organism left), as opposed to
+    ``lost_generation``, the generation at which the asexual line was lost
+    from a living population. Extinction before T is an exclusion that
+    counts toward the exclusion cap (DEVIATIONS.md entry of 2026-11-28
+    on extinction before T, decided before the pilot gate was computed).
     """
 
     seed: int
     log_w: float | None = None
     fixed_generation: int | None = None
     lost_generation: int | None = None
+    extinct_generation: int | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.seed, bool) or not isinstance(self.seed, int):
             raise ConfigurationError("seed must be an integer.")
-        for name in ("fixed_generation", "lost_generation"):
+        for name in ("fixed_generation", "lost_generation", "extinct_generation"):
             value = getattr(self, name)
             if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 0):
                 raise ConfigurationError(f"{name} must be a non-negative integer.")
@@ -394,6 +403,7 @@ class E1CellResult:
     tost: OneSampleTOSTResult | None
     exclusion_interval: tuple[float, float] | None
     log_must_exclude: float
+    extinct_seeds: tuple[int, ...] = ()
 
     @property
     def equivalent(self) -> bool:
@@ -417,7 +427,7 @@ class E1CellResult:
         return None if self.exclusion_interval is None else [ratio_scale_end(x) for x in self.exclusion_interval]
 
     def to_record(self) -> dict[str, JsonValue]:
-        return {
+        record: dict[str, JsonValue] = {
             "sex_ratio": self.sex_ratio,
             "host_n": self.host_n,
             "gated": self.gated,
@@ -438,6 +448,11 @@ class E1CellResult:
             "excludes_null": self.excludes_null,
             "passed": self.passed,
         }
+        if self.extinct_seeds:
+            # Only cells that hold an extinct population carry the key, so
+            # every record without one (every E1 record) is unchanged.
+            record["extinct_seeds"] = list(self.extinct_seeds)
+        return record
 
 
 def evaluate_e1_cell(
@@ -498,8 +513,15 @@ def _evaluate_cell(
         raise ConfigurationError(
             f"cell m={sex_ratio}, N={host_n} must hold exactly seeds {expected.start}-{expected.stop - 1}."
         )
+    # Exclusions: early fixation (PREREG section 3) and extinction of the
+    # whole population before the horizon (DEVIATIONS.md, 2026-11-28). Both
+    # count toward the same exclusion cap; above the cap the cell fails.
+    extinct = tuple(p.seed for p in pops if p.extinct_generation is not None)
     excluded = tuple(
-        p.seed for p in pops if p.fixed_generation is not None and p.fixed_generation < spec.early_fixation_generation
+        p.seed
+        for p in pops
+        if p.extinct_generation is not None
+        or (p.fixed_generation is not None and p.fixed_generation < spec.early_fixation_generation)
     )
     used: list[float] = []
     for p in pops:
@@ -530,6 +552,7 @@ def _evaluate_cell(
         tost=tost,
         exclusion_interval=interval,
         log_must_exclude=math.log(spec.must_exclude),
+        extinct_seeds=extinct,
     )
 
 

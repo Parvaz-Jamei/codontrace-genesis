@@ -33,7 +33,9 @@ the harness settings), recorded with its digest in every output. Under the
 every organism alive at its start; the step's offspring are then thinned to
 N uniformly without replacement (RNGManager fork ``jr5/e1/census/<g>``), all
 kept when there are N or fewer; a step with no offspring ends the population,
-which is then not a fit input. Any birth refused at the soft carrying
+which is then not a fit input: extinction before the horizon is an exclusion
+that counts toward the exclusion cap (DEVIATIONS.md, 2026-11-28 entry on
+extinction before T). Any birth refused at the soft carrying
 capacity stops the run. Mate search under that model is locked
 (``DISCRETE_CENSUS_MATE_SEARCH``: global search, no mate cap, chamber
 wait 2, timeout 'fail'). ``PILOT_POPULATION_DESIGN`` is the decided design
@@ -1549,7 +1551,9 @@ def run_pilot(
     ``host_n``/``horizon`` must be left at the registered values and the
     design is ``PILOT_POPULATION_DESIGN`` (refused while None, and unless the
     verified deviations log names its digest in a pre-pilot entry). The
-    decision is written only when every seed of the block is complete. Smoke
+    decision is written only when every seed of the block is complete; a
+    population extinct before the horizon is an exclusion counted toward the
+    cap. Smoke
     mode: an explicit design, seeds outside every registered and sealed
     block and a host N below the pilot's; blind (no w estimate is written);
     no decision.
@@ -1715,17 +1719,18 @@ def run_pilot(
     lost_populations = sorted(s for s, f in fits.items() if f["population_lost_generation"] is not None)
     if lost_populations:
         summary["populations_lost"] = len(lost_populations)
-    if mode == MODE_PILOT and set(fits) == set(pilot_spec.seeds) and lost_populations:
-        # A lost population is not a fit input, and the E1 cell rule needs
-        # every seed of the block; the prereg names no rule for this case.
-        progress.write("no_decision", reason="populations lost before the horizon", seeds=lost_populations)
-    elif mode == MODE_PILOT and set(fits) == set(pilot_spec.seeds):
+    if mode == MODE_PILOT and set(fits) == set(pilot_spec.seeds):
+        # A population that died out before the horizon is not fitted. It is
+        # an exclusion and counts toward the exclusion cap (DEVIATIONS.md,
+        # 2026-11-28 entry on extinction before T); above the cap the cell,
+        # and so the pilot, fails.
         populations = [
             E1Population(
                 seed=s,
                 log_w=fits[s]["log_w"],
                 fixed_generation=fits[s]["fixed_generation"],
                 lost_generation=fits[s]["lost_generation"],
+                extinct_generation=fits[s]["population_lost_generation"],
             )
             for s in sorted(fits)
         ]

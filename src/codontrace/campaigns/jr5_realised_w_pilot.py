@@ -34,7 +34,9 @@ every organism alive at its start; the step's offspring are then thinned to
 N uniformly without replacement (RNGManager fork ``jr5/e1/census/<g>``), all
 kept when there are N or fewer; a step with no offspring ends the population,
 which is then not a fit input. Any birth refused at the soft carrying
-capacity stops the run. ``PILOT_POPULATION_DESIGN`` is None until that
+capacity stops the run. Mate search under that model is locked
+(``DISCRETE_CENSUS_MATE_SEARCH``: global search, no mate cap, chamber
+wait 2, timeout 'fail'). ``PILOT_POPULATION_DESIGN`` is None until that
 design is decided, and the pilot mode refuses to run while it is None, and
 unless the latest design line of the verified deviations log names its
 digest in an entry that declares no pilot seed ran before it. The smoke mode
@@ -113,6 +115,7 @@ from codontrace.preregistration.jr5_locked_plan import (
 
 __all__ = [
     "DESIGN_DIGEST_LINE",
+    "DISCRETE_CENSUS_MATE_SEARCH",
     "FIT_IMPLEMENTATION_SHA256",
     "GENERATION_MODELS",
     "PRE_PILOT_LINE",
@@ -155,6 +158,17 @@ GENERATION_MODELS = (
     DISCRETE_UNIFORM_CENSUS,
 )
 _WIRED_GENERATION_MODELS = frozenset({"engine_overlapping", DISCRETE_UNIFORM_CENSUS})
+# Mate search every discrete_uniform_census design must use (OD-B3, Option
+# A): global search (radius None) and no per-generation outcross mate cap,
+# so pairing success is about 1 and E1 measures the cost of males only, not
+# a spatial pairing cost; chamber wait 2 ticks with timeout 'fail'. Recorded
+# in the deviations log; the HOLD radius of 1 is not taken.
+DISCRETE_CENSUS_MATE_SEARCH: dict[str, int | str | None] = {
+    "mate_search_radius": None,
+    "outcross_mates_per_generation_cap": None,
+    "chamber_max_birth_wait_ticks": 2,
+    "chamber_timeout_policy": "fail",
+}
 # RNGManager fork that thins one generation's offspring to the census N.
 CENSUS_FORK = "jr5/e1/census/{generation}"
 # Sink the world ATP ledger closes a thinned organism's remainder to.
@@ -531,6 +545,14 @@ class PopulationDesign:
                 raise ConfigurationError(f"{DISCRETE_UNIFORM_CENSUS} needs enable_max_age_death.")
             if self.chamber_timeout_policy != "fail":
                 raise ConfigurationError(f"{DISCRETE_UNIFORM_CENSUS} needs chamber_timeout_policy 'fail'.")
+            # Mate search locked for the discrete census (OD-B3, Option A):
+            # global search, no per-generation mate cap, chamber wait 2.
+            for name, locked in DISCRETE_CENSUS_MATE_SEARCH.items():
+                value = getattr(self, name)
+                if value != locked or type(value) is not type(locked):
+                    raise ConfigurationError(
+                        f"{DISCRETE_UNIFORM_CENSUS} needs {name} = {locked!r} (the locked mate search)."
+                    )
         elif self.enable_max_age_death:
             raise ConfigurationError(f"max-age death is part of {DISCRETE_UNIFORM_CENSUS} only.")
         b = self.brood_size

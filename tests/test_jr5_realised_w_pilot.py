@@ -1020,12 +1020,13 @@ def make_root(tmp_path: Path, appended: str | None) -> Path:
 
 
 def test_the_real_log_names_no_pilot_design() -> None:
-    """Basis: DEVIATIONS.md at this commit has eight entries and no design line (the
-    2026-11-21 pilot-runner entry records exposures and the smoke-births entry a blinding fix,
-    neither fixes a design), so the pin check refuses and no pilot can run."""
+    """Basis: DEVIATIONS.md at this commit has nine entries and no design line (the
+    2026-11-21 pilot-runner entry records exposures, the smoke-births entry a blinding fix and
+    the 2026-11-28 entry the locked discrete-census mate search; none fixes a design), so the
+    pin check refuses and no pilot can run."""
 
     text = (ROOT / P.DEVIATIONS_RELPATH).read_text(encoding="utf-8")
-    assert len(P.deviations_log_entries(text)) == 8
+    assert len(P.deviations_log_entries(text)) == 9
     assert not P.DESIGN_DIGEST_LINE.findall(text)
     with pytest.raises(ConfigurationError, match="no DEVIATIONS.md entry names a pilot population design"):
         P.verified_pilot_design_digest(ROOT)

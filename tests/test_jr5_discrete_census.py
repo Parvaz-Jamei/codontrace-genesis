@@ -267,3 +267,33 @@ def test_kill_probability_is_validated() -> None:
 
     with pytest.raises(Exception, match="kill_probability"):
         LifeLoopEcologyArm.boot(arm=ARM_FIXED, seed=SMOKE_SEED, kill_probability=1.5)
+
+
+@pytest.mark.parametrize(
+    ("name", "other"),
+    [
+        ("mate_search_radius", 1),
+        ("outcross_mates_per_generation_cap", 1),
+        ("chamber_max_birth_wait_ticks", 3),
+        ("chamber_max_birth_wait_ticks", None),
+    ],
+)
+def test_discrete_census_mate_search_is_locked(name: str, other: Any) -> None:
+    """Basis (OD-B3, Option A): global mate search (radius None), no per-generation outcross
+    mate cap, chamber wait 2 ticks and timeout 'fail', so pairing success is about 1 and the
+    realised w 1/((1 - m) pi) carries no spatial pairing cost. Expected: the locked values are
+    exactly those four; the brood design and the plain discrete design accept them; any other
+    value of one field (the HOLD radius 1, a cap of 1, another wait) is refused."""
+
+    assert P.DISCRETE_CENSUS_MATE_SEARCH == {
+        "mate_search_radius": None,
+        "outcross_mates_per_generation_cap": None,
+        "chamber_max_birth_wait_ticks": 2,
+        "chamber_timeout_policy": "fail",
+    }
+    for design in (discrete_design(), brood_design()):
+        assert {k: getattr(design, k) for k in P.DISCRETE_CENSUS_MATE_SEARCH} == P.DISCRETE_CENSUS_MATE_SEARCH
+    with pytest.raises(P.ConfigurationError, match=f"needs {name} = "):
+        brood_design(**{name: other})
+    with pytest.raises(P.ConfigurationError, match=f"needs {name} = "):
+        discrete_design(**{name: other})

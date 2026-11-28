@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- JR5 discrete census (`discrete_uniform_census`): mate search is locked
+  (`DISCRETE_CENSUS_MATE_SEARCH`: global search, no per-generation outcross
+  mate cap, chamber wait 2 ticks, timeout `fail`); any discrete design with
+  another value is refused. Recorded in a pre-pilot `DEVIATIONS.md` entry;
+  plan digest and constants unchanged.
+
 - JR5 realised-w pilot runner (`codontrace.campaigns.jr5_realised_w_pilot`,
   PREREG section 7): reads every pilot setting from the locked constants and
   refuses any that disagrees with E1; seed guards (pilot block only in pilot

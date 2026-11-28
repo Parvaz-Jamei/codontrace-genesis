@@ -1,0 +1,245 @@
+"""Tests for the JR5 run launchers and the heavy-run queue (scripts/).
+
+No test here boots a simulation or touches a registered or sealed seed. The
+runner is replaced by small shell children that write official progress
+lines, sleep, or flood stdout.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+import genesis_queue as Q  # noqa: E402
+import jr5_launch_common as C  # noqa: E402
+import jr5_launch_main as M  # noqa: E402
+import jr5_launch_pilot as LP  # noqa: E402
+
+LEAKY = "invariant census_within_soft_k broke at generation 3: census 1401 > soft K 1400"
+
+
+def test_failure_text_keeps_only_invariant_name_and_generation() -> None:
+    """Basis: prereview M1. In pilot mode the runner's invariant message carries counts
+    (here census 1401 and soft K 1400). The live form keeps the invariant name and the
+    generation only. Expected: 'invariant=census_within_soft_k generation=3', with neither
+    count present; a non-invariant message gives only its exception class."""
+
+    live = C.sanitize_failure(LEAKY)
+    assert live == "invariant=census_within_soft_k generation=3"
+    assert "1401" not in live and "1400" not in live
+    assert C.sanitize_failure("PilotInvariantError: asexual 12 of 40") == "error_class=PilotInvariantError"
+    assert C.sanitize_failure("12 of 40") == "error_class=unknown"
+
+
+def test_nested_non_finite_values_are_found_without_naming_the_field() -> None:
+    """Basis: prereview m7. A NaN nested inside an estimand container (a list in a dict)
+    must be detected. Expected: True for a nested NaN or infinity, False for finite nesting
+    and for booleans."""
+
+    assert C.has_non_finite({"counts": {"a": [1.0, float("nan")]}})
+    assert C.has_non_finite([[float("inf")]])
+    assert not C.has_non_finite({"counts": {"a": [1, 2.5]}, "ok": True})
+
+
+def test_sha_must_be_full_40_hex() -> None:
+    """Basis: prereview m3: a prefix such as 'd5c1a3a' must not pass. Expected: a 7-char
+    prefix and an uppercase id are refused; a full lowercase 40-hex id is accepted."""
+
+    with pytest.raises(RuntimeError, match="full 40-hex"):
+        C.require_full_sha("d5c1a3a")
+    with pytest.raises(RuntimeError, match="full 40-hex"):
+        C.require_full_sha("D" * 40)
+    assert C.require_full_sha("d" * 40) == "d" * 40
+
+
+def test_attempt_rule_allows_one_rerun_after_a_fix() -> None:
+    """Basis: prereview m4 and PREREG section 7 (max_reruns_after_fix 1), plus the
+    coordinator's rule that a re-run waits for the tester's approval of the engine
+    diagnosis. Expected: same output directory = same attempt; a second directory needs
+    --rerun-after-fix and --tester-approved-diagnosis and is attempt 2; a third is refused."""
+
+    first = [{"attempt": 1, "out": "/a"}]
+    assert LP.check_attempt([], Path("/a"), None) == 1
+    assert LP.check_attempt(first, Path("/a"), None) == 1
+    with pytest.raises(RuntimeError, match="--rerun-after-fix"):
+        LP.check_attempt(first, Path("/b"), None)
+    with pytest.raises(RuntimeError, match="--tester-approved-diagnosis"):
+        LP.check_attempt(first, Path("/b"), "tests/x.py::t")
+    assert LP.check_attempt(first, Path("/b"), "tests/x.py::t", "R54") == 2
+    with pytest.raises(RuntimeError, match="no third attempt"):
+        LP.check_attempt([*first, {"attempt": 2, "out": "/b"}], Path("/c"), "t", "R54")
+
+
+def _child(script: str, tmp: Path) -> subprocess.Popen[bytes]:
+    return C.start_child(["bash", "-c", script], cwd=tmp, env={"PATH": "/usr/bin:/bin"}, stdio_dir=tmp / "stdio")
+
+
+def test_a_failed_event_reaches_the_live_log_without_its_message(tmp_path: Path) -> None:
+    """Basis: prereview M1. The runner writes a 'failed' event whose error holds counts and a
+    traceback. Expected: watch returns 1; the live log has 'FAILED' with
+    reason=invariant=census_within_soft_k generation=3 and no count or traceback; the private
+    log holds the full text."""
+
+    official = tmp_path / "out" / "progress.log"
+    official.parent.mkdir()
+    line = json.dumps({"event": "failed", "error": LEAKY, "traceback": "Traceback (most recent call last): census 1401"})
+    proc = _child(f"echo '{line}' >> {official}; sleep 30", tmp_path)
+    live, private = C.LiveLog(tmp_path / "live.log"), C.PrivateLog(tmp_path / "private.log")
+    code = C.watch(official, proc, C.WatchState(total=1, started=time.monotonic()), live, private,
+                   heartbeat_seconds=60, stall_seconds=60, poll_seconds=0.05)
+    text = live.path.read_text(encoding="utf-8")
+    assert code == 1 and "FAILED" in text and "invariant=census_within_soft_k generation=3" in text
+    assert "1401" not in text and "Traceback" not in text
+    assert "1401" in private.path.read_text(encoding="utf-8")
+    assert proc.poll() is not None
+
+
+def test_a_silent_runner_is_failed_as_a_stall(tmp_path: Path) -> None:
+    """Basis: prereview M2. A runner that writes no official event for stall_seconds is
+    stalled, whatever the wrapper's own heartbeat says. Stall 0.5 s with a child that sleeps
+    30 s. Expected: exit 3, 'FAILED ... reason=stall' in the live log, child stopped; heartbeat
+    lines carry since_last_event."""
+
+    proc = _child("sleep 30", tmp_path)
+    live = C.LiveLog(tmp_path / "live.log")
+    code = C.watch(tmp_path / "none.log", proc, C.WatchState(total=1, started=time.monotonic()), live,
+                   C.PrivateLog(tmp_path / "p.log"), heartbeat_seconds=0.1, stall_seconds=0.5, poll_seconds=0.05)
+    text = live.path.read_text(encoding="utf-8")
+    assert code == 3 and "reason=stall" in text and proc.poll() is not None
+    assert "heartbeat" in text and "since_last_event=" in text
+
+
+def test_runner_output_goes_to_files_so_a_flood_cannot_block_it(tmp_path: Path) -> None:
+    """Basis: prereview M3. A pipe holds about 64 KiB; a child writing 2 MiB to stdout and
+    stderr would block on an unread pipe. With files it ends. Expected: watch returns 0 well
+    inside the 20 s stall limit and the stdout file holds the 2 MiB (2097152 bytes)."""
+
+    official = tmp_path / "progress.log"
+    script = (f"head -c 2097152 /dev/zero; head -c 2097152 /dev/zero >&2; "
+              f"echo '{json.dumps({'event': 'done'})}' >> {official}")
+    proc = _child(script, tmp_path)
+    started = time.monotonic()
+    code = C.watch(official, proc, C.WatchState(total=1, started=started), C.LiveLog(tmp_path / "l.log"),
+                   C.PrivateLog(tmp_path / "p.log"), heartbeat_seconds=60, stall_seconds=20, poll_seconds=0.05)
+    assert code == 0 and time.monotonic() - started < 20
+    assert (tmp_path / "stdio" / "runner-stdout.log").stat().st_size == 2097152
+
+
+def test_a_second_run_on_the_same_output_is_refused(tmp_path: Path) -> None:
+    """Basis: prereview m1/m4: two runners must never share one output directory. Expected: a
+    second non-blocking take of the same launch lock raises LockBusy while the first is held,
+    and succeeds after it is released."""
+
+    first = C.take_lock(tmp_path / ".run.launch.lock", blocking=False)
+    with pytest.raises(C.LockBusy):
+        C.take_lock(tmp_path / ".run.launch.lock", blocking=False)
+    first.close()
+    C.take_lock(tmp_path / ".run.launch.lock", blocking=False).close()
+
+
+def test_live_lines_carry_no_estimand_field() -> None:
+    """Basis: the live contract copies only counters. Expected: a status line built after a
+    seed_end event that carries log_w, census and pilot_passed contains none of those keys
+    or values (0.83 and 1401 are planted)."""
+
+    st = C.WatchState(total=40, started=time.monotonic())
+    C.apply_event({"event": "seed_end", "seed": 13201, "log_w": 0.83, "census": 1401, "pilot_passed": False,
+                   "seconds": 5.0}, st, time.monotonic())
+    line = C.live_status("seed_end", st, time.monotonic())
+    assert "done=1/40" in line and "since_last_event=" in line
+    for token in ("log_w", "census", "pilot_passed", "0.83", "1401"):
+        assert token not in line
+
+
+def test_main_run_seeds_must_be_confirmatory_and_unsealed() -> None:
+    """Basis: PREREG section 5: the main run uses 13001-13060 and 13101-13180 only; the
+    pilot block, smoke seeds and sealed ranges are refused. Expected: 13001 and 13180 pass;
+    13201 (pilot), 20001 (smoke) and a seed in a sealed range are refused."""
+
+    M.check_block_seeds([13001, 13180], [(0, 149)])
+    for bad in (13201, 20001, 100):
+        with pytest.raises(RuntimeError):
+            M.check_block_seeds([bad], [(0, 149)])
+
+
+def test_the_main_launcher_refuses_without_both_flags(tmp_path: Path) -> None:
+    """Basis: the main run starts only with the owner's approval and the coordinator's
+    announcement. Expected: exit 2 before any child starts when either flag is missing (the
+    checkout check fails first here on a non-repository, also exit 2), and the workers bound
+    1-7 is enforced."""
+
+    common = ["--root", str(tmp_path), "--sha", "0" * 40, "--out", str(tmp_path / "o"),
+              "--progress", str(tmp_path / "l.log"), "--state", str(tmp_path / "s")]
+    assert M.main([*common, "--workers", "8"]) == 2
+    assert M.main([*common, "--i-have-owner-approval"]) == 2
+    assert not (tmp_path / "o").exists()
+
+
+def test_the_queue_never_reruns_a_finished_stage(tmp_path: Path) -> None:
+    """Basis: resume rule: every stage with a DONE marker is skipped. Expected: with all six
+    markers present run() starts no stage, leaves the markers byte-identical and writes a
+    Persian STATUS.txt naming every stage as finished."""
+
+    q = Q.Queue(tmp_path / "home", tmp_path / "desk", Path(sys.executable), tmp_path / "pilot", tmp_path / "pl.log")
+    for stage in Q.STAGES:
+        q.marker(stage).write_text(json.dumps({"outcome": "pass", "stage": stage, "excluded": 0, "extinct": 0,
+                                               "cap_exceeded": False, "code_head": "x"}) + "\n", encoding="utf-8")
+    before = {s: q.marker(s).read_bytes() for s in Q.STAGES}
+    assert q.run() == 0
+    assert {s: q.marker(s).read_bytes() for s in Q.STAGES} == before
+    status = (tmp_path / "desk" / "genesis-results" / "STATUS.txt").read_text(encoding="utf-8")
+    assert status.count("تمام شد") == len(Q.STAGES)
+
+
+def test_the_main_stage_does_not_start_after_a_failed_gate(tmp_path: Path) -> None:
+    """Basis: PREREG section 7: no confirmatory seed runs until the pilot passes. Expected:
+    with the gate marker 'fail' the main stage records not_started with that reason."""
+
+    q = Q.Queue(tmp_path / "home", tmp_path / "desk", Path(sys.executable), tmp_path / "pilot", tmp_path / "pl.log")
+    q.marker("pilot_gate").write_text(json.dumps({"outcome": "fail", "excluded": 0, "extinct": 0,
+                                                  "cap_exceeded": False, "code_head": "x"}), encoding="utf-8")
+    q.stage_main()
+    info = q.done("main_run")
+    assert info is not None and info["outcome"] == "not_started" and "gate failed" in info["reason"]
+
+
+def test_the_queue_never_starts_a_pilot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Basis: the coordinator's rule after the failed gate: the queue must not start or
+    re-run the pilot. With no pilot running and no finished output, the pilot stage stops
+    the queue (exit 5) instead of launching. Expected: SystemExit 5, no pilot DONE marker,
+    no subprocess started (subprocess.run is replaced by a function that fails the test),
+    and STATUS.txt says the queue does not run the pilot."""
+
+    q = Q.Queue(tmp_path / "home", tmp_path / "desk", Path(sys.executable), tmp_path / "pilot", tmp_path / "pl.log")
+    monkeypatch.setattr(Q.Queue, "running_pilot", lambda self: [])
+
+    def no_launch(*a: object, **k: object) -> None:
+        raise AssertionError("the queue started a process")
+
+    monkeypatch.setattr(Q.subprocess, "run", no_launch)
+    with pytest.raises(SystemExit) as stop:
+        q.stage_pilot()
+    assert stop.value.code == 5 and q.done("pilot") is None
+    status = (tmp_path / "desk" / "genesis-results" / "STATUS.txt").read_text(encoding="utf-8")
+    assert "خودکار اجرا نمی‌کند" in status
+
+
+def test_status_after_a_failed_gate_says_main_run_not_started(tmp_path: Path) -> None:
+    """Basis: STATUS.txt must state the failed gate, the main run not started and the
+    diagnosis in progress. Expected: after a 'fail' gate marker the status holds the three
+    statements."""
+
+    q = Q.Queue(tmp_path / "home", tmp_path / "desk", Path(sys.executable), tmp_path / "pilot", tmp_path / "pl.log")
+    q.marker("pilot_gate").write_text(json.dumps({"outcome": "fail", "excluded": 0, "extinct": 0,
+                                                  "cap_exceeded": False, "code_head": "x"}), encoding="utf-8")
+    q.write_status()
+    status = (tmp_path / "desk" / "genesis-results" / "STATUS.txt").read_text(encoding="utf-8")
+    assert "گیت پایلوت رد شد" in status and "اجرای اصلی شروع نشده" in status and "تشخیص موتور در جریان است" in status

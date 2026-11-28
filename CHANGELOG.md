@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- JR5 run launchers under `scripts/`: `jr5_launch_pilot.py` (realised-w
+  pilot, owner-approval flag, clean checkout at a full 40-hex sha, import
+  path and version check, one run per output directory, one re-run after an
+  engine fix at most) and `jr5_launch_main.py` (main run block by block,
+  `--workers` 1-7, default 7, requires a verified passed pilot result, the
+  owner-approval and coordinator-announcement flags, confirmatory and
+  unsealed seeds only, a fast-forward push after each block, and a
+  `--self-test-invariance` check on unregistered smoke seeds). Shared code in
+  `jr5_launch_common.py`: the live log carries counters, invariant names and
+  `since_last_event` only (failure text and tracebacks go to a private log),
+  a stall timeout fails loudly, runner output goes to files, and SIGTERM,
+  SIGINT and SIGHUP stop the runner. `jr5_pilot_gate.py` recomputes the pilot
+  gate from the kept fit rows. `genesis_queue.py` and
+  `resume-genesis-runs.sh` run the registered heavy runs as a resumable
+  queue.
+
 ## [0.3.0b32] — 2026-11-28
 
 Research-beta cut. Does not recut `0.3.0b4` through `0.3.0b31`.
@@ -80,7 +96,8 @@ Research-beta cut. Does not recut `0.3.0b4` through `0.3.0b31`.
   without replacement by the RNGManager fork `jr5/e1/census/<g>` (all kept
   when N or fewer; no offspring ends the population, which is not a fit
   input), any birth refused at the soft carrying capacity stops the run,
-  world side >= ceil(sqrt(3N)), and the chamber timeout policy derived from
+  world side >= ceil(sqrt(max(3, 1 + b) N)) (3N for b = 1; the room check
+  counts the brood since PR #142), and the chamber timeout policy derived from
   the registered unmated-outcrosser rule (`fail`). A malformed design line in the
   deviations log (not exactly one 64-hex digest) is refused rather than
   skipped. No pilot seed has been run.

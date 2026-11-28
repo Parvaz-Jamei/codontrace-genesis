@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- JR5 realised-w pilot: the runner no longer writes a readable gate decision
+  (`result.json` with `pilot_passed` and the interval) when the last seed
+  ends. It writes a SHA-256 commitment of the withheld per-seed fit records
+  (`commitment.json`). The readable gate is computed only by
+  `write_pilot_gate`, which refuses unless the commitment matches the seed
+  files. Locked plan, constants and the analysis itself are unchanged.
+
 - JR5 run launchers under `scripts/`: `jr5_launch_pilot.py` (realised-w
   pilot, owner-approval flag, clean checkout at a full 40-hex sha, import
   path and version check, one run per output directory, one re-run after an
@@ -14,9 +21,11 @@
   `since_last_event` only (failure text and tracebacks go to a private log),
   a stall timeout fails loudly, runner output goes to files, and SIGTERM,
   SIGINT and SIGHUP stop the runner. `jr5_pilot_gate.py` recomputes the pilot
-  gate from the kept fit rows. `genesis_queue.py` and
-  `resume-genesis-runs.sh` run the registered heavy runs as a resumable
-  queue.
+  gate from the kept fit rows after checking the withheld-fit commitment.
+  `genesis_queue.py` and `resume-genesis-runs.sh` run the registered heavy
+  runs as a resumable queue. The queue does not include REPRODUCIBILITY.md
+  tiers 3 and 4 and refuses to start them (their seeds may overlap the
+  sealed range 0-149).
 
 ## [0.3.0b32] — 2026-11-28
 

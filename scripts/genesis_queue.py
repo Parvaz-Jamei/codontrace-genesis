@@ -23,8 +23,14 @@ Stages, in order:
    origin/main (the sha is recorded when the stage starts). The full suite
    waits for the shared suite lock and uses at most 7 workers.
 
+Tier 3 (extended research validation) and Tier 4 (publication campaign)
+from REPRODUCIBILITY.md section 8 are not in this queue and must not be
+added: their seed lists may overlap the sealed JR5 range 0-149, so they
+are banned here.
+
 Nothing here reads or prints an estimand. The status file says what is safe
-to show.
+to show. The readable pilot gate is computed only in the ``pilot_gate``
+stage, after the run's withheld-fit commitment is checked.
 """
 
 from __future__ import annotations
@@ -47,6 +53,9 @@ REPO_URL = "https://github.com/Parvaz-Jamei/codontrace-genesis.git"
 PILOT_SHA = "d5c1a3a626549c0a9f131849a26f1e439c78f5e2"
 RULE_SHA = "17c246a9e3c80d4843a80d1c034a925cda369b6f"
 STAGES = ("pilot", "pilot_gate", "main_run", "tier0_gates", "tier1_benchmark_smoke", "tier2_full_suite")
+BANNED_STAGES = frozenset(
+    {"tier3", "tier4", "tier3_extended", "tier4_publication", "tier3_extended_research", "tier4_publication_campaign"}
+)
 SUITE_LOCK = Path("/workspace/.pytest-suite.lock")
 MAX_WORKERS = 7
 
@@ -100,8 +109,9 @@ class Queue:
         path = self.home / "worktrees" / name
         if not (path / ".git").exists():
             path.parent.mkdir(parents=True, exist_ok=True)
-            subprocess.run(["git", "-C", str(self.repo()), "worktree", "add", "-q", "--detach", str(path), sha],
-                           check=True)
+            subprocess.run(
+                ["git", "-C", str(self.repo()), "worktree", "add", "-q", "--detach", str(path), sha], check=True
+            )
         C.check_checkout(path, sha)
         return path
 
@@ -110,8 +120,9 @@ class Queue:
 
     # ------------------------------------------------------------- stages
     def running_pilot(self) -> list[int]:
-        out = subprocess.run(["pgrep", "-f", "codontrace.campaigns.jr5_realised_w_pilot --mode pilot"],
-                             capture_output=True, text=True).stdout
+        out = subprocess.run(
+            ["pgrep", "-f", "codontrace.campaigns.jr5_realised_w_pilot --mode pilot"], capture_output=True, text=True
+        ).stdout
         return [int(x) for x in out.split()]
 
     def stage_pilot(self) -> None:
@@ -138,34 +149,68 @@ class Queue:
     def stage_gate(self) -> None:
         root = self.worktree("rule", RULE_SHA)
         record = self.state / "pilot-gate.json"
-        r = subprocess.run([str(self.python), str(Path(__file__).resolve().parent / "jr5_pilot_gate.py"),
-                            "--root", str(root), "--run", str(self.pilot_out), "--code-head", RULE_SHA,
-                            "--out", str(record)], capture_output=True, text=True, env=self.env(root),
-                           cwd=str(root))
+        r = subprocess.run(
+            [
+                str(self.python),
+                str(Path(__file__).resolve().parent / "jr5_pilot_gate.py"),
+                "--root",
+                str(root),
+                "--run",
+                str(self.pilot_out),
+                "--code-head",
+                RULE_SHA,
+                "--out",
+                str(record),
+            ],
+            capture_output=True,
+            text=True,
+            env=self.env(root),
+            cwd=str(root),
+        )
         if r.returncode != 0:
             self.live.write(f"FAILED stage=pilot_gate {C.first_error_line_class(r.stderr)}")
             raise SystemExit(r.returncode)
         summary = json.loads(r.stdout)
-        outcome = "pass" if summary["pilot_passed"] else "fail"
-        self.live.write(f"pilot_gate outcome={outcome} excluded={summary['excluded']} "
-                        f"extinct={summary['extinct']} cap_exceeded={summary['cap_exceeded']}")
-        self.finish("pilot_gate", outcome=outcome, excluded=summary["excluded"], extinct=summary["extinct"],
-                    cap_exceeded=summary["cap_exceeded"], record=str(record), code_head=RULE_SHA)
+        outcome = "pass" if summary.get("pilot_passed") is True else "fail"
+        excluded = int(summary.get("excluded") or 0)
+        extinct = int(summary.get("extinct") or 0)
+        cap_exceeded = bool(summary.get("cap_exceeded"))
+        self.live.write(
+            f"pilot_gate outcome={outcome} excluded={excluded} extinct={extinct} cap_exceeded={cap_exceeded}"
+        )
+        self.finish(
+            "pilot_gate",
+            outcome=outcome,
+            excluded=excluded,
+            extinct=extinct,
+            cap_exceeded=cap_exceeded,
+            record=str(record),
+            code_head=summary.get("code_head") or RULE_SHA,
+            commitment=summary.get("commitment"),
+        )
 
     def stage_main(self) -> None:
         gate = self.done("pilot_gate") or {}
         if gate.get("outcome") != "pass":
-            self.finish("main_run", outcome="not_started",
-                        reason="the realised-w pilot gate failed; PREREG section 7: no confirmatory seed runs")
+            self.finish(
+                "main_run",
+                outcome="not_started",
+                reason="the realised-w pilot gate failed; PREREG section 7: no confirmatory seed runs",
+            )
             return
         inv = self.home / "invariance" / "invariance.json"
         if not inv.is_file() or not json.loads(inv.read_text(encoding="utf-8")).get("identical"):
             self.finish("main_run", outcome="not_started", reason="worker invariance not verified")
             return
-        self.finish("main_run", outcome="not_started",
-                    reason="no confirmatory runner exists in the repository yet; jr5_launch_main.py refuses")
+        self.finish(
+            "main_run",
+            outcome="not_started",
+            reason="no confirmatory runner exists in the repository yet; jr5_launch_main.py refuses",
+        )
 
     def stage_tier(self, stage: str, cmds: list[list[str]], *, suite_lock: bool) -> None:
+        if stage in BANNED_STAGES or stage.startswith("tier3") or stage.startswith("tier4"):
+            raise RuntimeError(f"{stage} is banned from the queue (tier 3 / tier 4 may overlap sealed seeds 0-149)")
         main_sha = C.git(self.repo(), "rev-parse", "origin/main").strip()
         prev = self.marker(stage).with_suffix(".started")
         if prev.is_file():
@@ -183,8 +228,11 @@ class Queue:
                 for cmd in cmds:
                     fh.write(f"\n$ {' '.join(cmd)}\n")
                     fh.flush()
-                    codes.append(subprocess.run(cmd, cwd=str(root), env=self.env(root), stdout=fh,
-                                                stderr=subprocess.STDOUT).returncode)
+                    codes.append(
+                        subprocess.run(
+                            cmd, cwd=str(root), env=self.env(root), stdout=fh, stderr=subprocess.STDOUT
+                        ).returncode
+                    )
         finally:
             if lock is not None:
                 lock.close()
@@ -218,6 +266,9 @@ class Queue:
         lines.append("- اجرای دوبارهٔ پایلوت: خودکار نیست؛ فقط دستی، با --rerun-after-fix و --tester-approved-diagnosis")
         lines += [
             "",
+            "سطح ۳ و سطح ۴ اعتبارسنجی (REPRODUCIBILITY.md) وارد این صف نمی‌شوند و اجرایشان ممنوع است،",
+            "چون ممکن است با seedهای مهرشده ۰ تا ۱۴۹ هم‌پوشانی داشته باشند.",
+            "",
             "از نظر بلایندینگ چه چیزی امن است:",
             "- لاگ زنده (progress-live.log و queue-live.log) فقط شمارنده‌ها، نام invariantها و زمان را دارد و امن است.",
             "- نتیجهٔ گیت پایلوت فقط به صورت قبول/رد و تعداد استثناها اعلام می‌شود و امن است.",
@@ -236,7 +287,9 @@ class Queue:
         if gate:
             (self.results / "pilot-gate-summary.txt").write_text(
                 f"pilot gate: {gate['outcome']}\nexcluded: {gate['excluded']}\nextinct before T: {gate['extinct']}\n"
-                f"cap exceeded: {gate['cap_exceeded']}\ncode head: {gate['code_head']}\n", encoding="utf-8")
+                f"cap exceeded: {gate['cap_exceeded']}\ncode head: {gate['code_head']}\n",
+                encoding="utf-8",
+            )
         blinded = self.home / "pilot-blinded" / "BLINDED_STATUS.md"
         if blinded.is_file():
             shutil.copy2(blinded, self.results / "pilot-BLINDED_STATUS.md")
@@ -245,14 +298,45 @@ class Queue:
         self.live.write("queue_start")
         self.write_status()
         tiers = {
-            "tier0_gates": ([[str(self.python), "-m", "compileall", "-q", "src", "tests", "examples", "tools"],
-                             [str(self.python), "-m", "pytest", "tests/genesis_gates", "-q", "-p", "no:cacheprovider"],
-                             [str(self.python), "-m", "pytest", "tests/science_gates", "-q", "-p", "no:cacheprovider"]],
-                            False),
-            "tier1_benchmark_smoke": ([[str(self.python), "-m", "pytest", "-q", "-p", "no:cacheprovider",
-                                        "tests/examples/test_collective_joss_evidence_benchmark_smoke.py"]], False),
-            "tier2_full_suite": ([[str(self.python), "-m", "pytest", "tests", "-q", "-p", "no:cacheprovider",
-                                   "-n", str(MAX_WORKERS), "--durations=25"]], True),
+            "tier0_gates": (
+                [
+                    [str(self.python), "-m", "compileall", "-q", "src", "tests", "examples", "tools"],
+                    [str(self.python), "-m", "pytest", "tests/genesis_gates", "-q", "-p", "no:cacheprovider"],
+                    [str(self.python), "-m", "pytest", "tests/science_gates", "-q", "-p", "no:cacheprovider"],
+                ],
+                False,
+            ),
+            "tier1_benchmark_smoke": (
+                [
+                    [
+                        str(self.python),
+                        "-m",
+                        "pytest",
+                        "-q",
+                        "-p",
+                        "no:cacheprovider",
+                        "tests/examples/test_collective_joss_evidence_benchmark_smoke.py",
+                    ]
+                ],
+                False,
+            ),
+            "tier2_full_suite": (
+                [
+                    [
+                        str(self.python),
+                        "-m",
+                        "pytest",
+                        "tests",
+                        "-q",
+                        "-p",
+                        "no:cacheprovider",
+                        "-n",
+                        str(MAX_WORKERS),
+                        "--durations=25",
+                    ]
+                ],
+                True,
+            ),
         }
         for stage in STAGES:
             if self.done(stage):

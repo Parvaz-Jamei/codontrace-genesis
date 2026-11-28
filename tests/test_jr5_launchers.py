@@ -90,11 +90,21 @@ def test_a_failed_event_reaches_the_live_log_without_its_message(tmp_path: Path)
 
     official = tmp_path / "out" / "progress.log"
     official.parent.mkdir()
-    line = json.dumps({"event": "failed", "error": LEAKY, "traceback": "Traceback (most recent call last): census 1401"})
+    line = json.dumps(
+        {"event": "failed", "error": LEAKY, "traceback": "Traceback (most recent call last): census 1401"}
+    )
     proc = _child(f"echo '{line}' >> {official}; sleep 30", tmp_path)
     live, private = C.LiveLog(tmp_path / "live.log"), C.PrivateLog(tmp_path / "private.log")
-    code = C.watch(official, proc, C.WatchState(total=1, started=time.monotonic()), live, private,
-                   heartbeat_seconds=60, stall_seconds=60, poll_seconds=0.05)
+    code = C.watch(
+        official,
+        proc,
+        C.WatchState(total=1, started=time.monotonic()),
+        live,
+        private,
+        heartbeat_seconds=60,
+        stall_seconds=60,
+        poll_seconds=0.05,
+    )
     text = live.path.read_text(encoding="utf-8")
     assert code == 1 and "FAILED" in text and "invariant=census_within_soft_k generation=3" in text
     assert "1401" not in text and "Traceback" not in text
@@ -110,8 +120,16 @@ def test_a_silent_runner_is_failed_as_a_stall(tmp_path: Path) -> None:
 
     proc = _child("sleep 30", tmp_path)
     live = C.LiveLog(tmp_path / "live.log")
-    code = C.watch(tmp_path / "none.log", proc, C.WatchState(total=1, started=time.monotonic()), live,
-                   C.PrivateLog(tmp_path / "p.log"), heartbeat_seconds=0.1, stall_seconds=0.5, poll_seconds=0.05)
+    code = C.watch(
+        tmp_path / "none.log",
+        proc,
+        C.WatchState(total=1, started=time.monotonic()),
+        live,
+        C.PrivateLog(tmp_path / "p.log"),
+        heartbeat_seconds=0.1,
+        stall_seconds=0.5,
+        poll_seconds=0.05,
+    )
     text = live.path.read_text(encoding="utf-8")
     assert code == 3 and "reason=stall" in text and proc.poll() is not None
     assert "heartbeat" in text and "since_last_event=" in text
@@ -123,12 +141,22 @@ def test_runner_output_goes_to_files_so_a_flood_cannot_block_it(tmp_path: Path) 
     inside the 20 s stall limit and the stdout file holds the 2 MiB (2097152 bytes)."""
 
     official = tmp_path / "progress.log"
-    script = (f"head -c 2097152 /dev/zero; head -c 2097152 /dev/zero >&2; "
-              f"echo '{json.dumps({'event': 'done'})}' >> {official}")
+    script = (
+        f"head -c 2097152 /dev/zero; head -c 2097152 /dev/zero >&2; "
+        f"echo '{json.dumps({'event': 'done'})}' >> {official}"
+    )
     proc = _child(script, tmp_path)
     started = time.monotonic()
-    code = C.watch(official, proc, C.WatchState(total=1, started=started), C.LiveLog(tmp_path / "l.log"),
-                   C.PrivateLog(tmp_path / "p.log"), heartbeat_seconds=60, stall_seconds=20, poll_seconds=0.05)
+    code = C.watch(
+        official,
+        proc,
+        C.WatchState(total=1, started=started),
+        C.LiveLog(tmp_path / "l.log"),
+        C.PrivateLog(tmp_path / "p.log"),
+        heartbeat_seconds=60,
+        stall_seconds=20,
+        poll_seconds=0.05,
+    )
     assert code == 0 and time.monotonic() - started < 20
     assert (tmp_path / "stdio" / "runner-stdout.log").stat().st_size == 2097152
 
@@ -151,8 +179,11 @@ def test_live_lines_carry_no_estimand_field() -> None:
     or values (0.83 and 1401 are planted)."""
 
     st = C.WatchState(total=40, started=time.monotonic())
-    C.apply_event({"event": "seed_end", "seed": 13201, "log_w": 0.83, "census": 1401, "pilot_passed": False,
-                   "seconds": 5.0}, st, time.monotonic())
+    C.apply_event(
+        {"event": "seed_end", "seed": 13201, "log_w": 0.83, "census": 1401, "pilot_passed": False, "seconds": 5.0},
+        st,
+        time.monotonic(),
+    )
     line = C.live_status("seed_end", st, time.monotonic())
     assert "done=1/40" in line and "since_last_event=" in line
     for token in ("log_w", "census", "pilot_passed", "0.83", "1401"):
@@ -176,8 +207,18 @@ def test_the_main_launcher_refuses_without_both_flags(tmp_path: Path) -> None:
     checkout check fails first here on a non-repository, also exit 2), and the workers bound
     1-7 is enforced."""
 
-    common = ["--root", str(tmp_path), "--sha", "0" * 40, "--out", str(tmp_path / "o"),
-              "--progress", str(tmp_path / "l.log"), "--state", str(tmp_path / "s")]
+    common = [
+        "--root",
+        str(tmp_path),
+        "--sha",
+        "0" * 40,
+        "--out",
+        str(tmp_path / "o"),
+        "--progress",
+        str(tmp_path / "l.log"),
+        "--state",
+        str(tmp_path / "s"),
+    ]
     assert M.main([*common, "--workers", "8"]) == 2
     assert M.main([*common, "--i-have-owner-approval"]) == 2
     assert not (tmp_path / "o").exists()
@@ -190,8 +231,20 @@ def test_the_queue_never_reruns_a_finished_stage(tmp_path: Path) -> None:
 
     q = Q.Queue(tmp_path / "home", tmp_path / "desk", Path(sys.executable), tmp_path / "pilot", tmp_path / "pl.log")
     for stage in Q.STAGES:
-        q.marker(stage).write_text(json.dumps({"outcome": "pass", "stage": stage, "excluded": 0, "extinct": 0,
-                                               "cap_exceeded": False, "code_head": "x"}) + "\n", encoding="utf-8")
+        q.marker(stage).write_text(
+            json.dumps(
+                {
+                    "outcome": "pass",
+                    "stage": stage,
+                    "excluded": 0,
+                    "extinct": 0,
+                    "cap_exceeded": False,
+                    "code_head": "x",
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
     before = {s: q.marker(s).read_bytes() for s in Q.STAGES}
     assert q.run() == 0
     assert {s: q.marker(s).read_bytes() for s in Q.STAGES} == before
@@ -204,8 +257,10 @@ def test_the_main_stage_does_not_start_after_a_failed_gate(tmp_path: Path) -> No
     with the gate marker 'fail' the main stage records not_started with that reason."""
 
     q = Q.Queue(tmp_path / "home", tmp_path / "desk", Path(sys.executable), tmp_path / "pilot", tmp_path / "pl.log")
-    q.marker("pilot_gate").write_text(json.dumps({"outcome": "fail", "excluded": 0, "extinct": 0,
-                                                  "cap_exceeded": False, "code_head": "x"}), encoding="utf-8")
+    q.marker("pilot_gate").write_text(
+        json.dumps({"outcome": "fail", "excluded": 0, "extinct": 0, "cap_exceeded": False, "code_head": "x"}),
+        encoding="utf-8",
+    )
     q.stage_main()
     info = q.done("main_run")
     assert info is not None and info["outcome"] == "not_started" and "gate failed" in info["reason"]
@@ -238,8 +293,25 @@ def test_status_after_a_failed_gate_says_main_run_not_started(tmp_path: Path) ->
     statements."""
 
     q = Q.Queue(tmp_path / "home", tmp_path / "desk", Path(sys.executable), tmp_path / "pilot", tmp_path / "pl.log")
-    q.marker("pilot_gate").write_text(json.dumps({"outcome": "fail", "excluded": 0, "extinct": 0,
-                                                  "cap_exceeded": False, "code_head": "x"}), encoding="utf-8")
+    q.marker("pilot_gate").write_text(
+        json.dumps({"outcome": "fail", "excluded": 0, "extinct": 0, "cap_exceeded": False, "code_head": "x"}),
+        encoding="utf-8",
+    )
     q.write_status()
     status = (tmp_path / "desk" / "genesis-results" / "STATUS.txt").read_text(encoding="utf-8")
     assert "گیت پایلوت رد شد" in status and "اجرای اصلی شروع نشده" in status and "تشخیص موتور در جریان است" in status
+
+
+def test_the_queue_refuses_tier3_and_tier4(tmp_path: Path) -> None:
+    """Basis: REPRODUCIBILITY.md tiers 3 and 4 may overlap the sealed JR5 seed range 0-149,
+    so they are banned from the heavy-run queue. Expected: stage_tier raises for every
+    banned name, STAGES does not include them, and STATUS.txt states the ban in Persian."""
+
+    q = Q.Queue(tmp_path / "home", tmp_path / "desk", Path(sys.executable), tmp_path / "pilot", tmp_path / "pl.log")
+    for name in sorted(Q.BANNED_STAGES) + ["tier3_anything", "tier4_anything"]:
+        with pytest.raises(RuntimeError, match="banned"):
+            q.stage_tier(name, [], suite_lock=False)
+    assert not any(s.startswith("tier3") or s.startswith("tier4") for s in Q.STAGES)
+    q.write_status()
+    status = (tmp_path / "desk" / "genesis-results" / "STATUS.txt").read_text(encoding="utf-8")
+    assert "سطح ۳ و سطح ۴" in status and "ممنوع" in status

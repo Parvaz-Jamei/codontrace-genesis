@@ -81,3 +81,35 @@ def test_default_records_omit_the_options() -> None:
         record = design.to_record()
         assert not {"brood_size", "max_reproduction_events_per_lifetime", "census_reendowment"} & set(record)
     assert P.PopulationDesign.__dataclass_fields__["brood_size"].default == 1
+
+
+@pytest.mark.parametrize("first_seed", [0, 13199])
+def test_default_off_helper_refuses_a_sealed_or_registered_seed_before_any_boot(
+    monkeypatch: pytest.MonkeyPatch, first_seed: int
+) -> None:
+    """Basis: the helper runs seeds (SMOKE_SEED, SMOKE_SEED + 2) and must refuse before it
+    loads the spec or boots anything when either is registered or sealed. Seed 0 lies in the
+    sealed range 0-149 (PREREG section 5); with 13199 the second seed is 13201, the first
+    realised-w pilot seed. Expected: RuntimeError naming the refusal and zero calls to the
+    spec loader, build_population, LifeLoopEcologyArm.boot or HostParasiteWorld."""
+
+    import tests.test_jr5_realised_w_pilot as runner_tests
+    from codontrace.genesis import closed_loop_hp_arm01, host_parasite_world
+
+    calls: list[str] = []
+
+    def recorder(name: str) -> object:
+        def record(*_args: object, **_kwargs: object) -> None:
+            calls.append(name)
+            raise AssertionError(f"{name} was called")
+
+        return record
+
+    monkeypatch.setattr(runner_tests, "SMOKE_SEED", first_seed)
+    monkeypatch.setattr(P, "load_realised_w_pilot_spec", recorder("spec"))
+    monkeypatch.setattr(P, "build_population", recorder("build_population"))
+    monkeypatch.setattr(closed_loop_hp_arm01.LifeLoopEcologyArm, "boot", recorder("boot"))
+    monkeypatch.setattr(host_parasite_world, "HostParasiteWorld", recorder("world"))
+    with pytest.raises(RuntimeError, match="may not run a registered or sealed seed"):
+        default_off_digests(ROOT)
+    assert calls == []

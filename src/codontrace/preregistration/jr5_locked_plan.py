@@ -71,6 +71,10 @@ ACCEPTED_LOG_CHECKPOINTS: tuple[tuple[int, str], ...] = (
     (16480, "791abdc853ebff43ff7fc257cb52c5be70b75ec81cf332aeffeb3e351705e36c"),
     # Through the 2026-11-28 entry locking the discrete census mate search.
     (19250, "7a042e9b37273d83c5bd40e87b57ee2d9fcd13a65428789c2ce3ad3272e7caa1"),
+    # Through the 2026-11-28 entry disclosing the reserved seeds 0 and 7 run by the digest helper.
+    (21316, "fdd935b7f10d49b4ce500f7a9485d360f15df1b33c542185c1bd66b0e0c4d6bf"),
+    # Through the 2026-11-28 entry fixing the realised-w pilot population design.
+    (24557, "98294196f787da5b1d7a5c6516d33f2e6cdaa86ef7c7ba3480f469cd320f9217"),
 )
 
 

@@ -8,6 +8,45 @@
   another value is refused. Recorded in a pre-pilot `DEVIATIONS.md` entry;
   plan digest and constants unchanged.
 
+- JR5 realised-w pilot population design pinned (`PILOT_POPULATION_DESIGN`,
+  digest `jr5_e1_population_design:bd493d5b...`, named in a pre-pilot
+  `DEVIATIONS.md` entry): discrete census, max-age death after 2 ticks,
+  brood 6, one reproduction event per lifetime, census re-endowment to
+  birth ATP 48; the other fields are the selfing-hold constants, the locked
+  mate search, soft K multiple 1 + b = 7 and world side 38 =
+  ceil(sqrt(7 x 200)). Chosen by mechanical, outcome-blind criteria written
+  before the run (census exactly N, no loss, no capacity refusal, ledger
+  closed, births within [N, 6N]) on unregistered seeds 21001-21010; no w was
+  computed. The discrete room check is now max(3, 1 + b) N (unchanged for
+  b = 1). No pilot seed has been run. Both `record.json` copies refreshed;
+  plan digest and constants unchanged. A deviations entry also discloses
+  that an early default-off digest helper ran reserved seeds 0 and 7
+  (digests only, never used).
+
+- Red Queen claim flag aligned with the JR5 claim path: `red_queen_proved` is
+  a default claim flag, not a permanent invariant. Records that never decide
+  the claim (host-parasite analytics, calibration and metrics results, the
+  T01-T12 experiment manifests) still record False and refuse True, now
+  naming the JR5 verdict (`claimgate.jr5_verdict`) as the only decider; the
+  auditor refuses the flag by default and lets it through only when it
+  recomputes a positive JR5 verdict, conditions (a) to (e) of
+  `RED_QUEEN_CLAIM_PATH.md`, bound to the bundle.
+
+- Engine and runner options for the JR5 discrete census model, all off by
+  default (with them off, engine outputs and sealed replays equal main
+  3ca25fc, pinned by default-off digest tests on seeds 20011 and 20013):
+  `brood_size` (b children per reproduction event, each its own meiosis,
+  fusion and sex draw, the endowment shared as E/b);
+  `max_reproduction_events_per_lifetime` (a further event is refused with
+  `semelparous_event_cap`); census re-endowment (`census_reendowment`: each
+  recruit kept by the census starts the next generation with `birth_atp`,
+  booked from `source:jr5_census_endowment`, the remainder to
+  `sink:jr5_census_thinning`); and an explicit kill on the ecology arm
+  (`kill_probability`: a killed host's runtime ATP goes in full to
+  `sink:jr5_kill`, so it is absent from the census). A discrete design with
+  brood needs a soft carrying capacity of at least (1 + b) N. The mate
+  search lock (OD-B3) above applies to every discrete design.
+
 - JR5 realised-w pilot runner (`codontrace.campaigns.jr5_realised_w_pilot`,
   PREREG section 7): reads every pilot setting from the locked constants and
   refuses any that disagrees with E1; seed guards (pilot block only in pilot

@@ -69,6 +69,8 @@ ACCEPTED_LOG_CHECKPOINTS: tuple[tuple[int, str], ...] = (
     (14456, "400623c80a5858c7c71de56bef46d164822d1b614be15492fd3e3da9e3f6e4e9"),
     # Through the 2026-11-21 entry on smoke outputs withholding births and the convergence flag.
     (16480, "791abdc853ebff43ff7fc257cb52c5be70b75ec81cf332aeffeb3e351705e36c"),
+    # Through the 2026-11-28 entry locking the discrete census mate search.
+    (19250, "7a042e9b37273d83c5bd40e87b57ee2d9fcd13a65428789c2ce3ad3272e7caa1"),
 )
 
 

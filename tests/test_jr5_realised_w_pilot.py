@@ -1020,12 +1020,13 @@ def make_root(tmp_path: Path, appended: str | None) -> Path:
 
 
 def test_the_real_log_names_no_pilot_design() -> None:
-    """Basis: DEVIATIONS.md at this commit has eight entries and no design line (the
-    2026-11-21 pilot-runner entry records exposures and the smoke-births entry a blinding fix,
-    neither fixes a design), so the pin check refuses and no pilot can run."""
+    """Basis: DEVIATIONS.md at this commit has nine entries and no design line (the
+    2026-11-21 pilot-runner entry records exposures, the smoke-births entry a blinding fix and
+    the 2026-11-28 entry the locked discrete-census mate search; none fixes a design), so the
+    pin check refuses and no pilot can run."""
 
     text = (ROOT / P.DEVIATIONS_RELPATH).read_text(encoding="utf-8")
-    assert len(P.deviations_log_entries(text)) == 8
+    assert len(P.deviations_log_entries(text)) == 9
     assert not P.DESIGN_DIGEST_LINE.findall(text)
     with pytest.raises(ConfigurationError, match="no DEVIATIONS.md entry names a pilot population design"):
         P.verified_pilot_design_digest(ROOT)
@@ -1117,11 +1118,14 @@ def _unchecked(design: P.PopulationDesign, name: str, value: Any) -> P.Populatio
 
 def test_design_digest_covers_every_field() -> None:
     """Basis: the digest is a canonical sha256 over every PopulationDesign field (label, generation
-    model, the two max-age fields and the 14 harness fields); changing any one field changes it."""
+    model, the two max-age fields and the 14 harness fields); changing any one field changes it.
+    The three opt-in discrete-census fields (brood size, lifetime event cap, census re-endowment)
+    are left out at their defaults, so earlier designs keep their digests, and change it when set."""
 
     base = discrete_design()
     record = base.to_record()
-    assert set(record) == {f.name for f in dataclasses.fields(P.PopulationDesign)} and len(record) == 18
+    opt_in = {"brood_size", "max_reproduction_events_per_lifetime", "census_reendowment"}
+    assert set(record) == {f.name for f in dataclasses.fields(P.PopulationDesign)} - opt_in and len(record) == 18
     assert (record["enable_max_age_death"], record["max_age_ticks"]) == (True, 2)
     changes: dict[str, Any] = {
         "label": "other",
@@ -1144,6 +1148,7 @@ def test_design_digest_covers_every_field() -> None:
         "founder_windows": ("x",),
     }
     assert set(changes) == set(record)
+    changes.update({"brood_size": 2, "max_reproduction_events_per_lifetime": 1, "census_reendowment": True})
     for name, value in changes.items():
         assert _unchecked(base, name, value).digest() != base.digest(), name
 

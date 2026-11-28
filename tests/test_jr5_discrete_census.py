@@ -99,9 +99,10 @@ def test_generation_zero_births_are_b_times_asexual_plus_paired_non_males(first_
 
 
 def test_siblings_have_their_own_meiosis_and_sex_draw(first_step: dict[str, Any]) -> None:
-    """Basis: each child of a brood has its own RNG fork .../brood/<k>, so siblings
-    get distinct ids (-b0..-b5), their own sex, and, in outcrossed broods of
-    heterozygous parents, their own recombinant genome. Over all broods of the step
+    """Basis: each child of a brood has its own id (-b0..-b5), and sex is drawn from the
+    mating seed and the child's id, so siblings get their own sex; each child also has its own
+    gamete fork .../brood/<k>, so in outcrossed broods of heterozygous parents siblings get
+    their own recombinant genome. Over all broods of the step
     at least one brood has siblings of both sexes and at least one outcrossed brood
     has siblings with different genomes (all-equal would mean one shared draw)."""
 
@@ -193,6 +194,13 @@ def test_census_reendows_recruits_and_the_ledger_closes(spec: P.RealisedWPilotSp
     assert {o.atp_state.runtime_available for o in kept} == {48.0}
     assert -(ledger.balance(P.CENSUS_ENDOWMENT_SOURCE) - before) == 48 * N
     assert abs(P._ledger_residual(arm)) <= 1e-9
+    source = P.CENSUS_ENDOWMENT_SOURCE.split(":", 1)[1]
+    for org in kept:
+        entries = org.atp_state.runtime.ledger
+        credit = entries[-1]
+        assert (credit.action, credit.reason, credit.amount) == (source, source, 48.0)
+        if len(entries) > 1 and entries[-2].reason == P.CENSUS_REENDOWMENT_DEBIT_REASON:
+            assert entries[-2].action == P.CENSUS_THINNING_SINK.split(":", 1)[1]
 
 
 def test_founder_coding_prefix_check() -> None:
@@ -363,3 +371,50 @@ def test_killed_hosts_never_enter_a_census_draw() -> None:
     assert not killed & {o.id for o in alive}
     census = P.thin_to_census(alive, max(1, len(alive) // 2), SMOKE_SEED, 1)
     assert census and not killed & {o.id for o in census}
+
+
+def test_siblings_draw_their_own_mutations(spec: P.RealisedWPilotSpec) -> None:
+    """Basis: each brood child has its own reproduce stream (reproduce/<mother>/<tick>/.../brood/<k>),
+    which drives its mutation draws. The section-4 config has every mutation rate 0, so bit
+    flips are switched on here (rate 0.2 per bit). Independent draws: in some asexual brood
+    the clones end with different genomes, and in some outcrossed brood the siblings carry
+    different mutation counts. One shared stream would give asexual siblings the same genome
+    and every sibling of a brood the same flip positions, hence the same count."""
+
+    arm = P.build_population(spec, brood_design(), SMOKE_SEED, N)
+    configs = arm.runner.configs
+    mutation = dataclasses.replace(configs.mutation, bit_flip_rate=0.2)
+    arm.runner.configs = dataclasses.replace(configs, mutation=mutation)
+    founders = {o.id for o in arm.runner.population.organisms}
+    arm.run_generations(1)
+    broods: dict[str, list[Any]] = collections.defaultdict(list)
+    for r in arm.runner.population.lineage:
+        if r.parent_id is not None and r.organism_id not in founders:
+            broods[str(r.parent_id)].append(r)
+    asexual = [rs for rs in broods.values() if rs[0].second_parent_id is None]
+    outcrossed = [rs for rs in broods.values() if rs[0].second_parent_id is not None]
+    assert asexual and outcrossed
+    assert any(len({r.genome_digest for r in rs}) > 1 for rs in asexual)
+    assert any(len({r.mutation_count for r in rs}) > 1 for rs in outcrossed)
+
+
+@pytest.mark.parametrize("reendow", [True, False])
+def test_the_run_loop_passes_the_census_endowment(
+    spec: P.RealisedWPilotSpec, tmp_path: Any, monkeypatch: pytest.MonkeyPatch, reendow: bool
+) -> None:
+    """Basis: with census_reendowment the run loop hands birth_atp (48.0) to every discrete step,
+    without it no endowment. Expected: a smoke run records endowment_atp 48.0 (or None) at every
+    generation step it takes. Only the keyword is recorded, no count."""
+
+    from tests.test_jr5_realised_w_pilot import run_smoke
+
+    seen: list[float | None] = []
+    original = P._discrete_step
+
+    def recording(*args: Any, endowment_atp: float | None = None) -> dict[str, int]:
+        seen.append(endowment_atp)
+        return original(*args, endowment_atp=endowment_atp)
+
+    monkeypatch.setattr(P, "_discrete_step", recording)
+    run_smoke(tmp_path / "out", spec, design=brood_design(census_reendowment=reendow), host_n=N)
+    assert seen and set(seen) == ({48.0} if reendow else {None})

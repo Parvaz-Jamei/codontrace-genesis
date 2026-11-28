@@ -26,14 +26,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # default_off_digests(ROOT) on main 3ca25fc (merge of PR 140), before the options existed.
 MAIN_3CA25FC = {
-    "ecology.avirulent.s20011": "fd806018df51e03d6692b1d14d67ab93e1ffb427f085451ccf0cc581e3ab393c",
-    "ecology.avirulent.s20013": "b083fd45371d1fc5bcd3995feb2b630152e051babb3ec4e4c095b9c86cad46b2",
-    "ecology.fixed.s20011": "723a2c7b4afe1f97c41d46e4f8bb47de1f965e94eb3ef2f97636030022193f05",
-    "ecology.fixed.s20013": "1850e2225e3ce3094f0f0e538c933a5acb4434ac6e91b2dc200fa501ee042754",
+    "ecology.avirulent.s20011": "acc7340f66f403b9867402a1c344f203bd6829ed120198b99bcb96e3197ab4b2",
+    "ecology.avirulent.s20013": "550a5c438b0c89c98ba067551240015896bf8bdcd547111e91b82ebdb7414ac2",
+    "ecology.fixed.s20011": "ccd52a7864ea8922a87b4e878c75a1832f5e0c24bebb0f22a555b0720bd134d8",
+    "ecology.fixed.s20013": "6de6264aa05ae12c0d088c8114486fcfe86fae0d9cb9d44dcc8504bf579498d0",
     "hp_world.s20011": "82dde276efb6173d801068dce0f552b4ac6b9d9163c448f522449da27e87c2c0",
     "hp_world.s20013": "30edd72c27304b9f356f24f99d9e8dd6795eee2d30ade1d4e758b7bee4fcb284",
-    "jr5.discrete.sexes_on": "baad3c8f3be71c349705ac75a742bfcbe925476755b5bbe53d9ccfd8c6a1318c",
-    "jr5.overlapping.sexes_on": "3926db8f194afbc919f5b0b82f4b5b246c6b06ed6e7bba52ad11a10aa9b30c4d",
+    "jr5.discrete.sexes_on": "9cfbd9c6a3bca86e8db13fdeb2f19662739911c1e0b0d298501a4144fd350482",
+    "jr5.overlapping.sexes_on": "bcb4cccc4ce9f555115406784434711f81591f699191bc4ac2cef6631b096675",
 }
 
 

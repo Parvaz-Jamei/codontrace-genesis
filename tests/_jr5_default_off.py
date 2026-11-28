@@ -9,8 +9,8 @@ endowment_atp None), which must give the same digests.
 
 Only the smoke seed of the runner tests (20011) and 20013 are used, both outside
 every registered and sealed block. The digests cover lineage, organism
-state and the world ATP ledger; no asexual share, count series or w is read
-or returned.
+state (the engine's own organism summary included) and the world ATP
+ledger; no asexual share, count series or w is read or returned.
 """
 
 from __future__ import annotations
@@ -29,17 +29,26 @@ def _sha(payload: Any) -> str:
 
 
 def _arm_digest(arm: Any) -> str:
+    from codontrace.genesis.population import _organism_summary
+
     runner = arm.runner
     population = runner.population
     organisms = [
         (o.id, o.genome.to_compact(), float(o.atp_state.runtime_available).hex(), o.mating_type, o.asexual_lineage)
         for o in population.organisms
     ]
+    summaries = [_organism_summary(o) for o in population.organisms]
     lineage = [dataclasses.asdict(r) for r in population.lineage]
     ledger = runner.atp_ledger
     ledger_part = None if ledger is None else (ledger.state_digest(), ledger.head)
     return _sha(
-        {"generation": int(population.generation), "organisms": organisms, "lineage": lineage, "ledger": ledger_part}
+        {
+            "generation": int(population.generation),
+            "organisms": organisms,
+            "summaries": summaries,
+            "lineage": lineage,
+            "ledger": ledger_part,
+        }
     )
 
 

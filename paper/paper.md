@@ -16,7 +16,7 @@ authors:
 affiliations:
   - name: Independent researcher
     index: 1
-date: 18 September 2026
+date: 28 November 2026
 bibliography: paper.bib
 ---
 
@@ -29,20 +29,20 @@ It combines a lightweight organism, genome, and world engine; a
 capsule-mediated information-transfer mechanism for studying social and
 signaling behaviour; and an independent evidence-auditing layer, ClaimGate,
 that grades experiment output on a six-level scale (0-5) before a scientific
-claim is allowed to be stated. ClaimGate is simulator-agnostic. Besides a
-native adapter, it ships early Avida and MABE2 adapters that translate run
-directories into a common evidence bundle. The Avida adapter reads named
+claim is allowed to be stated. ClaimGate reads a simulator-neutral evidence
+bundle. Besides adapters for the package's own campaigns, it ships early Avida
+and MABE2 adapters that translate run directories into that bundle. The Avida adapter reads named
 `.dat` columns (preferring `ave_fitness` over the `update` clock) and
 aggregates folders that share a user-supplied ClaimGate role. It remains a
 skeleton: it is not an `avida.cfg` interpreter and does not claim Avida
-replacement. The package also includes a dependency-free statistical protocol
-(paired effect sizes, bootstrap confidence intervals — BCa default, optional
-studentized percentile-t — sign-flip
-permutation tests — exhaustive for n≤20, Monte Carlo otherwise, with an
-opt-in exact meet-in-the-middle count for n≤40 that is not the default —
-Holm correction) and a deterministic digest and replay
-system so that every recorded claim can be traced to the configuration, seed
-set, and code version that produced it.
+replacement. The package also includes a statistical protocol written in plain Python
+without third-party dependencies: paired effect sizes, bootstrap confidence
+intervals (bias-corrected and accelerated by default, with an optional
+studentized percentile-t variant), sign-flip permutation tests (exhaustive for
+n ≤ 20 and Monte Carlo otherwise, with an
+opt-in exact meet-in-the-middle count for n ≤ 40), and Holm correction. A deterministic
+digest and replay system lets a recorded claim be traced to the configuration,
+seed set, and code version that produced it.
 
 # Statement of need
 
@@ -84,48 +84,60 @@ The package is organised around three layers. The simulation core (genome,
 organism, world, capsule-mediated signalling, and an optional multi-stage
 toolchain task) is written in dependency-free Python and produces a
 deterministic, content-addressed digest for every run. The statistical and
-audit layer (`claimgate/`) is a separate package with zero imports from the
-simulation core, enforced by an automated boundary check. It defines the
-six-level claim ladder, a schema for evidence bundles, and adapters that
-translate native, Avida, and MABE2 artifacts into that schema. Domains attach
-as `DomainProfile` ports (`alife`, `biomedical`, `hardware`); the engine does
-not know medicine. The biomedical port records a user-declared context of use
-and refuses SaMD / FDA / ASME-pass aliases — it is not a second engine and
+audit layer (`claimgate/`) is a separate subpackage. An automated AST check
+(`tests/release/test_core_boundary_ast_guard.py`) fails if it imports the
+engine or population modules. It does share small utility modules with the
+rest of the package: canonical hashing, claim-gate rules, and the statistical
+protocol. It defines the six-level claim ladder, a schema for evidence
+bundles, and adapters that translate native, Avida, and MABE2 artifacts into
+that schema. Domains attach
+as `DomainProfile` ports (`alife`, `biomedical`, `hardware`, and
+`host_parasite`); the engine does not know medicine. The biomedical port records a user-declared context of use
+and blocks claim labels such as `medical_device`, `samd_certified`,
+`fda_cleared`, and `asme_vv40_passed`. It is not a second engine and
 not a device certification. The same port can record declared SiMD/SaMD
 labels and FDA 2023 evidence-category integers; those labels do not raise
 the ladder. Keeping the
 auditor off the engine is a deliberate trade-off: it prevents a passing
 simulation from silently promoting a scientific claim, at the cost of
-requiring an explicit adapter for each external format. One shipped example
-experiment tests a task-switching-cost hypothesis in the tradition of
-division-of-labor studies in digital evolution [@goldsby2012division]. The
-open-ended discovery layer adds a quality-diversity search loop with three
-explicit negative controls (a random proposer, a shuffled-archive proposer,
-and a no-op archive) so that a discovered behaviour is retained only after it
-beats chance and not merely the existence of a channel. An optional ESP32 bridge is an engineering stub (`SimEsp32Bridge`): it
-does not claim that physical robots ran and is not a hardware research
-platform. Koos et al. [@koos2013transferability] is the intended
+requiring an explicit adapter for each external format. The repository
+includes a pre-registered experiment configuration (HARD_EXPERIMENT_03) for
+task-switching costs, modelled on division-of-labor studies in digital
+evolution [@goldsby2012division]; only its pilot run has been performed, and
+no confirmatory result is claimed. The discovery layer adds a
+quality-diversity search loop (`qd_search`) and a gate that accepts a candidate
+only if its score exceeds that of three negative controls (a random proposer,
+a proposer given a shuffled archive summary, and a no-op archive) by a
+margin that depends on the run scale. The proposer shipped with the package is
+a deterministic stub, and no foundation model is called. An optional ESP32
+bridge is an engineering stub (`SimEsp32Bridge`): it does not claim that
+physical robots ran and is not a hardware research platform. Koos et al. [@koos2013transferability] is the intended
 transferability analog, not a completed robot campaign. The project uses
 `pytest` for testing, `ruff` and `mypy` for static checks, and a
 ports-and-adapters architecture for evidence adapters.
 
 # Research impact statement
 
-CodonTrace Genesis is intended as infrastructure rather than as a vehicle
-for a single scientific finding. Near-term scholarly signals are a versioned
-PyPI package (`codontrace`), a Zenodo archive
-(DOI `10.5281/zenodo.20337435`), continuous integration across Python
-3.11-3.14, and a written Claim Ladder Protocol in the style of reporting
-standards such as ODD [@grimm2020odd] and the machine-learning
-reproducibility checklist of Pineau et al. [@pineau2021reproducibility].
-The protocol is meant for independent use by other digital-evolution
-researchers regardless of simulator. Worked examples shipped with the
-package (a capsule-signalling experiment and a task-switching-cost
-experiment) demonstrate the audit workflow end-to-end, including cases
-where a pre-registered comparison did not reach significance. They are
-illustrations of how to use the software, not research findings of this
-paper. The public claim ceiling stays at runtime observation until stronger
-evidence is actually earned.
+CodonTrace Genesis is infrastructure for evidence handling, not a vehicle for
+a single scientific finding, and this paper reports no new research result.
+The evidence of use so far is the author's own. The repository holds three
+pre-registered experiments run with the software: a capsule source-bias
+experiment (HARD_EXPERIMENT_01), a food-patch signalling experiment
+(HARD_EXPERIMENT_02), and the task-switching pilot described above. In
+HARD_EXPERIMENT_02 the recorded analysis did not separate the treatment from
+the shuffled control, so ClaimGate keeps that experiment at the
+`runtime_observation` level (1 of 5). A separate, unfinished host-parasite programme, which asks
+whether a Red Queen dynamic appears in the model, is documented in the
+repository with its negative and inconclusive records; the paper makes no
+claim about its outcome. No external users, citing publications, or non-author
+contributions are documented yet. Readiness signals are limited to what the
+repository can show: tagged releases on PyPI and GitHub (`0.3.0b31`), a Zenodo
+archive (DOI `10.5281/zenodo.20337435`), a test suite run in continuous
+integration on Python 3.11 to 3.14 (with smoke tests on Windows and macOS),
+and a written claim-ladder protocol in the spirit of reporting standards such
+as ODD [@grimm2020odd] and the reproducibility checklist of Pineau et al.
+[@pineau2021reproducibility]. The shipped examples under `examples/` are
+print-only demonstrations of the audit workflow, not research findings.
 
 # AI usage disclosure
 

@@ -96,8 +96,7 @@ Research-beta cut. Does not recut `0.3.0b4` through `0.3.0b31`.
   without replacement by the RNGManager fork `jr5/e1/census/<g>` (all kept
   when N or fewer; no offspring ends the population, which is not a fit
   input), any birth refused at the soft carrying capacity stops the run,
-  world side >= ceil(sqrt(max(3, 1 + b) N)) (3N for b = 1; the room check
-  counts the brood since PR #142), and the chamber timeout policy derived from
+  world side >= ceil(sqrt(3N)), and the chamber timeout policy derived from
   the registered unmated-outcrosser rule (`fail`). A malformed design line in the
   deviations log (not exactly one 64-hex digest) is refused rather than
   skipped. No pilot seed has been run.

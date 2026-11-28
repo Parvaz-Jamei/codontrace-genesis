@@ -306,6 +306,16 @@ report = audit_bundle(bundle_from_hard_experiment_01())
 print(report.achieved_level, report.public_name, report.missing_for_next)
 ```
 
+This first example reads the committed result files under
+`docs/hard_experiment_01/`, so it runs from a clone of this repository (or a
+source distribution), not from a wheel installed from PyPI. The same audit
+can be run on any bundle file from the command line (from the repository
+root, for this fixture):
+
+```bash
+python -m codontrace.claimgate audit tests/fixtures/claimgate/level2_difference.json
+```
+
 ```python
 from codontrace.claimgate import audit_bundle
 from codontrace.claimgate.adapters.biomedical import bundle_from_device_model_cou
@@ -367,6 +377,18 @@ python -m pytest tests -q
 ```
 
 These are broader suites; passing a focused patch suite does not imply that every repository test was run. The current CI workflow defines its required gates. Tiers: [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md).
+
+---
+
+## Community and support
+
+- Questions, bug reports and feature requests: the
+  [issue tracker](https://github.com/Parvaz-Jamei/codontrace-genesis/issues)
+  (templates are provided).
+- Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Conduct:
+  [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+- Security reports: [`SECURITY.md`](SECURITY.md).
+- Release notes: [`CHANGELOG.md`](CHANGELOG.md).
 
 ---
 

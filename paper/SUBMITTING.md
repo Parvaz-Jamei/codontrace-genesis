@@ -1,7 +1,9 @@
 # JOSS submit pack
 
-Do **not** submit before **22 November 2026**.
-The public repository was created `2026-05-22`. JOSS asks for more than six months of public development.
+The six-month public-history gate passed on **23 November 2026**. The first
+commit is dated `2026-05-21` and the repository became public on `2026-05-22`.
+JOSS asks for more than six months of public development
+(<https://joss.readthedocs.io/en/latest/submitting.html>).
 
 Paper files (ready now):
 
@@ -47,6 +49,15 @@ https://joss.theoj.org/papers/new
 ## Before you click submit
 
 1. CI green on the exact `main` tip you will name.
-2. `paper.md` still matches the running software.
-3. ORCID Works still lists the Zenodo DOI.
-4. Do not use AI in editor/reviewer email.
+2. The `Draft PDF` workflow (`.github/workflows/draft-pdf.yml`) is green and
+   the `paper` artifact renders correctly.
+3. `paper.md` still matches the running software (commands, class names and
+   numbers it quotes).
+4. ORCID and affiliation in `paper.md` and `CITATION.cff` are what you want
+   published.
+5. The AI usage disclosure in `paper.md` lists the tools and versions that were
+   actually used, and you can stand behind the review statement in it.
+6. A Zenodo archive exists for the exact tag you submit. The DOI listed above
+   was minted for an early release (`v0.3.0a2`); JOSS asks for an archive of the
+   accepted version at the end of review, so plan a new release and DOI then.
+7. Do not use AI in editor/reviewer email.

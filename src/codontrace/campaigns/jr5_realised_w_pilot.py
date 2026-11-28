@@ -36,10 +36,11 @@ kept when there are N or fewer; a step with no offspring ends the population,
 which is then not a fit input. Any birth refused at the soft carrying
 capacity stops the run. Mate search under that model is locked
 (``DISCRETE_CENSUS_MATE_SEARCH``: global search, no mate cap, chamber
-wait 2, timeout 'fail'). ``PILOT_POPULATION_DESIGN`` is None until that
-design is decided, and the pilot mode refuses to run while it is None, and
-unless the latest design line of the verified deviations log names its
-digest in an entry that declares no pilot seed ran before it. The smoke mode
+wait 2, timeout 'fail'). ``PILOT_POPULATION_DESIGN`` is the decided design
+(discrete census, brood 6, one event per lifetime, census re-endowment); the
+pilot mode refuses to run while it is None, and unless the latest design
+line of the verified deviations log names its digest in an entry that
+declares no pilot seed ran before it. The smoke mode
 (development and tests) runs any design on seeds outside every registered
 and sealed block, at a host N below the pilot's, and never produces a pilot
 decision. Smoke mode is blind: invariants and the fit are run in memory, but
@@ -604,8 +605,46 @@ _DESIGN_OPT_IN_DEFAULTS: dict[str, Any] = {
     "census_reendowment": False,
 }
 
-# Not decided: see the module docstring. The pilot mode refuses while None.
-PILOT_POPULATION_DESIGN: PopulationDesign | None = None
+# The pilot population design, pinned by its digest in the pre-pilot
+# DEVIATIONS.md entry of 2026-11-28. Every field is a locked choice or follows
+# from one by rule, fixed before any candidate run and checked only against
+# outcome-blind criteria (census exactly N, no loss, no capacity refusal,
+# ledger closed, births within [N, bN]) on seeds outside every registered and
+# sealed block:
+# - discrete census, max-age death after 2 ticks (every parent removed);
+# - brood b = 6, one reproduction event per lifetime, census re-endowment to
+#   birth_atp (each generation starts like generation 0, so the census does
+#   not collapse);
+# - birth_atp, basal cost, refill mode, bolus, food patches, founder layout
+#   and mating-locus lock are the selfing-hold harness constants (unchanged);
+# - mate search is DISCRETE_CENSUS_MATE_SEARCH (OD-B3);
+# - soft_k_multiple = 1 + b (N parents plus b offspring each never meet the
+#   soft cap) and world_size = ceil(sqrt((1 + b) * 200)) = 38 (one cell each);
+# - founder windows: the JR5 window cycle (inert without a parasite).
+# Pilot mode still refuses unless the verified log names this digest.
+PILOT_POPULATION_DESIGN: PopulationDesign | None = PopulationDesign(
+    label="jr5-e1-pilot-discrete-census-b6",
+    generation_model=DISCRETE_UNIFORM_CENSUS,
+    soft_k_multiple=7.0,
+    world_size=38,
+    enable_max_age_death=True,
+    max_age_ticks=2,
+    birth_atp=48.0,
+    basal_runtime_atp_cost=0.05,
+    passage_refill_mode="generation_boundary_resource_bolus",
+    resource_bolus_amount=20.0,
+    food_patches=((0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1), (3, 0), (3, 1)),
+    founder_spatial_policy="food_patch_interleaved",
+    mating_locus_lock=True,
+    mate_search_radius=None,
+    outcross_mates_per_generation_cap=None,
+    chamber_max_birth_wait_ticks=2,
+    chamber_timeout_policy="fail",
+    founder_windows=("000000", "000001", "001000", "001001"),
+    brood_size=6,
+    max_reproduction_events_per_lifetime=1,
+    census_reendowment=True,
+)
 
 
 def _claims_design(line: str) -> bool:
@@ -698,9 +737,13 @@ def build_population(
         raise ConfigurationError(
             f"chamber_timeout_policy must be {policy!r}, as the registered unmated_outcrosser rule requires."
         )
-    if design.discrete and design.world_size**2 < 3 * host_n:
+    # Room for every organism alive in a step: N parents plus their offspring,
+    # 3N for one child per event and (1 + b) N for a brood of b.
+    room = max(3, 1 + design.brood_size) * host_n
+    if design.discrete and design.world_size**2 < room:
         raise ConfigurationError(
-            f"{DISCRETE_UNIFORM_CENSUS} needs world_size >= ceil(sqrt(3 * host_n)) so 3N offspring have room."
+            f"{DISCRETE_UNIFORM_CENSUS} needs world_size >= ceil(sqrt(max(3, 1 + brood_size) * host_n)) "
+            "so every parent and offspring has room."
         )
     asexual_n = spec.founder_share * host_n
     if asexual_n != int(asexual_n) or int(asexual_n) < 1:

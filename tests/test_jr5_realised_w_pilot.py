@@ -706,11 +706,15 @@ def test_smoke_mode_refuses_pilot_seeds_and_the_pilot_host_n(spec: P.RealisedWPi
     assert not (tmp_path / "x").exists() and not (tmp_path / "y").exists()
 
 
-def test_pilot_mode_refuses_while_the_design_is_undecided(spec: P.RealisedWPilotSpec, tmp_path: Path) -> None:
-    """Basis: PILOT_POPULATION_DESIGN is None until the demography is decided, so pilot mode
-    refuses before writing anything; it also refuses any design, N or T override."""
+def test_pilot_mode_refuses_while_the_design_is_undecided(
+    spec: P.RealisedWPilotSpec, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Basis: with PILOT_POPULATION_DESIGN set to None pilot mode refuses before writing anything;
+    it also refuses any design, N or T override (checked first, so the pinned design never runs)."""
 
-    assert P.PILOT_POPULATION_DESIGN is None
+    with pytest.raises(ConfigurationError, match="override"):
+        P.run_pilot(tmp_path / "p", root=ROOT, spec=spec, host_n=20)
+    monkeypatch.setattr(P, "PILOT_POPULATION_DESIGN", None)
     with pytest.raises(ConfigurationError, match="not decided"):
         P.run_pilot(tmp_path / "p", root=ROOT, spec=spec)
     with pytest.raises(ConfigurationError, match="override"):
@@ -719,18 +723,26 @@ def test_pilot_mode_refuses_while_the_design_is_undecided(spec: P.RealisedWPilot
 
 
 def test_cli_dry_run_writes_nothing_and_pilot_cli_is_refused(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Basis: dry run prints the configuration (seeds 13201..13240 = 40, runnable false while
-    the design is None) and creates no directory; the pilot run exits 2 with the refusal."""
+    """Basis: dry run prints the configuration (seeds 13201..13240 = 40; the pinned design, whose
+    digest the real log names, so runnable is true) and creates no directory. The pilot run itself
+    is never started here: with PILOT_POPULATION_DESIGN set to None it exits 2 with the refusal
+    before any seed."""
 
     out = tmp_path / "dry"
     assert P.main(["--out", str(out), "--root", str(ROOT), "--dry-run"]) == 0
     shown = json.loads(capsys.readouterr().out)
-    assert shown["seeds"] == [13201, 13240, 40] and shown["runnable"] is False
-    assert shown["design_pin"].startswith("refused: no DEVIATIONS.md entry names")
+    pinned = P.PILOT_POPULATION_DESIGN
+    assert pinned is not None
+    assert shown["seeds"] == [13201, 13240, 40] and shown["runnable"] is True
+    assert shown["design_pin"] == shown["design_digest"] == pinned.digest()
+    assert shown["design"] == pinned.to_record()
     assert shown["fit_sha256"] == P.FIT_IMPLEMENTATION_SHA256
     assert not out.exists()
+    monkeypatch.setattr(P, "PILOT_POPULATION_DESIGN", None)
+    assert P.main(["--out", str(out), "--root", str(ROOT), "--dry-run"]) == 0
+    assert json.loads(capsys.readouterr().out)["runnable"] is False
     assert P.main(["--out", str(out), "--root", str(ROOT)]) == 2
     assert "not decided" in capsys.readouterr().err
     assert not out.exists()
@@ -1000,8 +1012,6 @@ def make_root(tmp_path: Path, appended: str | None) -> Path:
     """A copy of the locked prereg folder and the fit file, with ``appended`` added to the log
     and record.json refreshed (file hashes and manifest digest), as a reviewed entry would be."""
 
-    from codontrace.preregistration.manifest import PlanManifest, hash_plan
-
     root = tmp_path / "root"
     shutil.copytree(ROOT / "docs/prereg/jr5", root / "docs/prereg/jr5")
     (root / "tests").mkdir()
@@ -1009,6 +1019,56 @@ def make_root(tmp_path: Path, appended: str | None) -> Path:
     if appended is not None:
         with (root / "docs/prereg/jr5/DEVIATIONS.md").open("ab") as fh:
             fh.write(appended.encode("utf-8"))
+    return make_root_refresh(root)
+
+
+# DEVIATIONS.md byte length at the end of the 2026-11-28 reserved-seed entry, the last entry
+# before the one that fixes the pilot design (an accepted log checkpoint).
+LOG_BYTES_BEFORE_DESIGN = 21316
+
+
+def test_the_real_log_pins_the_pilot_design() -> None:
+    """Basis: DEVIATIONS.md at this commit has eleven entries; only the last (2026-11-28, pilot
+    population design) has a design line, and it names PILOT_POPULATION_DESIGN's digest and
+    declares no pilot seed ran before it. Expected: one strict design line in the whole log, and
+    the verified pin equals the runner's design digest, from that entry."""
+
+    text = (ROOT / P.DEVIATIONS_RELPATH).read_text(encoding="utf-8")
+    entries = P.deviations_log_entries(text)
+    assert len(entries) == 11
+    pinned = P.PILOT_POPULATION_DESIGN
+    assert pinned is not None
+    assert P.DESIGN_DIGEST_LINE.findall(text) == [pinned.digest()]
+    assert P.DESIGN_DIGEST_LINE.findall(entries[-1]) == [pinned.digest()]
+    assert P.PRE_PILOT_LINE in entries[-1].splitlines()
+    assert P.verified_pilot_design_digest(ROOT) == (
+        pinned.digest(),
+        "## 2026-11-28: realised-w pilot population design fixed before any pilot seed",
+    )
+    assert len(text[:LOG_BYTES_BEFORE_DESIGN].encode("utf-8")) == LOG_BYTES_BEFORE_DESIGN
+    assert not P.DESIGN_DIGEST_LINE.findall(text[:LOG_BYTES_BEFORE_DESIGN])
+
+
+def make_root_before_design(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, appended: str | None) -> Path:
+    """make_root on the log as it stood before the design entry (cut at its accepted checkpoint),
+    with the checkpoints after that cut withheld, so a log without any design line verifies."""
+
+    from codontrace.preregistration import jr5_locked_plan
+
+    kept = tuple(c for c in jr5_locked_plan.ACCEPTED_LOG_CHECKPOINTS if c[0] <= LOG_BYTES_BEFORE_DESIGN)
+    assert kept[-1][0] == LOG_BYTES_BEFORE_DESIGN
+    monkeypatch.setattr(jr5_locked_plan, "ACCEPTED_LOG_CHECKPOINTS", kept)
+    root = make_root(tmp_path, None)
+    log = root / "docs/prereg/jr5/DEVIATIONS.md"
+    log.write_bytes(log.read_bytes()[:LOG_BYTES_BEFORE_DESIGN] + (appended or "").encode("utf-8"))
+    return make_root_refresh(root)
+
+
+def make_root_refresh(root: Path) -> Path:
+    """record.json of a test root refreshed over its current files (hashes and manifest digest)."""
+
+    from codontrace.preregistration.manifest import PlanManifest, hash_plan
+
     record_path = root / "docs/prereg/jr5/record.json"
     record = json.loads(record_path.read_text(encoding="utf-8"))
     title = record["manifest"]["title"]
@@ -1019,17 +1079,17 @@ def make_root(tmp_path: Path, appended: str | None) -> Path:
     return root
 
 
-def test_the_real_log_names_no_pilot_design() -> None:
-    """Basis: DEVIATIONS.md at this commit has ten entries and no design line (the
-    2026-11-21 pilot-runner entry records exposures, the smoke-births entry a blinding fix, the
-    2026-11-28 entries the locked discrete-census mate search and the reserved-seed disclosure;
-    none fixes a design), so the pin check refuses and no pilot can run."""
+@pytest.mark.parametrize("appended", [None, "no-design-entry"])
+def test_design_pin_refuses_a_log_without_a_design_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, appended: str | None
+) -> None:
+    """Basis: on the log as it stood before the design entry (ten entries, no design line), alone
+    or with one more entry that names no design, the pin check refuses: no pilot can run."""
 
-    text = (ROOT / P.DEVIATIONS_RELPATH).read_text(encoding="utf-8")
-    assert len(P.deviations_log_entries(text)) == 10
-    assert not P.DESIGN_DIGEST_LINE.findall(text)
+    entry = _entry(None) if appended else None
+    root = make_root_before_design(tmp_path, monkeypatch, entry)
     with pytest.raises(ConfigurationError, match="no DEVIATIONS.md entry names a pilot population design"):
-        P.verified_pilot_design_digest(ROOT)
+        P.verified_pilot_design_digest(root)
 
 
 def test_design_pin_accepts_a_verified_pre_pilot_entry(tmp_path: Path) -> None:
@@ -1053,12 +1113,11 @@ def test_design_pin_takes_the_latest_design_line(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("appended", "message"),
     [
-        (lambda d: _entry(None), "no DEVIATIONS.md entry names"),
         (lambda d: _entry(d, pre_pilot=False), "no pilot seed ran before it"),
         (lambda d: _entry(d, extra=f"- Realised-w pilot population design: `{d}`"), "more than one"),
         (lambda d: _entry(d, old="0" * 64), "do not chain"),
     ],
-    ids=["no-design-line", "no-pre-pilot-line", "two-design-lines", "broken-chain"],
+    ids=["no-pre-pilot-line", "two-design-lines", "broken-chain"],
 )
 def test_design_pin_refuses_an_entry_that_does_not_pin(tmp_path: Path, appended: Any, message: str) -> None:
     """Basis: the pin needs a design line, the no-pilot-seed declaration and exactly one design per
@@ -1246,12 +1305,17 @@ def test_pilot_path_refuses_a_design_the_log_does_not_pin(
 
 
 def test_pilot_path_refuses_when_the_log_names_no_design(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Basis: the real log names no design, so even a set PILOT_POPULATION_DESIGN cannot run."""
+    """Basis: on a log without a design line (the log before the design entry) even a set
+    PILOT_POPULATION_DESIGN cannot run; on the real log a design other than the pinned one is
+    refused. Neither starts a seed or writes the output directory."""
 
     monkeypatch.setattr(P, "PILOT_POPULATION_DESIGN", smoke_design())
+    with pytest.raises(ConfigurationError, match="not the one the DEVIATIONS.md entry pins"):
+        P.run_pilot(tmp_path / "y", root=ROOT, spec=_synthetic_pilot_spec(ROOT))
+    root = make_root_before_design(tmp_path, monkeypatch, None)
     with pytest.raises(ConfigurationError, match="no DEVIATIONS.md entry names"):
-        P.run_pilot(tmp_path / "x", root=ROOT, spec=_synthetic_pilot_spec(ROOT))
-    assert not (tmp_path / "x").exists()
+        P.run_pilot(tmp_path / "x", root=root, spec=_synthetic_pilot_spec(root))
+    assert not (tmp_path / "x").exists() and not (tmp_path / "y").exists()
 
 
 # ------------------------------------------------------------ boot guard (L6)
@@ -1921,3 +1985,90 @@ def test_design_pin_refuses_a_changed_locked_file_other_than_the_log(tmp_path: P
         fh.write(b"\n")
     with pytest.raises(ConfigurationError, match="does not match the fresh hashes of its plan files"):
         P.verified_pilot_design_digest(root)
+
+
+# ------------------------------------------------------------ pinned pilot design
+
+
+def test_pinned_pilot_design_follows_the_locks_and_the_rules(spec: P.RealisedWPilotSpec) -> None:
+    """Basis: every field of the pinned design is a locked choice or follows from one by rule
+    (2026-11-28 design entry): discrete census with max-age death after 2 ticks; brood b 6, one
+    reproduction event per lifetime, census re-endowment; birth ATP, basal cost, refill mode,
+    bolus, food patches, founder layout and locus lock equal to the selfing-hold constants; the
+    locked discrete mate search; soft K multiple 1 + b = 7 (soft K 7 x 200 = 1400) and world side
+    ceil(sqrt(7 x 200)) = ceil(37.42) = 38 (38^2 = 1444 >= 1400 > 37^2 = 1369); the JR5 window
+    cycle. Expected: each equality holds at the registered pilot N 200."""
+
+    from codontrace.genesis import closed_loop_hp_arm01_selfing_hold as hold
+
+    d = P.PILOT_POPULATION_DESIGN
+    assert d is not None and d.discrete and spec.host_n == 200
+    assert (d.enable_max_age_death, d.max_age_ticks) == (True, 2)
+    assert (d.brood_size, d.max_reproduction_events_per_lifetime, d.census_reendowment) == (6, 1, True)
+    assert d.birth_atp == hold.HOLD_BIRTH_ATP == 48.0
+    assert d.basal_runtime_atp_cost == hold.HOLD_BASAL_ATP_COST
+    assert d.passage_refill_mode == hold.HOLD_PASSAGE_REFILL_MODE
+    assert d.resource_bolus_amount == hold.HOLD_RESOURCE_BOLUS_AMOUNT
+    assert d.food_patches == hold.HOLD_FOOD_PATCHES
+    assert d.founder_spatial_policy == hold.HOLD_FOUNDER_SPATIAL_POLICY
+    assert d.mating_locus_lock is hold.HOLD_MATING_LOCUS_LOCK is True
+    assert {name: getattr(d, name) for name in P.DISCRETE_CENSUS_MATE_SEARCH} == P.DISCRETE_CENSUS_MATE_SEARCH
+    assert d.chamber_timeout_policy == P.required_chamber_timeout_policy(spec)
+    assert d.soft_k_multiple == 1 + d.brood_size == 7.0 and d.soft_k(spec.host_n) == 1400
+    assert d.world_size == math.ceil(math.sqrt((1 + d.brood_size) * spec.host_n)) == 38
+    assert (d.world_size - 1) ** 2 < 1400 <= d.world_size**2
+    assert d.founder_windows == ("000000", "000001", "001000", "001001")
+    assert d.digest() == "jr5_e1_population_design:bd493d5bf37018c08613cfa843c1cc76f2755327266c4c869e558acb87059ae0"
+
+
+@pytest.mark.parametrize(
+    ("brood", "world", "room_ok"),
+    [(1, 8, True), (1, 7, False), (6, 12, True), (6, 11, False)],
+    ids=["b1-64>=60", "b1-49<60", "b6-144>=140", "b6-121<140"],
+)
+def test_room_rule_counts_every_parent_and_offspring(
+    spec: P.RealisedWPilotSpec, brood: int, world: int, room_ok: bool
+) -> None:
+    """Basis: a discrete step holds N parents and their offspring, 3N for one child per event
+    and (1 + b) N for a brood of b, each needing a cell: at N 20 the room is 60 for b 1 and 140
+    for b 6. Expected: world 8 (64) passes and 7 (49) is refused for b 1; world 12 (144) passes and
+    11 (121, above 3N = 60) is refused for b 6. A passing design boots on the smoke seed."""
+
+    design = discrete_design(world_size=world, brood_size=brood, soft_k_multiple=float(max(3, 1 + brood)))
+    if room_ok:
+        assert P.build_population(spec, design, SMOKE_SEED, SMOKE_N) is not None
+    else:
+        with pytest.raises(ConfigurationError, match="so every parent and offspring has room"):
+            P.build_population(spec, design, SMOKE_SEED, SMOKE_N)
+
+
+def test_pinned_design_meets_the_mechanical_criteria_on_an_unregistered_seed(spec: P.RealisedWPilotSpec) -> None:
+    """Basis: the outcome-blind criteria the design was chosen by, evaluated as booleans at smoke N
+    20 on seed 20011 (outside every registered and sealed block) over 3 generations: census exactly
+    N; no birth refused at the soft cap; every parent removed and no newborn removed; census =
+    min(births, N) and thinned = births - census; N <= births <= b N (b 6); ledger residual within
+    the registered tolerance; every recruit at 48.0 runtime ATP; genome lengths among the founders'
+    and the outcross fee zero. No asexual count, share or fit is computed. Expected: every
+    criterion true in every generation."""
+
+    design = P.PILOT_POPULATION_DESIGN
+    assert design is not None and not _registered_or_sealed(SMOKE_SEED)
+    arm = P.build_population(spec, design, SMOKE_SEED, SMOKE_N)
+    lengths = {len(o.genome.to_compact()) for o in arm.runner.population.organisms}
+    failed: list[tuple[int, str]] = []
+    for generation in range(1, SMOKE_T + 1):
+        step = P._discrete_step(arm, generation, SMOKE_N, SMOKE_SEED, endowment_atp=design.birth_atp)
+        orgs = arm.runner.population.organisms
+        size, births = len(orgs), step["births"]
+        checks = {
+            "census_exact": size == SMOKE_N,
+            "capacity": step["capacity_refusals"] == 0,
+            "parents_newborns": step["parents_survived"] == 0 and step["newborns_removed"] == 0,
+            "thinning": size == min(births, SMOKE_N) and step["thinned"] == births - size,
+            "births_bound": SMOKE_N <= births <= design.brood_size * SMOKE_N,
+            "ledger": abs(P._ledger_residual(arm)) <= spec.max_ledger_residual,
+            "reendowment": all(o.atp_state.runtime_available == 48.0 for o in orgs),
+            "length_fee": {len(o.genome.to_compact()) for o in orgs} <= lengths and P._fee_atp(arm) == 0.0,
+        }
+        failed += [(generation, name) for name, ok in checks.items() if not ok]
+    assert failed == []

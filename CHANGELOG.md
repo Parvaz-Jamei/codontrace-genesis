@@ -8,6 +8,21 @@
   another value is refused. Recorded in a pre-pilot `DEVIATIONS.md` entry;
   plan digest and constants unchanged.
 
+- JR5 realised-w pilot population design pinned (`PILOT_POPULATION_DESIGN`,
+  digest `jr5_e1_population_design:bd493d5b...`, named in a pre-pilot
+  `DEVIATIONS.md` entry): discrete census, max-age death after 2 ticks,
+  brood 6, one reproduction event per lifetime, census re-endowment to
+  birth ATP 48; the other fields are the selfing-hold constants, the locked
+  mate search, soft K multiple 1 + b = 7 and world side 38 =
+  ceil(sqrt(7 x 200)). Chosen by mechanical, outcome-blind criteria written
+  before the run (census exactly N, no loss, no capacity refusal, ledger
+  closed, births within [N, 6N]) on unregistered seeds 21001-21010; no w was
+  computed. The discrete room check is now max(3, 1 + b) N (unchanged for
+  b = 1). No pilot seed has been run. Both `record.json` copies refreshed;
+  plan digest and constants unchanged. A deviations entry also discloses
+  that an early default-off digest helper ran reserved seeds 0 and 7
+  (digests only, never used).
+
 - Red Queen claim flag aligned with the JR5 claim path: `red_queen_proved` is
   a default claim flag, not a permanent invariant. Records that never decide
   the claim (host-parasite analytics, calibration and metrics results, the

@@ -15,6 +15,7 @@ import pytest
 
 from codontrace.campaigns import jr5_realised_w_pilot as P
 from codontrace.genesis.closed_loop_hp_arm01 import (
+    ARM_AVIRULENT,
     ARM_FIXED,
     FOUNDER_PROGRAM,
     JR5_KILL_NAMESPACE,
@@ -297,3 +298,68 @@ def test_discrete_census_mate_search_is_locked(name: str, other: Any) -> None:
         brood_design(**{name: other})
     with pytest.raises(P.ConfigurationError, match=f"needs {name} = "):
         discrete_design(**{name: other})
+
+
+@pytest.mark.parametrize("cap", [None, 1])
+def test_the_cap_refuses_a_second_event_in_an_engine_run(cap: int | None) -> None:
+    """Basis: a second reproduction event of one organism is refused (semelparous_event_cap)
+    once the cap of 1 is reached; without a cap nothing limits events per life. On the
+    avirulent ecology arm (overlapping generations, parents stay) an organism can reproduce in
+    more than one generation. Expected over 6 generations, pooled per parent: with cap 1 every
+    parent has exactly one event (one child, brood 1) and every living parent's counter is 1;
+    without the cap some parent has more than one and no counter is kept (0)."""
+
+    arm = LifeLoopEcologyArm.boot(arm=ARM_AVIRULENT, seed=SMOKE_SEED)
+    configs = arm.runner.configs
+    reproduction = dataclasses.replace(configs.reproduction, max_reproduction_events_per_lifetime=cap)
+    arm.runner.configs = dataclasses.replace(configs, reproduction=reproduction)
+    founders = {o.id for o in arm.runner.population.organisms}
+    arm.run_generations(6)
+    population = arm.runner.population
+    per_parent = collections.Counter(
+        r.parent_id for r in population.lineage if r.parent_id is not None and r.organism_id not in founders
+    )
+    assert per_parent
+    counters = {o.id: o.reproduction_events for o in population.organisms if o.id in per_parent}
+    if cap == 1:
+        assert set(per_parent.values()) == {1}
+        assert counters and set(counters.values()) == {1}
+    else:
+        assert max(per_parent.values()) > 1
+        assert set(counters.values()) <= {0}
+
+
+def test_census_generations_keep_births_within_b_n_and_the_census_at_n(spec: P.RealisedWPilotSpec) -> None:
+    """Basis: each census generation starts from at most N recruits, each re-endowed with
+    birth_atp; a recruit has at most one event of b children, so births <= bN per generation
+    and the census keeps min(births, N). The world ledger closes after every generation.
+    Expected for generations 1-3: 0 < births <= bN, census size <= N, no capacity refusal,
+    every recruit at 48.0 ATP and residual within 1e-9. Pooled counts only."""
+
+    design = brood_design()
+    arm = P.build_population(spec, design, SMOKE_SEED, N)
+    for generation in (1, 2, 3):
+        step = P._discrete_step(arm, generation, N, SMOKE_SEED, endowment_atp=design.birth_atp)
+        kept = arm.runner.population.organisms
+        assert 0 < step["births"] <= B * N
+        assert step["capacity_refusals"] == 0
+        assert 0 < len(kept) <= N
+        assert {o.atp_state.runtime_available for o in kept} == {48.0}
+        assert abs(P._ledger_residual(arm)) <= 1e-9
+
+
+def test_killed_hosts_never_enter_a_census_draw() -> None:
+    """Basis (OD-B2): a killed host is removed in the contact step, so the census, which thins
+    the living population, can never keep it. Expected with s = 1 (every matched host killed):
+    each killed host holds ATP 0.0, is not alive, and is absent from a census of the survivors
+    drawn at N = half the survivors."""
+
+    arm = LifeLoopEcologyArm.boot(arm=ARM_FIXED, seed=SMOKE_SEED, kill_probability=1.0)
+    arm.run_generations(1)
+    killed = {host for host, was_killed, _ in arm.kill_outcomes_by_generation[-1] if was_killed}
+    assert killed
+    alive = arm.runner.population.organisms
+    assert all(atp == 0.0 for host, was_killed, atp in arm.kill_outcomes_by_generation[-1] if was_killed)
+    assert not killed & {o.id for o in alive}
+    census = P.thin_to_census(alive, max(1, len(alive) // 2), SMOKE_SEED, 1)
+    assert census and not killed & {o.id for o in census}

@@ -8,6 +8,8 @@
   Jr5Verdict) run in an isolated test process. The registry audit
   reports AST-found classes that have no policy. The scan is rooted at
   the repository, not the process cwd, and fails if it finds no files.
+  The AST scan and the package walk are cached per process. A missing
+  third-party import is recorded once; any other import error is raised.
   CI runs `tests/science_gates/test_replay_digest_policy_sweep.py` in a
   separate step, alone.
 

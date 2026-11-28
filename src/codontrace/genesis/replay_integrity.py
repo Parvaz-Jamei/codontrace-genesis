@@ -1444,15 +1444,25 @@ def codontrace_package_root() -> Path:
     return Path(package_file).resolve().parent
 
 
+_DIGEST_PATH_CACHE: dict[Path, frozenset[str]] = {}
+_IMPORT_PACKAGE_CACHE: dict[tuple[str, ...], tuple[str, ...]] = {}
+
+
 def public_digest_dataclass_paths(package_root: Path) -> set[str]:
     """AST-discover public dataclasses with a ``digest`` or ``*_digest`` field.
 
     ``package_root`` is the ``codontrace`` directory (the folder that contains
     ``__init__.py``). Raises ``FileNotFoundError`` if that tree contains no
     Python files, so a wrong path cannot produce an empty set and a silent pass.
+    A successful scan is cached for the resolved root in this process; a
+    copy is returned so callers cannot mutate the cache. Failed scans are
+    not cached.
     """
 
     root = package_root.resolve()
+    cached = _DIGEST_PATH_CACHE.get(root)
+    if cached is not None:
+        return set(cached)
     files = [path for path in root.rglob("*.py") if path.is_file() and "FULL_RESTORE" not in path.name]
     if not files:
         raise FileNotFoundError(f"no Python files found under {root} for the public digest-class scan")
@@ -1490,7 +1500,8 @@ def public_digest_dataclass_paths(package_root: Path) -> set[str]:
             ]
             if digest_fields:
                 paths.add(f"{module}.{node.name}")
-    return paths
+    _DIGEST_PATH_CACHE[root] = frozenset(paths)
+    return set(paths)
 
 
 def _record_optional_import_error(module_name: str, exc: BaseException, records: list[str]) -> None:
@@ -1499,7 +1510,9 @@ def _record_optional_import_error(module_name: str, exc: BaseException, records:
     missing = getattr(exc, "name", None)
     if isinstance(missing, str) and missing.startswith("codontrace"):
         raise exc
-    records.append(f"optional_import_error:{module_name}:{type(exc).__name__}:{missing or exc}")
+    record = f"optional_import_error:{module_name}:{type(exc).__name__}:{missing or exc}"
+    if record not in records:
+        records.append(record)
 
 
 def import_codontrace_package() -> tuple[str, ...]:
@@ -1511,10 +1524,18 @@ def import_codontrace_package() -> tuple[str, ...]:
     third-party (optional extra) dependency is recorded as
     ``optional_import_error:<module>:<exc_class>:<missing>`` and the walk
     continues. A missing ``codontrace.*`` module, or any other exception,
-    is raised.
+    is raised. Returned records are unique (a failing package can be seen
+    both by the explicit import loop and by ``onerror``). A successful walk
+    is cached for the current ``codontrace.__path__`` in this process; a
+    changed path (for example a test injection) is walked again.
     """
 
     import codontrace
+
+    cache_key = tuple(str(item) for item in codontrace.__path__)
+    cached = _IMPORT_PACKAGE_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
 
     records: list[str] = []
 
@@ -1533,7 +1554,9 @@ def import_codontrace_package() -> tuple[str, ...]:
             import_module(info.name)
         except (ImportError, ModuleNotFoundError) as exc:
             _record_optional_import_error(info.name, exc, records)
-    return tuple(records)
+    result = tuple(dict.fromkeys(records))
+    _IMPORT_PACKAGE_CACHE[cache_key] = result
+    return result
 
 
 def audit_replay_digest_policy_registry() -> tuple[str, ...]:

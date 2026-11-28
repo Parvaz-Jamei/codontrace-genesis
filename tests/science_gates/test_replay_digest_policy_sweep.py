@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 import pytest
 
+import codontrace
 import codontrace.genesis.replay_integrity as replay_integrity
 from codontrace.genesis.replay_integrity import (
     STRICT_REPLAY_CRITICAL_DIGEST_CLASSES,
@@ -221,8 +222,7 @@ print(json.dumps(payload, sort_keys=True))
     assert result["after_unregistered"] == []
     assert result["audit_empty"] is True
     assert result["engine_names_jr5"] is False
-    for item in result["optional_import_errors"]:
-        assert item.startswith("optional_import_error:"), item
+    assert result["optional_import_errors"] == []
 
 
 def test_audit_reports_unregistered_digest_classes_found_by_ast(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -274,3 +274,183 @@ def test_known_replay_critical_digest_classes_are_strictly_registered() -> None:
         policy = build_replay_digest_class_policy(path)
         assert policy.replay_critical
         assert policy.validation_mode == "constructor_or_factory_must_validate_digest"
+
+
+_PROBE_NAME = "codontrace.zz_probe"
+_INTERNAL_MISSING = "codontrace.no_such_internal_module"
+_THIRD_PARTY_MISSING = "paho_not_installed_zz"
+_THIRD_PARTY_RECORD = (
+    f"optional_import_error:{_PROBE_NAME}:ModuleNotFoundError:{_THIRD_PARTY_MISSING}"
+)
+
+
+def _inject_walk_probe(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, files: dict[str, str]) -> None:
+    """Put a temporary ``codontrace.zz_probe`` package or module on the search path."""
+
+    for rel, body in files.items():
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(body, encoding="utf-8")
+    monkeypatch.setattr(codontrace, "__path__", [*codontrace.__path__, str(tmp_path)])
+    stale = [name for name in sys.modules if name == _PROBE_NAME or name.startswith(_PROBE_NAME + ".")]
+    for name in stale:
+        monkeypatch.delitem(sys.modules, name)
+
+
+@pytest.mark.parametrize(
+    ("files", "expected_exc"),
+    [
+        ({"zz_probe/__init__.py": "raise RuntimeError('boom')\n"}, RuntimeError),
+        ({"zz_probe.py": "raise RuntimeError('boom')\n"}, RuntimeError),
+        ({"zz_probe.py": "def (\n"}, SyntaxError),
+        ({"zz_probe/__init__.py": f"import {_INTERNAL_MISSING}\n"}, ModuleNotFoundError),
+        ({"zz_probe.py": f"import {_INTERNAL_MISSING}\n"}, ModuleNotFoundError),
+    ],
+    ids=(
+        "package_runtime_error",
+        "module_runtime_error",
+        "module_syntax_error",
+        "package_missing_internal",
+        "module_missing_internal",
+    ),
+)
+def test_package_walk_raises_on_real_import_errors(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    files: dict[str, str],
+    expected_exc: type[BaseException],
+) -> None:
+    """A real import error in a discovered module is raised, not recorded.
+
+    Basis: ``import_codontrace_package`` walks ``codontrace`` with
+    ``pkgutil.walk_packages`` and imports every yielded name.
+    ``RuntimeError`` and ``SyntaxError`` are not optional-extra failures.
+    ``ModuleNotFoundError.name`` for ``import codontrace.no_such_internal_module``
+    is ``codontrace.no_such_internal_module``, which starts with
+    ``codontrace``, so ``_record_optional_import_error`` re-raises it.
+    The probe is injected by appending a temporary directory to
+    ``codontrace.__path__`` and removing any cached ``codontrace.zz_probe``
+    modules, so the walk discovers ``codontrace.zz_probe``.
+
+    Expected: ``import_codontrace_package()`` raises the parametrized
+    exception. For the ``RuntimeError`` cases the message contains
+    ``boom``. For the ``ModuleNotFoundError`` cases
+    ``exception.name`` is ``codontrace.no_such_internal_module``.
+    """
+
+    _inject_walk_probe(monkeypatch, tmp_path, files)
+    with pytest.raises(expected_exc) as caught:
+        import_codontrace_package()
+    if expected_exc is RuntimeError:
+        assert "boom" in str(caught.value)
+    if expected_exc is ModuleNotFoundError:
+        assert caught.value.name == _INTERNAL_MISSING
+
+
+def test_package_walk_records_a_missing_third_party_name_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A missing optional-extra name is recorded once, not raised.
+
+    Basis: ``import paho_not_installed_zz`` raises
+    ``ModuleNotFoundError`` whose ``.name`` is ``paho_not_installed_zz``,
+    which does not start with ``codontrace``. That is recorded as
+    ``optional_import_error:<module>:<exc_class>:<missing>``. The probe
+    is a package so both the explicit import loop and ``walk_packages``
+    ``onerror`` see the same failure; the returned tuple must not list
+    that record twice.
+
+    Expected: ``import_codontrace_package()`` returns a tuple in which
+    ``optional_import_error:codontrace.zz_probe:ModuleNotFoundError:paho_not_installed_zz``
+    appears exactly once, and it is the only ``zz_probe`` record.
+    """
+
+    _inject_walk_probe(
+        monkeypatch, tmp_path, {"zz_probe/__init__.py": f"import {_THIRD_PARTY_MISSING}\n"}
+    )
+    records = import_codontrace_package()
+    assert records.count(_THIRD_PARTY_RECORD) == 1
+    assert [item for item in records if "zz_probe" in item] == [_THIRD_PARTY_RECORD]
+
+
+def test_live_package_walk_returns_no_optional_import_errors() -> None:
+    """The committed package has no missing optional-extra imports.
+
+    Basis: on this tree every ``codontrace`` module either imports or, for
+    a missing third-party extra, would contribute an
+    ``optional_import_error:...`` record. A complete walk of the live
+    ``__path__`` (no probe directory) should therefore return an empty
+    tuple.
+
+    Expected: ``import_codontrace_package() == ()``.
+    """
+
+    assert import_codontrace_package() == ()
+
+
+def test_audit_is_empty_after_chdir_to_an_empty_directory(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The audit is rooted at the package file, not the process cwd, and walks itself.
+
+    Basis: ``codontrace_package_root`` is
+    ``Path(codontrace.__file__).resolve().parent``, not a cwd-relative
+    ``src/codontrace``. ``audit_replay_digest_policy_registry`` calls
+    ``import_codontrace_package()`` before the AST scan. A fresh interpreter
+    whose cwd is an empty directory has not imported the JR5 consumer and
+    cannot see ``src/codontrace`` via the cwd.
+
+    Expected: after ``monkeypatch.chdir`` to an empty temporary directory,
+    ``audit_replay_digest_policy_registry()`` returns ``()``. A subprocess
+    started in that same directory, importing only the audit, also returns
+    ``()``.
+    """
+
+    monkeypatch.chdir(tmp_path)
+    assert audit_replay_digest_policy_registry() == ()
+    env = os.environ.copy()
+    src = str(_REPO_ROOT / "src")
+    existing = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = src + (os.pathsep + existing if existing else "")
+    script = (
+        "from codontrace.genesis.replay_integrity import audit_replay_digest_policy_registry\n"
+        "print(list(audit_replay_digest_policy_registry()))\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=tmp_path,
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert proc.stdout.strip().splitlines()[-1] == "[]"
+
+
+def test_audit_reports_unreadable_source_when_the_package_root_is_empty(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """An empty package root is a finding, not a vacuous empty scan.
+
+    Basis: ``audit_replay_digest_policy_registry`` catches
+    ``FileNotFoundError`` from ``public_digest_dataclass_paths`` and
+    reports ``digest_source_unreadable:<exception>``. That exception's
+    message is ``no Python files found under <resolved root>``.
+
+    Expected: with ``codontrace_package_root`` patched to an empty
+    temporary directory, the audit contains exactly one finding that
+    starts with ``digest_source_unreadable:``, includes
+    ``no Python files found under`` and the resolved empty path, and
+    contains no ``unregistered_digest_class:`` entry.
+    """
+
+    empty = tmp_path / "empty_root"
+    empty.mkdir()
+    monkeypatch.setattr(replay_integrity, "codontrace_package_root", lambda: empty)
+    findings = audit_replay_digest_policy_registry()
+    unreadables = [item for item in findings if item.startswith("digest_source_unreadable:")]
+    assert len(unreadables) == 1
+    assert "no Python files found under" in unreadables[0]
+    assert str(empty.resolve()) in unreadables[0]
+    assert not any(item.startswith("unregistered_digest_class:") for item in findings)

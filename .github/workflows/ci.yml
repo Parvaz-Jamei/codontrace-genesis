@@ -82,6 +82,9 @@ jobs:
           print("no probe leftovers")
           PY
 
+      - name: Run replay digest policy sweep in isolation
+        run: python -m pytest tests/science_gates/test_replay_digest_policy_sweep.py --disable-plugin-autoload -p no:randomly -p no:cacheprovider
+
       # pytest-xdist and pytest-cov are loaded explicitly with -p because
       # --disable-plugin-autoload keeps every other entry-point plugin out.
       #
@@ -92,9 +95,6 @@ jobs:
       # 3.13 cancelled at the timeout). The other versions run the same full
       # suite without coverage.
       # https://coverage.readthedocs.io/en/latest/config.html#config-run-core
-      - name: Run replay digest policy sweep in isolation
-        run: python -m pytest tests/science_gates/test_replay_digest_policy_sweep.py --disable-plugin-autoload -p no:randomly -p no:cacheprovider
-
       - name: Run full test suite
         if: matrix.python-version != '3.14'
         run: python -m pytest tests --disable-plugin-autoload -p xdist -n auto -rs

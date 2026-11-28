@@ -23,7 +23,10 @@ then evaluated by ``evaluate_e1_pilot_cell``, the E1 cell rule with the
 pilot's seed block, so exclusion, cap, TOST and the 95% check are E1's own
 code. The pilot passes exactly when that cell passes (the 90% interval
 inside the registered bounds with the exclusion cap respected; inside those
-bounds the 95% interval always excludes 1).
+bounds the 95% interval always excludes 1). The runner itself does not write
+that readable decision: it writes a SHA-256 commitment of the withheld per-seed
+fit records. ``write_pilot_gate`` is the only function that verifies the
+commitment and then writes ``result.json``.
 
 The demography that turns an engine step into a generation at census N is
 not fixed by the prereg. It is a ``PopulationDesign`` (generation model and
@@ -55,8 +58,7 @@ folder or the packaged constants: ``run.json`` (configuration, fixed at
 the first start, checked on every resume), ``progress.log`` (append-only
 JSON lines: per-seed start and end, rows written, invariant results, ETA,
 any traceback), ``seeds/seed-<s>.jsonl`` (one row per generation and a
-final fit row), ``populations.csv``, ``result.json`` (pilot mode, all seeds
-done) and ``manifest.json`` (sha256 and size of every file). Files are
+final fit row), ``populations.csv``, ``commitment.json`` (pilot mode: SHA-256 of the withheld fit records) and ``manifest.json``. ``result.json`` is written only by the later gate step (sha256 and size of every file). Files are
 written to a temporary name, synced and renamed into place. The scientific
 files hold no timestamps, so a one-shot and a resumed run write the same
 bytes. A seed whose final file exists is kept only if its sha256 matches the
@@ -134,12 +136,38 @@ __all__ = [
     "main",
     "pilot_decision",
     "run_pilot",
+    "write_pilot_gate",
+    "run_pilot_then_gate",
+    "verify_withheld_commitment",
     "spec_from_constants",
     "verified_pilot_design_digest",
 ]
 
 RUN_SCHEMA = "jr5_realised_w_pilot_run_v1"
 RESULT_SCHEMA = "jr5_realised_w_pilot_result_v1"
+COMMITMENT_SCHEMA = "jr5_realised_w_pilot_commitment_v1"
+COMMITMENT_PREFIX = "jr5_realised_w_pilot_withheld"
+WITHHELD_FIT_KEYS = ("seed", "log_w", "fixed_generation", "lost_generation", "population_lost_generation")
+# Written by the gate step, never by the run; excluded from the run manifest.
+GATE_OUTPUT_NAMES = frozenset({"result.json"})
+READABLE_GATE_KEYS = frozenset(
+    {
+        "pilot_passed",
+        "ratio_ci90",
+        "ratio_ci",
+        "ratio_ci95",
+        "equivalent",
+        "excludes_null",
+        "exclusion_interval",
+        "exclusion_interval_log",
+        "tost",
+        "cap_exceeded",
+        "excluded",
+        "exclusion_cap_exceeded",
+        "n_used",
+        "passed",
+    }
+)
 MODE_PILOT = "pilot"
 MODE_SMOKE = "smoke"
 # sha256 of tests/_jr5_e1_fit.py, the fit the prereg names
@@ -1481,6 +1509,8 @@ def _atomic_write(path: Path, data: bytes) -> None:
 def _manifest(out: Path, run_info: Mapping[str, Any]) -> dict[str, Any]:
     files: list[dict[str, Any]] = []
     for path in sorted(p for p in out.rglob("*") if p.is_file() and p.name != "manifest.json"):
+        if path.name in GATE_OUTPUT_NAMES:
+            continue
         files.append(
             {"path": path.relative_to(out).as_posix(), "sha256": _sha256_file(path), "bytes": path.stat().st_size}
         )
@@ -1530,6 +1560,182 @@ def _populations_csv(run_seeds: Sequence[int], fits: Mapping[int, Mapping[str, A
         f = fits[seed]
         writer.writerow([seed, repr(f["log_w"]), *(f[k] for k in header[2:])])
     return buffer.getvalue().encode("utf-8")
+
+
+def withheld_fit_records(fits: Mapping[int, Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Canonical withheld records (one per seed, sorted). Values stay out of commitment.json."""
+
+    records: list[dict[str, Any]] = []
+    for seed in sorted(fits):
+        row = fits[seed]
+        records.append({key: (seed if key == "seed" else row.get(key)) for key in WITHHELD_FIT_KEYS})
+    return records
+
+
+def withheld_commitment_digest(fits: Mapping[int, Mapping[str, Any]]) -> str:
+    """SHA-256 commitment of the withheld per-seed fit records (canonical encoding)."""
+
+    return canonical_digest({"records": withheld_fit_records(fits)}, prefix=COMMITMENT_PREFIX)
+
+
+def write_withheld_commitment(out: Path, fits: Mapping[int, Mapping[str, Any]]) -> dict[str, Any]:
+    """Write commitment.json (digest and seed list only, no estimates)."""
+
+    body = {
+        "schema": COMMITMENT_SCHEMA,
+        "seeds": [int(s) for s in sorted(fits)],
+        "digest": withheld_commitment_digest(fits),
+    }
+    _atomic_write(out / "commitment.json", _json_bytes(body))
+    return body
+
+
+def _fits_from_seed_files(out: Path, seeds: Sequence[int], listed: Mapping[str, str]) -> dict[int, dict[str, Any]]:
+    fits: dict[int, dict[str, Any]] = {}
+    for seed in seeds:
+        path = out / "seeds" / f"seed-{seed}.jsonl"
+        raw = path.read_bytes()
+        expected = listed.get(f"seeds/seed-{seed}.jsonl")
+        if expected is not None and _sha256_bytes(raw) != expected:
+            raise ConfigurationError(f"seed file {seed} does not match the run manifest.")
+        try:
+            records = [json.loads(line) for line in raw.decode("utf-8").splitlines()]
+        except (UnicodeError, ValueError) as exc:
+            raise ConfigurationError(f"seed file {seed} is not JSON lines.") from exc
+        if not records or not isinstance(records[-1], dict) or records[-1].get("kind") != "fit":
+            raise ConfigurationError(f"seed file {seed} has no fit row.")
+        fit = records[-1]
+        if fit.get("seed") != seed:
+            raise ConfigurationError(f"seed file {seed} holds the fit row of another seed.")
+        fits[int(seed)] = dict(fit)
+    return fits
+
+
+def verify_withheld_commitment(out_dir: str | Path, fits: Mapping[int, Mapping[str, Any]]) -> str:
+    """Return the stored digest, or raise if it does not match ``fits``."""
+
+    out = Path(out_dir)
+    stored = _read_json(out / "commitment.json", "commitment.json")
+    digest = withheld_commitment_digest(fits)
+    if stored.get("schema") != COMMITMENT_SCHEMA:
+        raise ConfigurationError("commitment.json has the wrong schema.")
+    if stored.get("digest") != digest:
+        raise ConfigurationError("withheld-fit commitment does not match the seed files.")
+    if stored.get("seeds") != [int(s) for s in sorted(fits)]:
+        raise ConfigurationError("commitment.json seed list does not match the seed files.")
+    listed = _previous_manifest_shas(out)
+    commit_sha = listed.get("commitment.json")
+    if commit_sha is not None and _sha256_file(out / "commitment.json") != commit_sha:
+        raise ConfigurationError("commitment.json differs from the run manifest.")
+    return digest
+
+
+def write_pilot_gate(
+    out_dir: str | Path,
+    *,
+    root: str | Path | None = None,
+    spec: RealisedWPilotSpec | None = None,
+) -> dict[str, Any]:
+    """Verify the withheld commitment, then write the readable gate (``result.json``).
+
+    This is the only path that writes a readable pilot decision. ``run_pilot``
+    does not call it. Official launchers must run the two steps separately so
+    the commitment can be checked before the decision is opened.
+
+    A population lost before the horizon is not a fit input, and the E1 cell
+    rule needs every seed of the block; the prereg names no rule for that
+    case, so no ``result.json`` is written (a ``no_decision`` event is).
+    """
+
+    pilot_spec = spec if spec is not None else load_realised_w_pilot_spec(root)
+    out = Path(out_dir)
+    run_info = _read_json(out / "run.json", "run.json")
+    listed = _previous_manifest_shas(out)
+    missing = [s for s in pilot_spec.seeds if not (out / "seeds" / f"seed-{s}.jsonl").is_file()]
+    if missing:
+        raise ConfigurationError(f"the run is missing seed files {missing}; the gate needs the whole block.")
+    fits = _fits_from_seed_files(out, list(pilot_spec.seeds), listed)
+    digest = verify_withheld_commitment(out, fits)
+    progress = _Progress(out / "progress.log")
+    lost_populations = sorted(s for s, f in fits.items() if f.get("population_lost_generation") is not None)
+    summary: dict[str, Any] = {
+        "mode": MODE_PILOT,
+        "seeds_done": len(fits),
+        "decision_written": False,
+        "commitment": digest,
+    }
+    if lost_populations:
+        summary["populations_lost"] = len(lost_populations)
+        progress.write("no_decision", reason="populations lost before the horizon", seeds=lost_populations)
+        return summary
+    populations = [
+        E1Population(
+            seed=s,
+            log_w=fits[s].get("log_w"),
+            fixed_generation=fits[s].get("fixed_generation"),
+            lost_generation=fits[s].get("lost_generation"),
+        )
+        for s in sorted(fits)
+    ]
+    cell, passed = pilot_decision(pilot_spec, populations)
+    result: dict[str, Any] = {
+        "schema": RESULT_SCHEMA,
+        "constants_sha256": pilot_spec.gate.constants_sha256,
+        "prereg_plan_digest": pilot_spec.gate.prereg_manifest_sha256,
+        "design_digest": run_info.get("design_digest"),
+        "fit_sha256": run_info.get("fit_sha256"),
+        "cell": cell.to_record(),
+        "pilot_passed": passed,
+        "on_fail": pilot_spec.on_fail,
+        "max_reruns_after_fix": pilot_spec.max_reruns_after_fix,
+        "confirmatory": False,
+        "enters_claims": False,
+        "commitment": digest,
+    }
+    result["digest"] = canonical_digest(
+        {k: v for k, v in result.items() if k != "digest"}, prefix="jr5_realised_w_pilot_result"
+    )
+    _atomic_write(out / "result.json", _json_bytes(result))
+    summary.update(decision_written=True, pilot_passed=passed, ratio_ci90=cell.ratio_ci90())
+    progress.write(
+        "decision",
+        pilot_passed=passed,
+        ratio_ci90=cell.ratio_ci90(),
+        excluded=len(cell.excluded_seeds),
+        cap_exceeded=cell.exclusion_cap_exceeded,
+    )
+    return summary
+
+
+def run_pilot_then_gate(
+    out_dir: str | Path,
+    *,
+    mode: str = MODE_PILOT,
+    seeds: Sequence[int] | None = None,
+    design: PopulationDesign | None = None,
+    host_n: int | None = None,
+    horizon: int | None = None,
+    root: str | Path | None = None,
+    spec: RealisedWPilotSpec | None = None,
+) -> dict[str, Any]:
+    """Shim: run the seeds, then the explicit gate step.
+
+    Callers that used to take a readable decision from ``run_pilot`` can use
+    this. Official launchers must not: they call ``run_pilot`` and
+    ``write_pilot_gate`` as separate stages.
+    """
+
+    summary = run_pilot(
+        out_dir, mode=mode, seeds=seeds, design=design, host_n=host_n, horizon=horizon, root=root, spec=spec
+    )
+    if mode != MODE_PILOT:
+        return summary
+    out = Path(out_dir)
+    if not (out / "commitment.json").is_file():
+        return summary
+    gate = write_pilot_gate(out, root=root, spec=spec)
+    summary.update({k: v for k, v in gate.items() if k != "mode"})
+    return summary
 
 
 def run_pilot(
@@ -1715,44 +1921,13 @@ def run_pilot(
     lost_populations = sorted(s for s, f in fits.items() if f["population_lost_generation"] is not None)
     if lost_populations:
         summary["populations_lost"] = len(lost_populations)
-    if mode == MODE_PILOT and set(fits) == set(pilot_spec.seeds) and lost_populations:
-        # A lost population is not a fit input, and the E1 cell rule needs
-        # every seed of the block; the prereg names no rule for this case.
-        progress.write("no_decision", reason="populations lost before the horizon", seeds=lost_populations)
-    elif mode == MODE_PILOT and set(fits) == set(pilot_spec.seeds):
-        populations = [
-            E1Population(
-                seed=s,
-                log_w=fits[s]["log_w"],
-                fixed_generation=fits[s]["fixed_generation"],
-                lost_generation=fits[s]["lost_generation"],
-            )
-            for s in sorted(fits)
-        ]
-        cell, passed = pilot_decision(pilot_spec, populations)
-        result: dict[str, Any] = {
-            "schema": RESULT_SCHEMA,
-            "constants_sha256": pilot_spec.gate.constants_sha256,
-            "prereg_plan_digest": pilot_spec.gate.prereg_manifest_sha256,
-            "design_digest": run_design.digest(),
-            "fit_sha256": fit_sha,
-            "cell": cell.to_record(),
-            "pilot_passed": passed,
-            "on_fail": pilot_spec.on_fail,
-            "max_reruns_after_fix": pilot_spec.max_reruns_after_fix,
-            "confirmatory": False,
-            "enters_claims": False,
-        }
-        result["digest"] = canonical_digest(result, prefix="jr5_realised_w_pilot_result")
-        _atomic_write(out / "result.json", _json_bytes(result))
-        summary.update(decision_written=True, pilot_passed=passed, ratio_ci90=cell.ratio_ci90())
-        progress.write(
-            "decision",
-            pilot_passed=passed,
-            ratio_ci90=cell.ratio_ci90(),
-            excluded=len(cell.excluded_seeds),
-            cap_exceeded=cell.exclusion_cap_exceeded,
-        )
+    # The readable gate is not computed here. Pilot mode writes only a
+    # commitment of the withheld fit records; write_pilot_gate checks it and
+    # then writes result.json.
+    if mode == MODE_PILOT and fits:
+        commitment = write_withheld_commitment(out, fits)
+        summary["commitment"] = commitment["digest"]
+        progress.write("committed", seeds=len(fits), digest=commitment["digest"])
     body_digest = _manifest(out, run_info)["body_digest"]
     progress.write("done", seeds_done=len(fits), body_digest=body_digest)
     # Written after the last progress line, so every listed sha256 is final.

@@ -1573,6 +1573,43 @@ def test_thinning_keeps_n_uniformly_without_replacement() -> None:
     assert P.thin_to_census(orgs, 4, SMOKE_SEED, 7) == P.thin_to_census(orgs, 4, SMOKE_SEED, 7)
 
 
+# Seeds of the thinning uniformity test: outside every registered and sealed block.
+THIN_CHI2_SEEDS = (20011, 20013)
+# chi2(19) upper 0.001 quantile (alpha 0.001, 19 degrees of freedom).
+CHI2_19_UPPER_0_001 = 43.820
+
+
+def test_thinning_inclusion_counts_pass_a_without_replacement_chi_square() -> None:
+    """Basis: one census draw keeps n of M offspring uniformly without replacement, so each
+    id is kept with p = n/M and two ids have inclusion covariance -p(1-p)/(M-1); per draw the
+    covariance of the indicators is s2 (I - J/M) with s2 = p(1-p)M/(M-1). Over T independent
+    draws the Pearson X2 = sum (C_i - Tp)^2 / (Tp) times p/s2 = (M-1)/((1-p)M) is chi-square
+    with M-1 degrees of freedom. M 20, n 7 (p 0.35), T 400 (seeds 20011 and 20013, generations
+    1..200, each its own RNGManager fork), expected 140 per id. Expected: the scaled X2 is below
+    the chi2(19) 0.999 quantile 43.820 (alpha 0.001). An id-order thin (the 7 smallest ids every
+    time) gives X2 = 7*260^2/140 + 13*140 = 5200, scaled 7600, and fails."""
+
+    m, n = 20, 7
+    p = n / m
+    orgs = [_Org(f"o{i:02d}") for i in (13, 4, 17, 0, 9, 2, 19, 11, 6, 15, 1, 8, 18, 3, 12, 7, 16, 5, 14, 10)]
+    counts = dict.fromkeys((o.id for o in orgs), 0)
+    draws = 0
+    for seed in THIN_CHI2_SEEDS:
+        assert not _registered_or_sealed(seed)
+        for generation in range(1, 201):
+            kept = P.thin_to_census(orgs, n, seed, generation)
+            assert len(kept) == n
+            for o in kept:
+                counts[o.id] += 1
+            draws += 1
+    assert draws == 400
+    expected = draws * p
+    assert math.isclose(expected, 140.0)
+    x2 = sum((c - expected) ** 2 for c in counts.values()) / expected
+    scaled = x2 * (m - 1) / ((1 - p) * m)
+    assert scaled < CHI2_19_UPPER_0_001
+
+
 def test_short_census_keeps_every_offspring_and_none_is_empty() -> None:
     """Basis: with N or fewer offspring all are kept (a short census is recorded, never filled by
     copies); with no offspring nothing is kept."""

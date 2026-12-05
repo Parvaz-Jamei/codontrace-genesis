@@ -12,7 +12,7 @@ from __future__ import annotations
 import ast
 import pkgutil
 from dataclasses import dataclass
-from importlib import import_module
+from importlib import import_module, invalidate_caches
 from inspect import isclass
 from pathlib import Path
 from typing import Any
@@ -1444,8 +1444,31 @@ def codontrace_package_root() -> Path:
     return Path(package_file).resolve().parent
 
 
-_DIGEST_PATH_CACHE: dict[Path, frozenset[str]] = {}
-_IMPORT_PACKAGE_CACHE: dict[tuple[str, ...], tuple[str, ...]] = {}
+_TreeStamp = tuple[tuple[str, int, int], ...]
+_DIGEST_PATH_CACHE: dict[Path, tuple[_TreeStamp, frozenset[str]]] = {}
+_IMPORT_PACKAGE_CACHE: dict[
+    tuple[str, ...], tuple[tuple[tuple[str, _TreeStamp], ...], tuple[str, ...]]
+] = {}
+
+
+def _python_tree_fingerprint(root: Path) -> _TreeStamp:
+    """Sorted (relative path, mtime_ns, size) of ``*.py`` files under ``root``.
+
+    The stamp is the process-cache key for the AST scan and the package walk,
+    so a file added, removed, or rewritten under an otherwise unchanged root
+    or ``__path__`` entry is a cache miss. ``FULL_RESTORE`` files are skipped,
+    matching ``public_digest_dataclass_paths``. A missing directory yields an
+    empty stamp.
+    """
+
+    if not root.is_dir():
+        return ()
+    entries: list[tuple[str, int, int]] = []
+    for path in root.rglob("*.py"):
+        if path.is_file() and "FULL_RESTORE" not in path.name:
+            stat = path.stat()
+            entries.append((str(path.relative_to(root)), stat.st_mtime_ns, stat.st_size))
+    return tuple(sorted(entries))
 
 
 def public_digest_dataclass_paths(package_root: Path) -> set[str]:
@@ -1454,15 +1477,17 @@ def public_digest_dataclass_paths(package_root: Path) -> set[str]:
     ``package_root`` is the ``codontrace`` directory (the folder that contains
     ``__init__.py``). Raises ``FileNotFoundError`` if that tree contains no
     Python files, so a wrong path cannot produce an empty set and a silent pass.
-    A successful scan is cached for the resolved root in this process; a
-    copy is returned so callers cannot mutate the cache. Failed scans are
-    not cached.
+    A successful scan is cached in this process for the resolved root together
+    with the tree fingerprint (relative path, mtime_ns, size of each ``*.py``
+    file). A copy is returned so callers cannot mutate the cache. Failed scans
+    are not cached. A later change to the tree is a cache miss.
     """
 
     root = package_root.resolve()
+    stamp = _python_tree_fingerprint(root)
     cached = _DIGEST_PATH_CACHE.get(root)
-    if cached is not None:
-        return set(cached)
+    if cached is not None and cached[0] == stamp:
+        return set(cached[1])
     files = [path for path in root.rglob("*.py") if path.is_file() and "FULL_RESTORE" not in path.name]
     if not files:
         raise FileNotFoundError(f"no Python files found under {root} for the public digest-class scan")
@@ -1500,7 +1525,7 @@ def public_digest_dataclass_paths(package_root: Path) -> set[str]:
             ]
             if digest_fields:
                 paths.add(f"{module}.{node.name}")
-    _DIGEST_PATH_CACHE[root] = frozenset(paths)
+    _DIGEST_PATH_CACHE[root] = (stamp, frozenset(paths))
     return set(paths)
 
 
@@ -1526,16 +1551,21 @@ def import_codontrace_package() -> tuple[str, ...]:
     continues. A missing ``codontrace.*`` module, or any other exception,
     is raised. Returned records are unique (a failing package can be seen
     both by the explicit import loop and by ``onerror``). A successful walk
-    is cached for the current ``codontrace.__path__`` in this process; a
-    changed path (for example a test injection) is walked again.
+    is cached in this process for the current ``codontrace.__path__`` together
+    with the tree fingerprint of each path entry. A changed path, or a file
+    added, removed, or rewritten under an unchanged path, is walked again.
+    ``importlib.invalidate_caches`` runs on a miss so a newly written module
+    is visible to the finders.
     """
 
     import codontrace
 
     cache_key = tuple(str(item) for item in codontrace.__path__)
+    stamp = tuple((entry, _python_tree_fingerprint(Path(entry))) for entry in cache_key)
     cached = _IMPORT_PACKAGE_CACHE.get(cache_key)
-    if cached is not None:
-        return cached
+    if cached is not None and cached[0] == stamp:
+        return cached[1]
+    invalidate_caches()
 
     records: list[str] = []
 
@@ -1555,7 +1585,7 @@ def import_codontrace_package() -> tuple[str, ...]:
         except (ImportError, ModuleNotFoundError) as exc:
             _record_optional_import_error(info.name, exc, records)
     result = tuple(dict.fromkeys(records))
-    _IMPORT_PACKAGE_CACHE[cache_key] = result
+    _IMPORT_PACKAGE_CACHE[cache_key] = (stamp, result)
     return result
 
 

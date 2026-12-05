@@ -454,3 +454,77 @@ def test_audit_reports_unreadable_source_when_the_package_root_is_empty(
     assert "no Python files found under" in unreadables[0]
     assert str(empty.resolve()) in unreadables[0]
     assert not any(item.startswith("unregistered_digest_class:") for item in findings)
+
+
+def test_digest_scan_sees_a_new_dataclass_added_under_the_same_root(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A cached AST scan is not reused after a new source file appears.
+
+    Basis: L5 (tester delta on 013a453, case a). A new digest dataclass
+    added under the same package root in the same process was hidden:
+    ``audit_replay_digest_policy_registry()`` stayed empty, while a fresh
+    process reported
+    ``unregistered_digest_class:codontrace.zz_newdigest.ZzNew``.
+    ``public_digest_dataclass_paths`` now keys the cache on the resolved
+    root together with the sorted (relative path, mtime_ns, size) of
+    ``*.py`` files, so a new file is a cache miss.
+
+    Expected: a temporary package root that starts with only
+    ``__init__.py`` yields an empty set from
+    ``public_digest_dataclass_paths``. After writing ``zz_newdigest.py``
+    containing ``@dataclass(frozen=True) class ZzNew`` with field
+    ``digest: str``, the same call returns exactly
+    ``{"codontrace.zz_newdigest.ZzNew"}``. With
+    ``codontrace_package_root`` patched to that directory,
+    ``audit_replay_digest_policy_registry()`` includes
+    ``unregistered_digest_class:codontrace.zz_newdigest.ZzNew``.
+    """
+
+    root = tmp_path / "package_root"
+    root.mkdir()
+    (root / "__init__.py").write_text("", encoding="utf-8")
+    assert public_digest_dataclass_paths(root) == set()
+    (root / "zz_newdigest.py").write_text(
+        "from dataclasses import dataclass\n"
+        "\n"
+        "@dataclass(frozen=True)\n"
+        "class ZzNew:\n"
+        "    digest: str\n",
+        encoding="utf-8",
+    )
+    assert public_digest_dataclass_paths(root) == {"codontrace.zz_newdigest.ZzNew"}
+    monkeypatch.setattr(replay_integrity, "codontrace_package_root", lambda: root)
+    findings = audit_replay_digest_policy_registry()
+    assert "unregistered_digest_class:codontrace.zz_newdigest.ZzNew" in findings
+
+
+def test_package_walk_reraises_after_a_cached_success_when_the_tree_changes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A cached successful walk is not reused after files on the path change.
+
+    Basis: L5 (tester delta on 013a453, case C4). A raised error is not
+    cached. After a later successful walk is cached for that
+    ``__path__``, breaking the same path again returned the cached empty
+    tuple and hid the new error. The walk cache is now keyed on the
+    ``__path__`` entries together with the sorted (relative path,
+    mtime_ns, size) of ``*.py`` files under each entry, and
+    ``importlib.invalidate_caches`` runs on a miss so a newly written
+    module is importable.
+
+    Expected: with a temporary directory already on ``codontrace.__path__``,
+    the first walk returns ``()``. After writing ``zz_probe.py`` that
+    raises ``RuntimeError('boom')`` into that same directory, the second
+    walk raises ``RuntimeError`` whose message contains ``boom``.
+    """
+
+    monkeypatch.setattr(codontrace, "__path__", [*codontrace.__path__, str(tmp_path)])
+    assert import_codontrace_package() == ()
+    (tmp_path / "zz_probe.py").write_text("raise RuntimeError('boom')\n", encoding="utf-8")
+    stale = [name for name in sys.modules if name == _PROBE_NAME or name.startswith(_PROBE_NAME + ".")]
+    for name in stale:
+        monkeypatch.delitem(sys.modules, name)
+    with pytest.raises(RuntimeError) as caught:
+        import_codontrace_package()
+    assert "boom" in str(caught.value)

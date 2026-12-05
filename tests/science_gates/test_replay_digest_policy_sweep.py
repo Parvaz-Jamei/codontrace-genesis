@@ -1,18 +1,36 @@
 from __future__ import annotations
 
-import ast
+import json
+import os
+import subprocess
+import sys
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
+import pytest
+
+import codontrace
+import codontrace.genesis.replay_integrity as replay_integrity
 from codontrace.genesis.replay_integrity import (
     STRICT_REPLAY_CRITICAL_DIGEST_CLASSES,
     audit_replay_digest_policy_registry,
     build_replay_digest_class_policy,
+    import_codontrace_package,
+    public_digest_dataclass_paths,
     replay_digest_class_policies,
 )
 
+# tests/science_gates/this_file.py -> parents[2] is the repository root.
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_CODONTRACE_SRC = _REPO_ROOT / "src" / "codontrace"
 
-def _module_path_from_source(source: Path) -> str:
-    return ".".join(source.relative_to("src").with_suffix("").parts)
+_JR5_EVIDENCE_PATH = "codontrace.claimgate.jr5_verdict.Jr5Evidence"
+_JR5_VERDICT_PATH = "codontrace.claimgate.jr5_verdict.Jr5Verdict"
+_JR5_EVIDENCE_DIGEST_FIELDS = ("prereg_record_digest",)
+_JR5_VERDICT_DIGEST_FIELDS = ("evidence_digest", "prereg_record_digest")
+_JR5_UNREGISTERED_FINDINGS = (
+    f"unregistered_digest_class:{_JR5_EVIDENCE_PATH}",
+    f"unregistered_digest_class:{_JR5_VERDICT_PATH}",
+)
 
 
 def test_module_path_from_source_is_cross_platform() -> None:
@@ -44,44 +62,202 @@ KNOWN_STRICT_CLASSES = {
 }
 
 
-def _source_digest_dataclass_paths() -> set[str]:
-    paths: set[str] = set()
-    for source in Path("src/codontrace").rglob("*.py"):
-        if "FULL_RESTORE" in source.name:
-            continue
-        tree = ast.parse(source.read_text(encoding="utf-8"))
-        module = _module_path_from_source(source)
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.ClassDef):
-                continue
-            is_dataclass = False
-            for decorator in node.decorator_list:
-                if isinstance(decorator, ast.Name) and decorator.id == "dataclass":
-                    is_dataclass = True
-                if isinstance(decorator, ast.Call):
-                    fn = decorator.func
-                    if isinstance(fn, ast.Name) and fn.id == "dataclass":
-                        is_dataclass = True
-                    if isinstance(fn, ast.Attribute) and fn.attr == "dataclass":
-                        is_dataclass = True
-            if not is_dataclass:
-                continue
-            digest_fields = []
-            for item in node.body:
-                if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
-                    name = item.target.id
-                    if not name.startswith("_") and (name == "digest" or name.endswith("_digest")):
-                        digest_fields.append(name)
-            if digest_fields:
-                paths.add(f"{module}.{node.name}")
-    return paths
+def test_source_digest_scan_root_is_resolved_from_the_repo_and_is_nonempty() -> None:
+    """The digest-class scan is rooted at the repository, not the process cwd.
+
+    Basis: ``Path("src/codontrace")`` follows the current working directory, so
+    a caller that is not at the repo root would scan nothing and the
+    completeness sweep could pass vacuously. The root is
+    ``Path(__file__).resolve().parents[2] / "src" / "codontrace"``: this file
+    lives at ``tests/science_gates/test_replay_digest_policy_sweep.py``, so
+    two parents up is the repository root. ``public_digest_dataclass_paths``
+    raises ``FileNotFoundError`` when that tree has no ``.py`` files.
+
+    Expected: that path is a directory; the scan returns a non-empty set that
+    includes ``codontrace.claimgate.jr5_verdict.Jr5Evidence`` and
+    ``codontrace.claimgate.jr5_verdict.Jr5Verdict``, which are present as
+    frozen dataclasses with ``*_digest`` fields in the source on this tree.
+    """
+
+    assert _CODONTRACE_SRC.is_dir()
+    assert _REPO_ROOT.joinpath("src", "codontrace", "genesis", "replay_integrity.py").is_file()
+    paths = public_digest_dataclass_paths(_CODONTRACE_SRC)
+    assert paths, f"digest-class scan of {_CODONTRACE_SRC} must not be empty"
+    assert _JR5_EVIDENCE_PATH in paths
+    assert _JR5_VERDICT_PATH in paths
+
+
+def test_public_digest_dataclass_scan_fails_when_zero_files_found(tmp_path: Path) -> None:
+    """A wrong or empty scan root must fail, not return an empty set.
+
+    Basis: ``public_digest_dataclass_paths`` lists ``*.py`` files under the
+    given package root and refuses a tree with zero files, because an empty
+    discovery set would make the completeness sweep and the unregistered-class
+    audit pass vacuously.
+
+    Expected: an empty temporary directory raises ``FileNotFoundError`` whose
+    message contains ``no Python files found under`` and the resolved path of
+    that directory.
+    """
+
+    empty = tmp_path / "empty_codontrace"
+    empty.mkdir()
+    with pytest.raises(FileNotFoundError, match="no Python files found under") as caught:
+        public_digest_dataclass_paths(empty)
+    assert str(empty.resolve()) in str(caught.value)
 
 
 def test_replay_critical_digest_sweep_all_public_digest_objects() -> None:
-    source_paths = _source_digest_dataclass_paths()
+    source_paths = public_digest_dataclass_paths(_CODONTRACE_SRC)
+    import_codontrace_package()
     policy_paths = {policy.class_path for policy in replay_digest_class_policies()}
     assert source_paths - policy_paths == set()
     assert policy_paths >= source_paths
+    assert audit_replay_digest_policy_registry() == ()
+
+
+def test_isolated_package_walk_registers_existing_jr5_digest_policies() -> None:
+    """In a fresh interpreter, only the package walk registers the JR5 classes.
+
+    Basis: ``Jr5Evidence`` and ``Jr5Verdict`` call
+    ``register_noncritical_digest_class`` from
+    ``_register_digest_contracts`` when ``codontrace.claimgate.jr5_verdict``
+    is imported (that module, lines 1308-1315). They are not named in
+    ``replay_integrity.py``, so an isolated sweep that never imports the
+    consumer leaves them out of ``replay_digest_class_policies()``.
+    ``audit_replay_digest_policy_registry`` walks the package and then reports
+    each AST-discovered class missing from the registry as
+    ``unregistered_digest_class:<class_path>``. The pre-walk gap is the same
+    finding, derived as the AST scan minus the policy set before any walk.
+    ``import_codontrace_package`` walks the whole ``codontrace`` package
+    with ``pkgutil.walk_packages``, which imports the consumer and runs the
+    existing registration. The digest-like public fields are names equal to
+    ``digest`` or containing ``_digest``: ``("prereg_record_digest",)`` on
+    Jr5Evidence (a pin to the locked plan digest; the pack content address is
+    a ``digest()`` method, not a field) and ``("evidence_digest",
+    "prereg_record_digest")`` on Jr5Verdict (references). Neither class has
+    ``__post_init__``, so the existing policy is ``non_replay_critical``.
+
+    Expected: a subprocess that imports only ``replay_integrity`` reports
+    both class paths absent from the policy set. The derived pre-walk
+    findings are
+    ``unregistered_digest_class:codontrace.claimgate.jr5_verdict.Jr5Evidence``
+    and
+    ``unregistered_digest_class:codontrace.claimgate.jr5_verdict.Jr5Verdict``.
+    After ``import_codontrace_package()`` in that same process, both paths
+    are in the policy set, each policy has ``replay_role="non_replay_critical"``
+    and the derived digest fields above, the engine source still does not
+    contain ``jr5_verdict``, and ``audit_replay_digest_policy_registry()``
+    is empty.
+    """
+
+    script = r"""
+import json
+from pathlib import Path
+
+from codontrace.genesis.replay_integrity import (
+    audit_replay_digest_policy_registry,
+    build_replay_digest_class_policy,
+    import_codontrace_package,
+    public_digest_dataclass_paths,
+    replay_digest_class_policies,
+)
+
+evidence = "codontrace.claimgate.jr5_verdict.Jr5Evidence"
+verdict = "codontrace.claimgate.jr5_verdict.Jr5Verdict"
+root = Path("src/codontrace")
+source = public_digest_dataclass_paths(root)
+before_policies = {p.class_path for p in replay_digest_class_policies()}
+before_unregistered = [
+    f"unregistered_digest_class:{path}"
+    for path in sorted(source - before_policies)
+    if path.startswith("codontrace.claimgate.jr5_verdict.")
+]
+optional = list(import_codontrace_package())
+after_policies = {p.class_path for p in replay_digest_class_policies()}
+after_audit = list(audit_replay_digest_policy_registry())
+engine = Path("src/codontrace/genesis/replay_integrity.py").read_text(encoding="utf-8")
+payload = {
+    "before_has_evidence": evidence in before_policies,
+    "before_has_verdict": verdict in before_policies,
+    "before_unregistered": before_unregistered,
+    "optional_import_errors": optional,
+    "after_has_evidence": evidence in after_policies,
+    "after_has_verdict": verdict in after_policies,
+    "evidence_role": build_replay_digest_class_policy(evidence).replay_role,
+    "verdict_role": build_replay_digest_class_policy(verdict).replay_role,
+    "evidence_fields": list(build_replay_digest_class_policy(evidence).digest_fields),
+    "verdict_fields": list(build_replay_digest_class_policy(verdict).digest_fields),
+    "after_unregistered": [
+        item for item in after_audit if item.startswith("unregistered_digest_class:codontrace.claimgate.jr5_verdict.")
+    ],
+    "audit_empty": after_audit == [],
+    "engine_names_jr5": "jr5_verdict" in engine,
+}
+print(json.dumps(payload, sort_keys=True))
+"""
+    env = os.environ.copy()
+    src = str(_REPO_ROOT / "src")
+    existing = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = src + (os.pathsep + existing if existing else "")
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=_REPO_ROOT,
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    result = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert result["before_has_evidence"] is False
+    assert result["before_has_verdict"] is False
+    assert result["before_unregistered"] == list(_JR5_UNREGISTERED_FINDINGS)
+    assert result["after_has_evidence"] is True
+    assert result["after_has_verdict"] is True
+    assert result["evidence_role"] == "non_replay_critical"
+    assert result["verdict_role"] == "non_replay_critical"
+    assert result["evidence_fields"] == list(_JR5_EVIDENCE_DIGEST_FIELDS)
+    assert result["verdict_fields"] == list(_JR5_VERDICT_DIGEST_FIELDS)
+    assert result["after_unregistered"] == []
+    assert result["audit_empty"] is True
+    assert result["engine_names_jr5"] is False
+    assert result["optional_import_errors"] == []
+
+
+def test_audit_reports_unregistered_digest_classes_found_by_ast(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The registry audit reports AST-discovered classes that have no policy.
+
+    Basis: ``audit_replay_digest_policy_registry`` compares the AST scan of
+    public digest-bearing dataclasses with the union of the strict and
+    non-replay-critical registries. Each path in the scan but not in the
+    registry is emitted as ``unregistered_digest_class:<class_path>``. The
+    probe path is not a real class; it is unioned onto the live scan so the
+    derived finding can be checked without deleting a registration.
+
+    Expected: after ``import_codontrace_package()`` (so the real JR5 classes
+    are registered), a scan that is the live set plus
+    ``codontrace.testing._probe.ProbeDigest`` produces the finding
+    ``unregistered_digest_class:codontrace.testing._probe.ProbeDigest``.
+    The live JR5 unregistered findings are absent. The live audit, without
+    the probe, does not contain the probe finding.
+    """
+
+    import_codontrace_package()
+    probe = "codontrace.testing._probe.ProbeDigest"
+    real = replay_integrity.public_digest_dataclass_paths
+
+    def with_probe(package_root: Path) -> set[str]:
+        return real(package_root) | {probe}
+
+    monkeypatch.setattr(replay_integrity, "public_digest_dataclass_paths", with_probe)
+    findings = audit_replay_digest_policy_registry()
+    assert f"unregistered_digest_class:{probe}" in findings
+    assert _JR5_UNREGISTERED_FINDINGS[0] not in findings
+    assert _JR5_UNREGISTERED_FINDINGS[1] not in findings
+    monkeypatch.undo()
+    live = audit_replay_digest_policy_registry()
+    assert f"unregistered_digest_class:{probe}" not in live
     assert audit_replay_digest_policy_registry() == ()
 
 
@@ -98,3 +274,183 @@ def test_known_replay_critical_digest_classes_are_strictly_registered() -> None:
         policy = build_replay_digest_class_policy(path)
         assert policy.replay_critical
         assert policy.validation_mode == "constructor_or_factory_must_validate_digest"
+
+
+_PROBE_NAME = "codontrace.zz_probe"
+_INTERNAL_MISSING = "codontrace.no_such_internal_module"
+_THIRD_PARTY_MISSING = "paho_not_installed_zz"
+_THIRD_PARTY_RECORD = (
+    f"optional_import_error:{_PROBE_NAME}:ModuleNotFoundError:{_THIRD_PARTY_MISSING}"
+)
+
+
+def _inject_walk_probe(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, files: dict[str, str]) -> None:
+    """Put a temporary ``codontrace.zz_probe`` package or module on the search path."""
+
+    for rel, body in files.items():
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(body, encoding="utf-8")
+    monkeypatch.setattr(codontrace, "__path__", [*codontrace.__path__, str(tmp_path)])
+    stale = [name for name in sys.modules if name == _PROBE_NAME or name.startswith(_PROBE_NAME + ".")]
+    for name in stale:
+        monkeypatch.delitem(sys.modules, name)
+
+
+@pytest.mark.parametrize(
+    ("files", "expected_exc"),
+    [
+        ({"zz_probe/__init__.py": "raise RuntimeError('boom')\n"}, RuntimeError),
+        ({"zz_probe.py": "raise RuntimeError('boom')\n"}, RuntimeError),
+        ({"zz_probe.py": "def (\n"}, SyntaxError),
+        ({"zz_probe/__init__.py": f"import {_INTERNAL_MISSING}\n"}, ModuleNotFoundError),
+        ({"zz_probe.py": f"import {_INTERNAL_MISSING}\n"}, ModuleNotFoundError),
+    ],
+    ids=(
+        "package_runtime_error",
+        "module_runtime_error",
+        "module_syntax_error",
+        "package_missing_internal",
+        "module_missing_internal",
+    ),
+)
+def test_package_walk_raises_on_real_import_errors(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    files: dict[str, str],
+    expected_exc: type[BaseException],
+) -> None:
+    """A real import error in a discovered module is raised, not recorded.
+
+    Basis: ``import_codontrace_package`` walks ``codontrace`` with
+    ``pkgutil.walk_packages`` and imports every yielded name.
+    ``RuntimeError`` and ``SyntaxError`` are not optional-extra failures.
+    ``ModuleNotFoundError.name`` for ``import codontrace.no_such_internal_module``
+    is ``codontrace.no_such_internal_module``, which starts with
+    ``codontrace``, so ``_record_optional_import_error`` re-raises it.
+    The probe is injected by appending a temporary directory to
+    ``codontrace.__path__`` and removing any cached ``codontrace.zz_probe``
+    modules, so the walk discovers ``codontrace.zz_probe``.
+
+    Expected: ``import_codontrace_package()`` raises the parametrized
+    exception. For the ``RuntimeError`` cases the message contains
+    ``boom``. For the ``ModuleNotFoundError`` cases
+    ``exception.name`` is ``codontrace.no_such_internal_module``.
+    """
+
+    _inject_walk_probe(monkeypatch, tmp_path, files)
+    with pytest.raises(expected_exc) as caught:
+        import_codontrace_package()
+    if expected_exc is RuntimeError:
+        assert "boom" in str(caught.value)
+    if expected_exc is ModuleNotFoundError:
+        assert caught.value.name == _INTERNAL_MISSING
+
+
+def test_package_walk_records_a_missing_third_party_name_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A missing optional-extra name is recorded once, not raised.
+
+    Basis: ``import paho_not_installed_zz`` raises
+    ``ModuleNotFoundError`` whose ``.name`` is ``paho_not_installed_zz``,
+    which does not start with ``codontrace``. That is recorded as
+    ``optional_import_error:<module>:<exc_class>:<missing>``. The probe
+    is a package so both the explicit import loop and ``walk_packages``
+    ``onerror`` see the same failure; the returned tuple must not list
+    that record twice.
+
+    Expected: ``import_codontrace_package()`` returns a tuple in which
+    ``optional_import_error:codontrace.zz_probe:ModuleNotFoundError:paho_not_installed_zz``
+    appears exactly once, and it is the only ``zz_probe`` record.
+    """
+
+    _inject_walk_probe(
+        monkeypatch, tmp_path, {"zz_probe/__init__.py": f"import {_THIRD_PARTY_MISSING}\n"}
+    )
+    records = import_codontrace_package()
+    assert records.count(_THIRD_PARTY_RECORD) == 1
+    assert [item for item in records if "zz_probe" in item] == [_THIRD_PARTY_RECORD]
+
+
+def test_live_package_walk_returns_no_optional_import_errors() -> None:
+    """The committed package has no missing optional-extra imports.
+
+    Basis: on this tree every ``codontrace`` module either imports or, for
+    a missing third-party extra, would contribute an
+    ``optional_import_error:...`` record. A complete walk of the live
+    ``__path__`` (no probe directory) should therefore return an empty
+    tuple.
+
+    Expected: ``import_codontrace_package() == ()``.
+    """
+
+    assert import_codontrace_package() == ()
+
+
+def test_audit_is_empty_after_chdir_to_an_empty_directory(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The audit is rooted at the package file, not the process cwd, and walks itself.
+
+    Basis: ``codontrace_package_root`` is
+    ``Path(codontrace.__file__).resolve().parent``, not a cwd-relative
+    ``src/codontrace``. ``audit_replay_digest_policy_registry`` calls
+    ``import_codontrace_package()`` before the AST scan. A fresh interpreter
+    whose cwd is an empty directory has not imported the JR5 consumer and
+    cannot see ``src/codontrace`` via the cwd.
+
+    Expected: after ``monkeypatch.chdir`` to an empty temporary directory,
+    ``audit_replay_digest_policy_registry()`` returns ``()``. A subprocess
+    started in that same directory, importing only the audit, also returns
+    ``()``.
+    """
+
+    monkeypatch.chdir(tmp_path)
+    assert audit_replay_digest_policy_registry() == ()
+    env = os.environ.copy()
+    src = str(_REPO_ROOT / "src")
+    existing = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = src + (os.pathsep + existing if existing else "")
+    script = (
+        "from codontrace.genesis.replay_integrity import audit_replay_digest_policy_registry\n"
+        "print(list(audit_replay_digest_policy_registry()))\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=tmp_path,
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert proc.stdout.strip().splitlines()[-1] == "[]"
+
+
+def test_audit_reports_unreadable_source_when_the_package_root_is_empty(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """An empty package root is a finding, not a vacuous empty scan.
+
+    Basis: ``audit_replay_digest_policy_registry`` catches
+    ``FileNotFoundError`` from ``public_digest_dataclass_paths`` and
+    reports ``digest_source_unreadable:<exception>``. That exception's
+    message is ``no Python files found under <resolved root>``.
+
+    Expected: with ``codontrace_package_root`` patched to an empty
+    temporary directory, the audit contains exactly one finding that
+    starts with ``digest_source_unreadable:``, includes
+    ``no Python files found under`` and the resolved empty path, and
+    contains no ``unregistered_digest_class:`` entry.
+    """
+
+    empty = tmp_path / "empty_root"
+    empty.mkdir()
+    monkeypatch.setattr(replay_integrity, "codontrace_package_root", lambda: empty)
+    findings = audit_replay_digest_policy_registry()
+    unreadables = [item for item in findings if item.startswith("digest_source_unreadable:")]
+    assert len(unreadables) == 1
+    assert "no Python files found under" in unreadables[0]
+    assert str(empty.resolve()) in unreadables[0]
+    assert not any(item.startswith("unregistered_digest_class:") for item in findings)

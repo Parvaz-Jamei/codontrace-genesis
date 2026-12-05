@@ -522,6 +522,7 @@ def test_a_branch_ref_or_script_mismatch_is_refused_as_a_pin(tmp_path: Path) -> 
     _git(repo, "commit", "-m", "reviewed launcher")
     reviewed = _git(repo, "rev-parse", "HEAD")
     _git(repo, "update-ref", "refs/remotes/origin/main", reviewed)
+    _git(repo, "remote", "add", "origin", PIN.REPO_URL_DEFAULT)
     _git(repo, "checkout", "-b", "side")
     (repo / "scripts" / "resume-genesis-runs.sh").write_text("#!/bin/sh\necho unreviewed\n", encoding="utf-8")
     _git(repo, "commit", "-am", "unreviewed launcher")
@@ -1070,6 +1071,16 @@ def test_t5_a_remote_that_is_not_the_canonical_repository_is_refused(
         "https://evil.example/Parvaz-Jamei/codontrace-genesis.git",
         "git@gitlab.com:Parvaz-Jamei/codontrace-genesis.git",
         str(attacker_bare),
+        # Q1 / T5f: strings git reads as local paths or another transport.
+        "github.com/Parvaz-Jamei/codontrace-genesis.git",
+        "github.com/Parvaz-Jamei/codontrace-genesis",
+        "./github.com/Parvaz-Jamei/codontrace-genesis.git",
+        "/tmp/github.com/Parvaz-Jamei/codontrace-genesis.git",
+        "file:///tmp/github.com/Parvaz-Jamei/codontrace-genesis.git",
+        "http://github.com/Parvaz-Jamei/codontrace-genesis.git",
+        "github.com:Parvaz-Jamei/codontrace-genesis.git",
+        "https://github.com/Parvaz-Jamei/../Parvaz-Jamei/codontrace-genesis.git",
+        "https://github.com/Parvaz-Jamei/codontrace-genesis/extra.git",
     )
     for url in good:
         _git(attacker, "remote", "set-url", "origin", url)
@@ -1083,6 +1094,233 @@ def test_t5_a_remote_that_is_not_the_canonical_repository_is_refused(
     _git(attacker, "remote", "set-url", "--push", "origin", lookalikes[0])
     with pytest.raises(ConfigurationError, match="canonical repository"):
         jr5_commitments.check_canonical_remote(attacker, "origin")
+
+
+def test_t5fgh_a_relative_path_lookalike_remote_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Basis: Q1 / tester attack4 T5f-h — git reads a scheme-less
+    "github.com/Parvaz-Jamei/codontrace-genesis.git" as a path relative to the
+    working directory (git-clone "GIT URLS": only scheme URLs and the scp-like
+    form with no slash before the first colon are remote). The old normaliser
+    kept that string as the canonical key, so a bare repository created at that
+    relative path was accepted as the canonical remote: recording (T5g) and the
+    gate on a forged passing run (T5h) both passed. Expected, with the shipped
+    canonical constant: git does treat the lookalike as a working local remote,
+    and check_canonical_remote (T5f), run_pilot's recording step (T5g) and
+    write_pilot_gate on a forged passing run (T5h) each refuse it as not the
+    canonical repository."""
+
+    import math
+
+    canonical = "https://github.com/Parvaz-Jamei/codontrace-genesis.git"
+    root, spec, out, repo, pin, anchor = _honest_fail_run(tmp_path, monkeypatch)
+    lookalike_rel = "github.com/Parvaz-Jamei/codontrace-genesis.git"
+    lookalike = repo / lookalike_rel
+    lookalike.parent.mkdir(parents=True)
+    _git(repo, "init", "-q", "--bare", str(lookalike))
+    _git(repo, "remote", "add", "look", lookalike_rel)
+    _git(repo, "remote", "add", "lookabs", str(lookalike))
+    # Plant a forged anchor in the lookalike while the constant names it exactly.
+    forged = _forge_to_pass(out, spec, anchor)
+    monkeypatch.setattr(jr5_commitments, "CANONICAL_REMOTE_URL", str(lookalike))
+    pushed = jr5_commitments.record_and_push(
+        repo, block=P.OFFICIAL_PILOT_BLOCK, attempt=1, digest=forged, pinned_code_sha=pin, remote="lookabs"
+    )
+    side = json.loads(anchor.read_text(encoding="utf-8"))
+    side.update(commitments_tip=pushed["commit"], commitments_rel=pushed["rel"])
+    anchor.write_bytes(P._json_bytes(side))
+    monkeypatch.setattr(jr5_commitments, "CANONICAL_REMOTE_URL", canonical)
+    # git really uses the relative string as a local remote.
+    assert pushed["commit"] in _git(repo, "ls-remote", "look", "refs/heads/jr5/commitments")
+    # T5f: the URL check.
+    with pytest.raises(ConfigurationError, match="canonical repository"):
+        jr5_commitments.check_canonical_remote(repo, "look")
+    # T5h: the gate on the forged passing run, read through the lookalike.
+    with pytest.raises(ConfigurationError, match="canonical repository"):
+        P.write_pilot_gate(out, anchor=anchor, spec=spec, root=root, commitments_repo=repo, commitments_remote="look")
+    # T5g: a fresh official run recording to the lookalike.
+    root2, spec2, out2, repo2, pin2 = _official_stub_env(tmp_path / "t5g", monkeypatch, log_w=math.log(2.0))
+    (repo2 / lookalike_rel).parent.mkdir(parents=True)
+    _git(repo2, "init", "-q", "--bare", str(repo2 / lookalike_rel))
+    _git(repo2, "remote", "set-url", "origin", lookalike_rel)
+    monkeypatch.setattr(jr5_commitments, "CANONICAL_REMOTE_URL", canonical)
+    with pytest.raises(ConfigurationError, match="canonical repository"):
+        P.run_pilot(
+            out2,
+            root=root2,
+            spec=spec2,
+            anchor=tmp_path / "t5g.anchor.json",
+            commitments_repo=repo2,
+            commitments_remote="origin",
+            pinned_code_sha=pin2,
+        )
+    assert _git(repo2, "ls-remote", "origin") == ""
+
+
+def _local_lookalike_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, url: str, local: Path) -> None:
+    """Make ``local`` a bare repo, point origin at ``url``, prove git uses it, and expect a refusal."""
+
+    repo = _git_init(tmp_path / "repo")
+    local.parent.mkdir(parents=True, exist_ok=True)
+    _git(tmp_path, "init", "-q", "--bare", str(local))
+    _git(repo, "remote", "add", "origin", url)
+    assert _git(repo, "ls-remote", "origin") == ""  # git accepts it as a working (empty) remote
+    monkeypatch.setattr(
+        jr5_commitments, "CANONICAL_REMOTE_URL", "https://github.com/Parvaz-Jamei/codontrace-genesis.git"
+    )
+    with pytest.raises(ConfigurationError, match="canonical repository"):
+        jr5_commitments.check_canonical_remote(repo, "origin")
+
+
+def test_q1_a_scheme_less_relative_path_remote_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Basis: Q1 — git's URL rules (git-clone "GIT URLS") treat a string with
+    no scheme and no "user@host:" prefix as a path relative to the working
+    directory. Background: remote pinning by name only is a known weak point
+    in supply-chain hardening; pinning must compare the transport form, not a
+    trailing text key. Expected: "github.com/Parvaz-Jamei/codontrace-genesis.git"
+    is a working local remote for git, and the canonical check refuses it."""
+
+    rel = "github.com/Parvaz-Jamei/codontrace-genesis.git"
+    _local_lookalike_refused(tmp_path, monkeypatch, rel, tmp_path / "repo" / rel)
+    # The normaliser itself names no key for a non-URL or a dot segment.
+    for bad in (rel, "https://github.com/../codontrace-genesis", "git@github.com:./codontrace-genesis.git"):
+        assert jr5_commitments._normalise_url(bad) is None
+    assert jr5_commitments._normalise_url("git@GitHub.com:Parvaz-Jamei/codontrace-genesis.git") == (
+        "github.com/Parvaz-Jamei/codontrace-genesis"
+    )
+
+
+def test_q1_a_dot_slash_path_remote_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Basis: Q1 — the same git rules document "./foo:bar" as the way to force
+    a local path. Expected: "./github.com/Parvaz-Jamei/codontrace-genesis.git"
+    is a working local remote for git, and the canonical check refuses it."""
+
+    rel = "./github.com/Parvaz-Jamei/codontrace-genesis.git"
+    _local_lookalike_refused(tmp_path, monkeypatch, rel, tmp_path / "repo" / rel[2:])
+
+
+def test_q1_a_file_url_remote_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Basis: Q1 — git lists file:///path as a URL for a local repository; its
+    path can end in the canonical host/owner/repo. Expected: a file:// URL
+    whose path ends in github.com/Parvaz-Jamei/codontrace-genesis.git is a
+    working local remote for git, and the canonical check refuses it."""
+
+    local = tmp_path / "files" / "github.com" / "Parvaz-Jamei" / "codontrace-genesis.git"
+    _local_lookalike_refused(tmp_path, monkeypatch, f"file://{local}", local)
+
+
+def test_q3_verify_reviewed_requires_origin_to_be_the_repo_url(tmp_path: Path) -> None:
+    """Basis: Q3 — resume trusts refs/remotes/origin/main of the queue clone as
+    the reviewed ref; with origin rewritten to another repository any commit
+    would look reviewed. Expected: verify_reviewed refuses when origin (fetch
+    or push URL) is another repository, a scheme-less lookalike or missing,
+    accepts the https, ssh:// and scp forms of REPO_URL, and the resume script
+    passes --repo-url "$REPO_URL"."""
+
+    sys.path.insert(0, str(SCRIPTS))
+    import jr5_launchers_pin as PIN
+
+    repo = _git_init(tmp_path / "repo")
+    (repo / "f").write_text("x\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "reviewed")
+    sha = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/main", sha)
+    with pytest.raises(RuntimeError, match="origin is not configured"):
+        PIN.verify_reviewed(repo, sha)
+    canonical = PIN.REPO_URL_DEFAULT
+    _git(repo, "remote", "add", "origin", canonical)
+    assert PIN.verify_reviewed(repo, sha) == sha
+    for url in (
+        "https://github.com/Parvaz-Jamei/codontrace-genesis",
+        "ssh://git@github.com/Parvaz-Jamei/codontrace-genesis.git",
+        "git@github.com:Parvaz-Jamei/codontrace-genesis.git",
+    ):
+        _git(repo, "remote", "set-url", "origin", url)
+        assert PIN.verify_reviewed(repo, sha) == sha
+    for url in (
+        "https://github.com/attacker/codontrace-genesis.git",
+        "github.com/Parvaz-Jamei/codontrace-genesis.git",
+        "file:///tmp/github.com/Parvaz-Jamei/codontrace-genesis.git",
+        str(tmp_path / "elsewhere.git"),
+    ):
+        _git(repo, "remote", "set-url", "origin", url)
+        with pytest.raises(RuntimeError, match="is not https://github.com/Parvaz-Jamei"):
+            PIN.verify_reviewed(repo, sha)
+    _git(repo, "remote", "set-url", "origin", canonical)
+    _git(repo, "remote", "set-url", "--push", "origin", "https://github.com/attacker/codontrace-genesis.git")
+    with pytest.raises(RuntimeError, match="is not https://github.com/Parvaz-Jamei"):
+        PIN.verify_reviewed(repo, sha)
+    resume = (SCRIPTS / "resume-genesis-runs.sh").read_text(encoding="utf-8")
+    assert 'verify-reviewed "$HOME_Q/repo" "$LAUNCHERS_SHA" --repo-url "$REPO_URL"' in resume
+    assert "REPO_URL=" + canonical in resume
+
+
+def test_q5_check_checkout_refuses_another_head_or_a_dirty_tree(tmp_path: Path) -> None:
+    """Basis: Q5 / P14 link — the launchers pass the HEAD that check_checkout
+    returns; it must equal --sha and the tree must be clean, or the pinned
+    code is not what runs. Expected: with a clean tree at sha it returns sha;
+    a different full sha is refused (HEAD is not the required commit); a short
+    sha is refused; a modified tracked file or an untracked file is refused
+    as dirty."""
+
+    sys.path.insert(0, str(SCRIPTS))
+    import jr5_launch_common as LC
+
+    repo = _git_init(tmp_path / "repo")
+    (repo / "a.txt").write_text("one\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "one")
+    first = _git(repo, "rev-parse", "HEAD")
+    (repo / "a.txt").write_text("two\n", encoding="utf-8")
+    _git(repo, "commit", "-am", "two")
+    head = _git(repo, "rev-parse", "HEAD")
+    assert LC.check_checkout(repo, head) == head
+    with pytest.raises(RuntimeError, match="is not the required commit"):
+        LC.check_checkout(repo, first)
+    with pytest.raises((RuntimeError, ValueError, SystemExit)):
+        LC.check_checkout(repo, head[:12])
+    (repo / "a.txt").write_text("edited\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="dirty"):
+        LC.check_checkout(repo, head)
+    _git(repo, "checkout", "--", "a.txt")
+    (repo / "new.txt").write_text("untracked\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="dirty"):
+        LC.check_checkout(repo, head)
+
+
+def test_q5_the_resume_script_refuses_a_worktree_head_other_than_the_pin(tmp_path: Path) -> None:
+    """Basis: Q5 / P14 link — resume-genesis-runs.sh must run exactly the pinned
+    commit: after creating (or reusing) the worktree it compares the worktree
+    HEAD with the pin before verify-scripts and exec. The script cannot be run
+    whole here (it writes /workspace/genesis-queue), so the guard block is cut
+    from the shipped script and run in bash against a temporary repository.
+    Expected: the guard sits after the worktree is set up and before
+    verify-scripts and exec; it exits 2 when the worktree HEAD is another
+    commit and 0 when it is the pin."""
+
+    import subprocess
+
+    text = (SCRIPTS / "resume-genesis-runs.sh").read_text(encoding="utf-8")
+    start = text.index('HEAD_SHA="$(git -C "$WT" rev-parse --verify HEAD^{commit})"')
+    end = text.index("\nfi\n", start) + len("\nfi\n")
+    guard = text[start:end]
+    assert 'if [ "$HEAD_SHA" != "$LAUNCHERS_SHA" ]; then' in guard and "exit 2" in guard
+    assert text.index("worktree add") < start < text.index("verify-scripts") < text.index("exec ")
+    repo = _git_init(tmp_path / "wt")
+    (repo / "a.txt").write_text("one\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "pin")
+    pin = _git(repo, "rev-parse", "HEAD")
+    (repo / "a.txt").write_text("two\n", encoding="utf-8")
+    _git(repo, "commit", "-am", "moved")
+
+    def run(sha: str) -> int:
+        script = f"set -euo pipefail\nWT={repo}\nLAUNCHERS_SHA={sha}\n{guard}"
+        return subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False).returncode
+
+    assert run(pin) == 2
+    _git(repo, "checkout", "-q", "--detach", pin)
+    assert run(pin) == 0
 
 
 def test_t11_a_recreated_branch_or_a_stripped_tip_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

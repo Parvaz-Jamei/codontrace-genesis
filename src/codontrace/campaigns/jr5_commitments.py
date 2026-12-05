@@ -29,28 +29,53 @@ SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 # replace this with a local bare repository; nothing else may.
 CANONICAL_REMOTE_URL = "https://github.com/Parvaz-Jamei/codontrace-genesis.git"
 ANCHORS_DIR = "anchors"
-_USERINFO = re.compile(r"^(https?://|ssh://)[^/@]*@")
-_SCP_FORM = re.compile(r"^[A-Za-z0-9._-]+@([A-Za-z0-9.-]+):(?!/)(.+)$")
-_HOST_FORM = re.compile(r"^(?:https?|ssh)://([A-Za-z0-9.-]+)(?::[0-9]+)?/(.+)$")
+# The only remote URL forms recognised (git-clone "GIT URLS"): https, ssh://
+# and scp-like user@host:path. Anything else (a relative path such as
+# "github.com/O/R.git", "./x", an absolute path, file://, http://) is a local
+# path or another transport to git and is refused.
+_SEGMENT = r"(?!\.{1,2}(?:/|$))[A-Za-z0-9_.-]+"
+_REPO_PATH = rf"({_SEGMENT}/{_SEGMENT})"
+_HTTPS_FORM = re.compile(rf"^https://(?:[^/@\s:]+(?::[^/@\s]*)?@)?([A-Za-z0-9.-]+)/{_REPO_PATH}/?$")
+_SSH_FORM = re.compile(rf"^ssh://(?:[A-Za-z0-9._-]+@)?([A-Za-z0-9.-]+)/{_REPO_PATH}/?$")
+_SCP_FORM = re.compile(rf"^[A-Za-z0-9._-]+@([A-Za-z0-9.-]+):{_REPO_PATH}/?$")
 
 
-def _normalise_url(url: str) -> str:
-    """Reduce https, ssh and scp-style forms of a remote to ``host/owner/repo``.
+def _normalise_url(url: str) -> str | None:
+    """Reduce an https, ssh:// or scp-like remote URL to ``host/owner/repo``.
 
     ``https://github.com/O/R(.git)``, ``ssh://git@github.com/O/R(.git)`` and
     ``git@github.com:O/R(.git)`` give the same key; any other host, owner or
     repository name (including a longer name with the same prefix) does not.
-    A path that is not a URL is kept as it is, without a trailing ``.git``.
+    Any other string, including a scheme-less ``github.com/O/R.git`` (which
+    git reads as a relative local path), returns None and is refused.
     """
 
-    text = _USERINFO.sub(r"\1", url.strip()).rstrip("/")
-    scp = _SCP_FORM.match(text)
-    host = _HOST_FORM.match(text)
-    if scp:
-        text = f"{scp.group(1).lower()}/{scp.group(2)}"
-    elif host:
-        text = f"{host.group(1).lower()}/{host.group(2)}"
-    return text[:-4] if text.endswith(".git") else text
+    text = url.strip()
+    for form in (_HTTPS_FORM, _SSH_FORM, _SCP_FORM):
+        m = form.match(text)
+        if m:
+            path = m.group(2)
+            if path.endswith(".git"):
+                path = path[:-4]
+            if not path.split("/")[1]:
+                return None
+            return f"{m.group(1).lower()}/{path}"
+    return None
+
+
+def _url_matches_canonical(url: str, canonical: str) -> bool:
+    """True only for a recognised URL form whose key equals the canonical key.
+
+    Tests replace the canonical constant with a local absolute path to a bare
+    repository; then only that exact path matches. The shipped constant is an
+    https URL, so a path never matches it.
+    """
+
+    if canonical.startswith("/"):
+        return url.strip() == canonical
+    want = _normalise_url(canonical)
+    got = _normalise_url(url)
+    return want is not None and got is not None and got == want
 
 
 def check_canonical_remote(repo: str | Path, remote: str) -> str:
@@ -64,14 +89,13 @@ def check_canonical_remote(repo: str | Path, remote: str) -> str:
     if not remote or "/" in remote or ":" in remote or remote.startswith("."):
         raise ConfigurationError(f"commitments remote must be a configured remote name, not {remote!r}.")
     repo_p = Path(repo).resolve()
-    want = _normalise_url(CANONICAL_REMOTE_URL)
     urls: list[str] = []
     for extra in ((), ("--push",)):
         got = _git(repo_p, "remote", "get-url", *extra, "--all", remote, check=False)
         if got.returncode != 0:
             raise ConfigurationError(f"remote {remote!r} is not configured in {repo_p}.")
         urls.extend(line for line in got.stdout.splitlines() if line.strip())
-    if not urls or any(_normalise_url(u) != want for u in urls):
+    if not urls or not all(_url_matches_canonical(u, CANONICAL_REMOTE_URL) for u in urls):
         raise ConfigurationError(
             f"remote {remote!r} does not point at the canonical repository; official anchors are refused."
         )

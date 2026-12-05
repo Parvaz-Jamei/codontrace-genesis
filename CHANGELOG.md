@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- JR5 pilot-gate package, 55ba551 review follow-up: the commitments remote
+  check recognises only `https://host/owner/repo`, `ssh://[user@]host/owner/repo`
+  and `user@host:owner/repo`; a scheme-less `github.com/...` string (a
+  relative local path to git), `./` or absolute paths, `file://` and
+  `http://` are refused. The launcher pin tool's `verify-reviewed` also
+  requires the queue clone's origin (fetch and push URLs) to be REPO_URL.
+  New tests cover the relative-path lookalike (attack4 T5f-h), the origin
+  check, `check_checkout` with another HEAD or a dirty tree, and the resume
+  script's worktree HEAD == pin guard. The research note documents why the
+  P1c, P1e and X9 mutants are equivalent.
+
 - JR5 pilot-gate package, second review follow-up (on b9055d2): the
   `jr5/commitments` anchor history is add-only (no merges, no later
   modify/delete/rename, the adding commit touches only that file) and is

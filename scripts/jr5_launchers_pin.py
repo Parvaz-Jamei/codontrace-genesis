@@ -2,7 +2,8 @@
 
 The pin file may contain only ``sha=<40 lowercase hex>``. A branch or tag
 ref is refused. The object must be a commit whose id equals that sha, and
-the commit must be contained in the reviewed ref (``origin/main``), and
+the commit must be contained in the reviewed ref (``origin/main`` of a
+clone whose origin is the canonical repository), and
 the launcher scripts about to run must match the blobs at that commit
 (the pin file itself is excluded, so a later revision can point at a
 already-reviewed sha without being self-referential).
@@ -76,10 +77,72 @@ def verify_commit_sha(repo: str | Path, sha: str) -> str:
 
 
 REVIEWED_REF_DEFAULT = "refs/remotes/origin/main"
+# The repository whose main is the reviewed ref (resume-genesis-runs.sh REPO_URL).
+REPO_URL_DEFAULT = "https://github.com/Parvaz-Jamei/codontrace-genesis.git"
+# Only https, ssh:// and scp-like user@host:path forms are recognised (git-clone
+# "GIT URLS"); anything else is a local path or another transport and is refused.
+_SEGMENT = r"(?!\.{1,2}(?:/|$))[A-Za-z0-9_.-]+"
+_REPO_PATH = rf"({_SEGMENT}/{_SEGMENT})"
+_URL_FORMS = (
+    re.compile(rf"^https://(?:[^/@\s:]+(?::[^/@\s]*)?@)?([A-Za-z0-9.-]+)/{_REPO_PATH}/?$"),
+    re.compile(rf"^ssh://(?:[A-Za-z0-9._-]+@)?([A-Za-z0-9.-]+)/{_REPO_PATH}/?$"),
+    re.compile(rf"^[A-Za-z0-9._-]+@([A-Za-z0-9.-]+):{_REPO_PATH}/?$"),
+)
 
 
-def verify_reviewed(repo: str | Path, sha: str, reviewed_ref: str = REVIEWED_REF_DEFAULT) -> str:
+def url_key(url: str) -> str | None:
+    """``host/owner/repo`` for an https, ssh:// or scp-like URL; None for anything else."""
+
+    text = url.strip()
+    for form in _URL_FORMS:
+        m = form.match(text)
+        if m:
+            path = m.group(2)
+            if path.endswith(".git"):
+                path = path[:-4]
+            if not path.split("/")[1]:
+                return None
+            return f"{m.group(1).lower()}/{path}"
+    return None
+
+
+def same_repository(url: str, expected: str) -> bool:
+    """True when ``url`` names ``expected``; a local absolute ``expected`` (tests) must match exactly."""
+
+    if expected.startswith("/"):
+        return url.strip() == expected
+    want, got = url_key(expected), url_key(url)
+    return want is not None and got is not None and got == want
+
+
+def verify_origin_url(repo: str | Path, repo_url: str = REPO_URL_DEFAULT) -> None:
+    """Refuse unless every fetch and push URL of ``origin`` in ``repo`` names ``repo_url``.
+
+    ``git remote get-url`` applies insteadOf rewriting, so a rewrite is seen.
+    """
+
+    urls: list[str] = []
+    for extra in ((), ("--push",)):
+        got = subprocess.run(
+            ["git", "-C", str(repo), "remote", "get-url", *extra, "--all", "origin"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if got.returncode != 0:
+            raise RuntimeError(f"origin is not configured in {repo}.")
+        urls.extend(line for line in got.stdout.splitlines() if line.strip())
+    if not urls or not all(same_repository(u, repo_url) for u in urls):
+        raise RuntimeError(f"origin of {repo} is not {repo_url}; its main is not the reviewed ref.")
+
+
+def verify_reviewed(
+    repo: str | Path, sha: str, reviewed_ref: str = REVIEWED_REF_DEFAULT, repo_url: str = REPO_URL_DEFAULT
+) -> str:
     """Refuse unless ``sha`` is an ancestor of (or equal to) the reviewed ref.
+
+    The clone's ``origin`` must be ``repo_url`` (fetch and push URLs), or a
+    rewritten origin could make any commit look reviewed.
 
     Code reaches ``main`` only after review and a merge by the coordinator, so a
     pin that ``origin/main`` does not contain has not been reviewed yet. A
@@ -88,6 +151,7 @@ def verify_reviewed(repo: str | Path, sha: str, reviewed_ref: str = REVIEWED_REF
     """
 
     verify_commit_sha(repo, sha)
+    verify_origin_url(repo, repo_url)
     ref = subprocess.run(
         ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", f"{reviewed_ref}^{{commit}}"],
         capture_output=True,
@@ -159,6 +223,7 @@ def main(argv: list[str] | None = None) -> int:
     reviewed.add_argument("repo", type=Path)
     reviewed.add_argument("sha")
     reviewed.add_argument("--reviewed-ref", default=REVIEWED_REF_DEFAULT)
+    reviewed.add_argument("--repo-url", default=REPO_URL_DEFAULT)
     scripts = sub.add_parser("verify-scripts", help="refuse unless scripts_dir matches the sha")
     scripts.add_argument("repo", type=Path)
     scripts.add_argument("sha")
@@ -170,7 +235,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "verify-commit":
             sys.stdout.write(verify_commit_sha(args.repo, args.sha) + "\n")
         elif args.cmd == "verify-reviewed":
-            sys.stdout.write(verify_reviewed(args.repo, args.sha, args.reviewed_ref) + "\n")
+            sys.stdout.write(verify_reviewed(args.repo, args.sha, args.reviewed_ref, args.repo_url) + "\n")
         else:
             verify_scripts_match_sha(args.repo, args.sha, args.scripts_dir)
     except (RuntimeError, OSError, ValueError) as exc:

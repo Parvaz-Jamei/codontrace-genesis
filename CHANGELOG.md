@@ -65,6 +65,17 @@
   artefacts. Notes on the commitment method and on extinction as exclusion
   are in `docs/notes/`.
 
+- The science-gates replay digest sweep walks and imports the whole
+  `codontrace` package before comparing the AST scan with the policy
+  registry, so consumer registrations (including Jr5Evidence and
+  Jr5Verdict) run in an isolated test process. The registry audit
+  reports AST-found classes that have no policy. The scan is rooted at
+  the repository, not the process cwd, and fails if it finds no files.
+  The AST scan and the package walk are cached per process. A missing
+  third-party import is recorded once; any other import error is raised.
+  CI runs `tests/science_gates/test_replay_digest_policy_sweep.py` in a
+  separate step, alone.
+
 ## [0.3.0b32] — 2026-11-28
 
 Research-beta cut. Does not recut `0.3.0b4` through `0.3.0b31`.

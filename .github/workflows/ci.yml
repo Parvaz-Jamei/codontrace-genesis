@@ -82,6 +82,9 @@ jobs:
           print("no probe leftovers")
           PY
 
+      - name: Run replay digest policy sweep in isolation
+        run: python -m pytest tests/science_gates/test_replay_digest_policy_sweep.py --disable-plugin-autoload -p no:randomly -p no:cacheprovider
+
       # pytest-xdist and pytest-cov are loaded explicitly with -p because
       # --disable-plugin-autoload keeps every other entry-point plugin out.
       #
@@ -155,6 +158,9 @@ jobs:
 
       - name: Enforce core boundary with AST import guard
         run: python tools/check_core_boundary.py
+
+      - name: Run replay digest policy sweep in isolation
+        run: python -m pytest tests/science_gates/test_replay_digest_policy_sweep.py --disable-plugin-autoload -p no:randomly -p no:cacheprovider
 
       - name: Run release-critical tests
         run: python -m pytest tests/test_export_import.py tests/test_console_status_lock.py tests/test_pause_handshake.py tests/test_api_signature.py tests/test_genesis_causal_mechanism_hardening.py tests/test_genesis_causal_mechanism_runtime_wiring_integrity.py tests/test_genesis_integration_public_api_unification.py tests/test_genesis_integration_runtime_wiring.py tests/test_genesis_eval_bugfixes.py tests/release tests/genesis_gates --disable-plugin-autoload

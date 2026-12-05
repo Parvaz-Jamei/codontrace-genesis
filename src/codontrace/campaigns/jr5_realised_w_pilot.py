@@ -106,7 +106,7 @@ from types import ModuleType
 from typing import Any
 
 from codontrace._types import JsonValue
-from codontrace.campaigns.jr5_commitments import record_and_push, verify_remote_anchor
+from codontrace.campaigns.jr5_commitments import record_and_push, remote_attempts, verify_remote_anchor
 from codontrace.campaigns.jr5_e1_gate import (
     CONSTANTS_RELPATH,
     LOCKED_PREREG_MANIFEST_DIGEST,
@@ -169,6 +169,15 @@ ENGINE_DEFECT_TEST_LINE = re.compile(r"^- Engine defect test: (\S+)$")
 ENGINE_DEFECT_PRE_LINE = re.compile(r"^- Pre-fix: fail at ([0-9a-f]{40})$")
 ENGINE_DEFECT_POST_LINE = re.compile(r"^- Post-fix: pass at ([0-9a-f]{40})$")
 ENGINE_DEFECT_HEADING = re.compile(r"^## (\d{4}-\d{2}-\d{2}):")
+# The owner's 2026-12-05 decision: E1 on 13201-13240 is an instrument failure.
+# Once such an entry exists, no further official attempt on that block runs.
+E1_INSTRUMENT_FAILURE_HEADING = re.compile(
+    r"^## (\d{4}-\d{2}-\d{2}): realised-w pilot recorded as an E1 instrument failure\b"
+)
+MAX_OFFICIAL_PILOT_ATTEMPTS = 2
+TESTER_RECORD_DIR = "docs/reviews/jr5/"
+TESTER_TEST_LINE = re.compile(r"^- Approved engine defect test: (\S+)$")
+TESTER_ENTRY_LINE = re.compile(r"^- Defect entry sha256: ([0-9a-f]{64})$")
 COMMITMENTS_REMOTE_DEFAULT = "origin"
 COMMITMENTS_BRANCH = "jr5/commitments"
 COMMITMENT_PREFIX = "jr5_realised_w_pilot_withheld"
@@ -1711,6 +1720,7 @@ def commitment_payload(
             "attempt": run_info.get("attempt"),
             "pinned_code_sha": run_info.get("pinned_code_sha"),
             "seed_block": list(spec.seed_block),
+            **{key: run_info[key] for key in ("rerun_after_fix", "tester_approval") if run_info.get(key)},
         },
         "spec": {
             "constants_sha256": spec.gate.constants_sha256,
@@ -1791,26 +1801,92 @@ def check_run_against_constants(run_info: Mapping[str, Any], spec: RealisedWPilo
         raise ConfigurationError("run host N does not match the pinned specification.")
 
 
-def check_tester_approval(approval: str, root: str | Path | None) -> None:
-    """Require a 40-hex commit that exists in the checkout, or a path to an existing file."""
+def _git_out(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", "-C", str(repo), *args], check=False, capture_output=True, text=True)
 
-    if _SHA40.match(approval):
-        roots = [PINNED_CHECKOUT_ROOT]
-        if root is not None:
-            roots.append(Path(root))
-        for base in roots:
-            probe = subprocess.run(
-                ["git", "-C", str(base), "rev-parse", "--verify", f"{approval}^{{commit}}"],
-                check=False,
-                capture_output=True,
-                text=True,
-            )
-            if probe.returncode == 0 and probe.stdout.strip() == approval:
-                return
-        raise ConfigurationError("tester approval sha is not a commit in this checkout.")
-    if Path(approval).is_file():
-        return
-    raise ConfigurationError("tester approval must be a 40-hex commit sha or a path to an existing file.")
+
+def _is_commit(repo: Path, sha: object) -> bool:
+    if not isinstance(sha, str) or not _SHA40.match(sha):
+        return False
+    probe = _git_out(repo, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
+    return probe.returncode == 0 and probe.stdout.strip() == sha
+
+
+def _is_ancestor(repo: Path, older: str, newer: str) -> bool:
+    return _git_out(repo, "merge-base", "--is-ancestor", older, newer).returncode == 0
+
+
+def check_tester_approval(
+    approval: str,
+    root: str | Path | None = None,
+    *,
+    test_id: str,
+    entry: Mapping[str, str],
+    repo: str | Path | None = None,
+) -> None:
+    """Require a reviewed tester commit that approves this exact defect entry.
+
+    ``approval`` must be a 40-hex commit in the pinned checkout (``repo`` in
+    tests), a strict ancestor of its HEAD, that adds a tester record under
+    ``docs/reviews/jr5/`` naming the exact pytest node id and the sha256 of the
+    DEVIATIONS defect entry. A path, a free-text reference, HEAD itself, or a
+    commit that adds no such record is refused. The entry's pre-fix and
+    post-fix shas must be commits, pre an ancestor of post, post an ancestor
+    of HEAD, and the post-fix tree must contain the named test. ``root`` is
+    not consulted: a caller tree cannot supply its own approval.
+    """
+
+    base = Path(repo) if repo is not None else PINNED_CHECKOUT_ROOT
+    if not isinstance(approval, str) or not _SHA40.match(approval):
+        raise ConfigurationError("tester approval must be the 40-hex sha of a reviewed tester commit.")
+    if not _is_commit(base, approval):
+        raise ConfigurationError("tester approval sha is not a commit in the pinned checkout.")
+    head = _git_out(base, "rev-parse", "HEAD").stdout.strip()
+    if approval == head or not _is_ancestor(base, approval, head):
+        raise ConfigurationError("tester approval must be a reviewed commit that precedes the launched code.")
+    added = _git_out(base, "diff-tree", "--no-commit-id", "--root", "-r", "--diff-filter=A", "--name-only", approval)
+    records = [name for name in added.stdout.split() if name.startswith(TESTER_RECORD_DIR)]
+    entry_sha = entry.get("entry_sha256")
+    approved = False
+    for rel in records:
+        body = _git_out(base, "show", f"{approval}:{rel}").stdout.splitlines()
+        tests = {m.group(1) for line in body if (m := TESTER_TEST_LINE.match(line.rstrip()))}
+        digests = {m.group(1) for line in body if (m := TESTER_ENTRY_LINE.match(line.rstrip()))}
+        if tests == {test_id} and digests == {entry_sha}:
+            approved = True
+    if not approved:
+        raise ConfigurationError(
+            "tester approval commit adds no tester record naming this exact test id and defect entry digest."
+        )
+    pre, post = entry.get("pre"), entry.get("post")
+    if not _is_commit(base, pre) or not _is_commit(base, post):
+        raise ConfigurationError("the defect entry's pre-fix and post-fix shas must be commits in the pinned checkout.")
+    assert isinstance(pre, str) and isinstance(post, str)
+    if pre == post or not _is_ancestor(base, pre, post) or not _is_ancestor(base, post, head):
+        raise ConfigurationError("the pre-fix sha must precede the post-fix sha, which must precede the launched code.")
+    test_file, _, test_name = test_id.partition("::")
+    func = test_name.split("::")[-1].split("[")[0]
+    shown = _git_out(base, "show", f"{post}:{test_file}")
+    if shown.returncode != 0 or not re.search(rf"^\s*def {re.escape(func)}\(", shown.stdout, re.M):
+        raise ConfigurationError("the post-fix commit does not contain the named engine test.")
+
+
+def e1_instrument_failure_recorded(root: str | Path | None = None) -> bool:
+    """True once a post-pilot DEVIATIONS entry records E1 as an instrument failure."""
+
+    roots = [PINNED_CHECKOUT_ROOT]
+    if root is not None:
+        roots.append(Path(root))
+    for base in roots:
+        log_path = base / DEVIATIONS_RELPATH
+        if not log_path.is_file():
+            continue
+        for entry in deviations_log_entries(read_deviations_log(log_path)):
+            for line in entry.splitlines():
+                m = E1_INSTRUMENT_FAILURE_HEADING.match(line)
+                if m and date.fromisoformat(m.group(1)) > OFFICIAL_PILOT_DATE:
+                    return True
+    return False
 
 
 def official_engine_defect_entry(root: str | Path | None, test_id: str) -> dict[str, str] | None:
@@ -1852,7 +1928,13 @@ def official_engine_defect_entry(root: str | Path | None, test_id: str) -> dict[
                 if m:
                     post = m.group(1)
             if named and pre and post:
-                return {"test_id": named, "pre": pre, "post": post, "date": heading.group(1)}
+                return {
+                    "test_id": named,
+                    "pre": pre,
+                    "post": post,
+                    "date": heading.group(1),
+                    "entry_sha256": _sha256_bytes(entry.encode("utf-8")),
+                }
     return None
 
 
@@ -1885,20 +1967,76 @@ def verify_official_remote_anchor(
     attempt = run_info.get("attempt")
     if not isinstance(attempt, int) or isinstance(attempt, bool) or attempt < 1:
         raise ConfigurationError("run.json has no official attempt number.")
-    return verify_remote_anchor(
+    if official:
+        check_official_attempt_binding(run_info, int(attempt))
+    if not isinstance(recorded_tip, str) or not recorded_tip:
+        raise ConfigurationError(
+            "the external sidecar has no recorded commitments tip from the record step; the gate fails."
+        )
+    block = commitments_block(run_info, spec)
+    anchored = verify_remote_anchor(
         commitments_repo,
-        block=commitments_block(run_info, spec),
+        block=block,
         attempt=int(attempt),
         digest=digest,
         remote=commitments_remote,
         branch=commitments_branch,
         recorded_tip=recorded_tip,
     )
+    if official:
+        present = remote_attempts(commitments_repo, block=block, remote=commitments_remote, branch=commitments_branch)
+        later = [a for a in present if a > int(attempt)]
+        if later:
+            raise ConfigurationError(f"jr5/commitments also anchors later attempts {later}; refused.")
+        if set(range(1, int(attempt) + 1)) - set(present):
+            raise ConfigurationError("jr5/commitments attempts for this block are not contiguous; refused.")
+    return anchored
+
+
+def check_official_attempt_binding(run_info: Mapping[str, Any], attempt: int) -> None:
+    """Bind the run's attempt number to the official count (P2) and the E1 decision (P7).
+
+    The attempt must equal the official completions declared before this run
+    plus one, and may not exceed two. No official attempt is accepted once
+    E1 is recorded as an instrument failure. Attempt 2 also needs the
+    post-pilot engine-defect entry and a verified tester approval, both
+    recorded in run.json at launch and re-checked here.
+    """
+
+    if e1_instrument_failure_recorded():
+        raise ConfigurationError(
+            "E1 is recorded as an instrument failure; no official 13201-13240 attempt is accepted (no same-seed rerun)."
+        )
+    expected = official_pilot_run_count(None) + 1
+    if attempt != expected:
+        raise ConfigurationError(
+            f"run.json attempt {attempt} is not the official attempt {expected} (declared runs plus this one)."
+        )
+    if attempt > MAX_OFFICIAL_PILOT_ATTEMPTS:
+        raise ConfigurationError("an official attempt above two is refused.")
+    if attempt >= 2:
+        test_id = run_info.get("rerun_after_fix")
+        approval = run_info.get("tester_approval")
+        entry = official_engine_defect_entry(None, test_id) if isinstance(test_id, str) else None
+        if entry is None or not isinstance(approval, str):
+            raise ConfigurationError(
+                "official attempt 2 needs the engine-defect entry and the tester approval in run.json."
+            )
+        check_tester_approval(approval, test_id=str(test_id), entry=entry)
 
 
 def write_commitment_anchor(path: str | Path, digest: str, **meta: Any) -> dict[str, Any]:
     """Write the digest to an external anchor file (outside the run directory)."""
 
+    if RECORDED_TIP_KEYS & set(meta):
+        raise ConfigurationError("only the record step writes the recorded commitments tip.")
+    return _write_anchor_sidecar(path, digest, **meta)
+
+
+RECORDED_TIP_KEYS = frozenset({"commitments_tip", "commitments_rel"})
+
+
+def _write_anchor_sidecar(path: str | Path, digest: str, **meta: Any) -> dict[str, Any]:
     dest = Path(path)
     if dest.exists() and dest.is_dir():
         dest = dest / "commitment.anchor.json"
@@ -1968,7 +2106,8 @@ def verify_withheld_commitment(
     if anchored != digest:
         raise ConfigurationError("commitment digest does not match the external anchor.")
     check_run_against_constants(run_info, spec)
-    recorded_tip = run_info.get("commitments_tip") or anchor_record.get("commitments_tip")
+    # Only the record step writes this, to the external sidecar; run.json is never trusted for it.
+    recorded_tip = anchor_record.get("commitments_tip")
     official = bool(official_overlap(list(run_info.get("seeds") or [])))
     must_remote = official if require_remote is None else require_remote
     verify_official_remote_anchor(
@@ -2378,6 +2517,11 @@ def require_official_pilot_attempt(
 
     if not official_overlap(list(seeds)):
         return
+    if e1_instrument_failure_recorded(root):
+        raise ConfigurationError(
+            "E1 is recorded as an instrument failure (DEVIATIONS 2026-12-05); "
+            "no official 13201-13240 run is started and there is no same-seed rerun."
+        )
     count = official_pilot_run_count(root)
     if count >= 2:
         raise ConfigurationError("the official realised-w pilot has already been run twice; a third run is refused.")
@@ -2390,12 +2534,13 @@ def require_official_pilot_attempt(
             raise ConfigurationError(
                 "a second official pilot run needs --tester-approved-diagnosis <40-hex commit or reviewable file>."
             )
-        if official_engine_defect_entry(root, rerun_after_fix) is None:
+        entry = official_engine_defect_entry(root, rerun_after_fix)
+        if entry is None:
             raise ConfigurationError(
                 "DEVIATIONS.md has no post-pilot engine-defect entry naming that exact test id "
                 "with a pre-fix fail sha and a post-fix pass sha; the second run is refused."
             )
-        check_tester_approval(tester_approval, root)
+        check_tester_approval(tester_approval, test_id=rerun_after_fix, entry=entry)
 
 
 def run_pilot(
@@ -2482,9 +2627,14 @@ def run_pilot(
         "attempt": (official_pilot_run_count(base) + 1) if official_overlap(list(run_seeds)) else 1,
         "pinned_code_sha": pinned_code_sha or _git_head(base),
     }
+    if mode == MODE_PILOT and rerun_after_fix:
+        run_info["rerun_after_fix"] = rerun_after_fix
+        run_info["tester_approval"] = tester_approved_diagnosis
     if official_overlap(list(run_seeds)):
         if not _SHA40.match(str(run_info["pinned_code_sha"] or "")):
             raise ConfigurationError("an official pilot must bind the commitment to a 40-hex pinned code sha.")
+        if pinned_code_sha is None or pinned_code_sha != run_info["git_head"]:
+            raise ConfigurationError("an official pilot needs --pinned-code-sha equal to the checkout HEAD.")
         if mode == MODE_PILOT and not commitments_remote:
             raise ConfigurationError("an official pilot must push the commitment to jr5/commitments at commit time.")
     out.mkdir(parents=True, exist_ok=True)
@@ -2676,7 +2826,7 @@ def run_pilot(
             summary["commitments_tip"] = tip
             summary["commitments_rel"] = rel
         if anchor is not None:
-            write_commitment_anchor(
+            _write_anchor_sidecar(
                 anchor,
                 commitment["digest"],
                 run=str(out),

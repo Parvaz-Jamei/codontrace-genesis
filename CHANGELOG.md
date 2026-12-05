@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- JR5 pilot-gate package, second review follow-up (on b9055d2): the
+  `jr5/commitments` anchor history is add-only (no merges, no later
+  modify/delete/rename, the adding commit touches only that file) and is
+  read at the adding commit; `recorded_tip` is mandatory and must equal
+  that adding commit, and it comes only from the external sidecar the
+  record step writes. The commitments remote must resolve (fetch and push
+  URLs) to github.com/Parvaz-Jamei/codontrace-genesis in its https, ssh or
+  scp form. The official attempt must be the official count plus the
+  pending run, at most 2, with contiguous anchors; attempt 2 needs the
+  engine-defect entry and a tester approval that is a reviewed commit (a
+  strict ancestor of HEAD) adding a `docs/reviews/jr5/` record naming the
+  test and the entry digest, with pre/post commits checked. No 13201-13240
+  attempt runs after the E1 instrument-failure entry. The queue gate and
+  the main launcher pass the commitments repo and remote. An official run
+  binds `pinned_code_sha` to the checkout HEAD, and the resume script
+  checks that the pinned sha is reachable from `origin/main`. CI no longer
+  depends on a full clone for the pin test. A DEVIATIONS addendum records
+  the alternative reading of E1 (NOTE.md M1 and EC-3), the cited blob ids
+  and the deterministic/stochastic value labels. origin/main and
+  `fix/science-gates-cache-staleness` are merged in.
+
 - JR5 realised-w pilot: E1 is recorded as an instrument failure (PREREG
   section 7). There is no same-seed rerun on 13201-13240. A new
   preregistration on fresh seeds follows. The one-rerun code path remains

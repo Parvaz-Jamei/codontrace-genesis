@@ -1,6 +1,6 @@
 # Note: SHA-256 commitment of withheld realised-w pilot records
 
-Recorded 2026-11-29 00:02 UTC+3 (Asia/Amman). Updated 2026-12-05 14:20 UTC+3 (Asia/Amman) for the official remote-anchor method and the public population_lost disclosure. Short search of public
+Recorded 2026-11-29 00:02 UTC+3 (Asia/Amman). Updated 2026-12-05 14:20 UTC+3 (Asia/Amman) for the official remote-anchor method and the public population_lost disclosure, and 2026-12-05 16:20 UTC+3 (Asia/Amman) for the add-only history rule. Short search of public
 specifications and protocol notes on hash commitments and fail-closed
 manifest checks, done before the commitment path in this repository was
 tightened. No paper names and no author names are recorded here.
@@ -37,7 +37,13 @@ keyed by seed block and attempt, bound to the attempt number and the
 pinned code sha. The gate fetches that branch and requires exactly one
 anchor for that key; a second anchor or a rewritten history (the recorded
 tip is no longer an ancestor of the remote tip) is a failure. A local-only
-official record is refused. Design and fit identifiers are compared to
+official record is refused. Since the b9055d2 review the anchor history
+must also be add-only (see `jr5-anchor-history-and-remote-pinning.md`):
+the anchor is read at its adding commit, the recorded tip is mandatory and
+must be that commit, and the remote must be the canonical repository. The
+official attempt must be the declared count plus one (at most two) with
+anchors 1..attempt present, and no attempt is accepted after the E1
+instrument-failure entry. Design and fit identifiers are compared to
 `PILOT_POPULATION_DESIGN` and `FIT_IMPLEMENTATION_SHA256`, not to
 `run.json` itself. Withheld seed files are written with mode 0600.
 
@@ -48,4 +54,5 @@ they are already public.
 
 `scripts/jr5_record_commitment.py` is the thin CLI for the same push; a
 push is required, and force is refused. Setting a GitHub ruleset on
-`jr5/commitments` is an owner action and is not done in this branch.
+`jr5/commitments` is an owner action; the owner-managed ruleset
+`jr5-commitments-append-only` is active and this branch does not change it.

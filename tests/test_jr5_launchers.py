@@ -60,13 +60,17 @@ def test_sha_must_be_full_40_hex() -> None:
     assert C.require_full_sha("d" * 40) == "d" * 40
 
 
-def test_attempt_rule_allows_one_rerun_after_a_fix() -> None:
+def test_attempt_rule_allows_one_rerun_after_a_fix(monkeypatch: pytest.MonkeyPatch) -> None:
     """Basis: prereview m4, PREREG section 7, and N2: the official count is taken from
     the pinned checkout even when JR5_LAUNCH_ROOT is unset, so an empty launches file
     is already attempt 2. Expected: a new output directory without flags is refused;
     both flags without a DEVIATIONS defect entry are refused; resuming the same
     output directory is still the same attempt; a third is refused."""
 
+    from codontrace.campaigns import jr5_realised_w_pilot as P
+
+    # The rule's mechanics before the E1 decision; the P7 refusal is tested in the package tests.
+    monkeypatch.setattr(P, "e1_instrument_failure_recorded", lambda root=None: False)
     first = [{"attempt": 1, "out": "/a"}]
     with pytest.raises(RuntimeError, match="--rerun-after-fix"):
         LP.check_attempt([], Path("/b"), None)

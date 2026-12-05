@@ -2,6 +2,7 @@
 
 The pin file may contain only ``sha=<40 lowercase hex>``. A branch or tag
 ref is refused. The object must be a commit whose id equals that sha, and
+the commit must be contained in the reviewed ref (``origin/main``), and
 the launcher scripts about to run must match the blobs at that commit
 (the pin file itself is excluded, so a later revision can point at a
 already-reviewed sha without being self-referential).
@@ -74,6 +75,38 @@ def verify_commit_sha(repo: str | Path, sha: str) -> str:
     return got
 
 
+REVIEWED_REF_DEFAULT = "refs/remotes/origin/main"
+
+
+def verify_reviewed(repo: str | Path, sha: str, reviewed_ref: str = REVIEWED_REF_DEFAULT) -> str:
+    """Refuse unless ``sha`` is an ancestor of (or equal to) the reviewed ref.
+
+    Code reaches ``main`` only after review and a merge by the coordinator, so a
+    pin that ``origin/main`` does not contain has not been reviewed yet. A
+    commit fetched from any other branch is refused even if its scripts
+    match themselves.
+    """
+
+    verify_commit_sha(repo, sha)
+    ref = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", f"{reviewed_ref}^{{commit}}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if ref.returncode != 0 or not ref.stdout.strip():
+        raise RuntimeError(f"reviewed ref {reviewed_ref} is not available in {repo}.")
+    probe = subprocess.run(
+        ["git", "-C", str(repo), "merge-base", "--is-ancestor", sha, ref.stdout.strip()],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if probe.returncode != 0:
+        raise RuntimeError(f"launcher pin {sha} is not contained in the reviewed ref {reviewed_ref}.")
+    return sha
+
+
 def _blob_at(repo: Path, sha: str, rel: str) -> bytes | None:
     result = subprocess.run(
         ["git", "-C", str(repo), "show", f"{sha}:{rel}"],
@@ -122,6 +155,10 @@ def main(argv: list[str] | None = None) -> int:
     verify = sub.add_parser("verify-commit", help="refuse unless the sha is a commit in the repo")
     verify.add_argument("repo", type=Path)
     verify.add_argument("sha")
+    reviewed = sub.add_parser("verify-reviewed", help="refuse unless the sha is contained in the reviewed ref")
+    reviewed.add_argument("repo", type=Path)
+    reviewed.add_argument("sha")
+    reviewed.add_argument("--reviewed-ref", default=REVIEWED_REF_DEFAULT)
     scripts = sub.add_parser("verify-scripts", help="refuse unless scripts_dir matches the sha")
     scripts.add_argument("repo", type=Path)
     scripts.add_argument("sha")
@@ -132,6 +169,8 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.write(load_launchers_pin(args.pin) + "\n")
         elif args.cmd == "verify-commit":
             sys.stdout.write(verify_commit_sha(args.repo, args.sha) + "\n")
+        elif args.cmd == "verify-reviewed":
+            sys.stdout.write(verify_reviewed(args.repo, args.sha, args.reviewed_ref) + "\n")
         else:
             verify_scripts_match_sha(args.repo, args.sha, args.scripts_dir)
     except (RuntimeError, OSError, ValueError) as exc:

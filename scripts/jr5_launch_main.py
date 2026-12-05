@@ -51,6 +51,7 @@ PILOT_BLOCK = (13201, 13240)
 ALLOWED_BLOCKS = ((13001, 13060), (13101, 13180))
 INVARIANCE_SEEDS = (20001, 20002, 20003, 20004)
 
+COMMITMENTS_REMOTE = "origin"
 PILOT_CHECK_SCRIPT = r"""
 import hashlib, json, sys
 from pathlib import Path
@@ -460,6 +461,8 @@ def main(argv: list[str] | None = None) -> int:
             args.pilot_result.resolve(),
             run_dir=(args.pilot_run or args.pilot_result.parent).resolve(),
             anchor=args.pilot_anchor.resolve() if args.pilot_anchor is not None else None,
+            commitments_repo=root,
+            commitments_remote=COMMITMENTS_REMOTE,
         )
         found = subprocess.run(
             [

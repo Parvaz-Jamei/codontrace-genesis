@@ -151,3 +151,21 @@ Record digest: `manifest.digest` in `record.json` over every plan file except th
 - Record digest: `577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382` -> `577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382`
 - Pilot seeds run before this entry: 13201-13240 (the realised-w pilot, once, at d5c1a3a).
 - Runs: the realised-w pilot is the only JR5 run so far; it is never confirmatory and never enters E1, E2 or any claim, and no confirmatory seed has run, so no endpoint moves to exploratory. This is the author's declaration.
+
+## 2026-12-05: addendum to the E1 instrument-failure entry (alternative reading, cited files, value labels)
+
+- Type: reporting correction (addendum). It completes the entry above; that entry is not edited (the log is append-only) and the E1 classification does not change.
+- Reason: review of the entry above asked for the alternative reading that was considered, for citations that resolve from this branch, and for clearer labels on the expected value.
+
+  Alternative reading considered. Before any pilot data, `docs/prereg/jr5/notes/NOTE.md` M1 (line 290) and EC-3 (line 325) called for a boot assertion that founder homologs have identical (homozygous) coding prefixes in every JR5 arm. The implemented check, `check_founder_coding_prefixes` in `src/codontrace/campaigns/jr5_realised_w_pilot.py` (line 1015 at b9055d2), is weaker than both: it checks the founders' coding prefixes but not that the two homologs match, so it passed the heterozygous 101/111 founders. One could read the missing assertion as a harness defect, which would open the one same-seed rerun. It is not treated that way, for two reasons: NOTE.md is a design note outside the locked plan (it is not in the plan digest), and the locked PREREG text (docs/prereg/jr5/PREREG.md line 125) names segregation load from `diploid_meiosis` as a genuine effect that is not an engine defect. The homozygous-founder assertion belongs in the new preregistration, not in a rerun on 13201-13240.
+
+  Cited files, reachable by blob id. The diagnosis files named above live on `jr5/ec3-homozygous-founder-proposal` and are not merged into this branch. At commit f42142867dce1f19174377e92290525f59c12d47 their git blob ids are: `tests/test_jr5_pilot_diagnosis.py` b3081f33327cc03cd36251f6f3d7e718fd21fd5b; `scripts/jr5_pilot_expected_w.py` d98a9913c459ac345192df6a80c74286a54a45de; `tests/test_jr5_ec3_homozygous_founder.py` db9dfe231743e4497abf431fe7073f174e2dadf2; `docs/prereg/jr5/proposals/EC3_HOMOZYGOUS_FOUNDER.md` 11908983462fa31b2a85559fe8d66bfa833c06b9. `git cat-file -p <blob>` returns the exact bytes from any clone that has fetched that commit.
+
+  Value labels. 2.2685 is the deterministic expected trajectory (asexual counts 40, 66.67, 114.29, 150, 172.97, 186.05 at N = 200, p0 = 0.2, T = 5) fitted with the registered bias-reduced fit (`tests/_jr5_e1_fit.py`). The stochastic segregation-load model gives about 2.30 (2.296 to 2.2995 over independent simulations), against the observed point value 2.302 and ratio_ci90 [2.248, 2.357]. The recursion F_g = 1/(g+1)^2, w_g = 2/(1 − F_{g-1}) is undefined at g = 1 (F_0 = 1); there w_1 = 2, and the recursion applies from g = 2.
+- Timing (what was known when): written on 2026-12-05 after the review of the entry above, with the pilot values, the diagnosis and the owner decision already known. Nothing in it changes a decision; it adds context and citations only.
+- Effect on interpretation: none on the classification. E1 stays an instrument failure; there is no rerun on 13201-13240, and from this commit the runner and the gate refuse any official 13201-13240 attempt once the instrument-failure entry exists. No parameter, bound, estimator, plan or constant changes.
+
+- Files: DEVIATIONS.md (this entry), record.json.
+- Record digest: `577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382` -> `577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382`
+- Pilot seeds run before this entry: 13201-13240 (the realised-w pilot, once, at d5c1a3a).
+- Runs: the realised-w pilot is the only JR5 run so far; it is never confirmatory and never enters E1, E2 or any claim, and no confirmatory seed has run, so no endpoint moves to exploratory. This is the author's declaration.

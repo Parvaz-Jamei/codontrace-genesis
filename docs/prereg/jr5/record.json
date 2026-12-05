@@ -5,7 +5,7 @@
     "files": [
       [
         "docs/prereg/jr5/DEVIATIONS.md",
-        "15cdab6def2afd80a869d04cace26995b45c581ca99ae9f767d0a496d07da2f7"
+        "9de23313238d11c84877b3b08a8c03a54851c39aff1e6e2499ca564b1f1e1f6a"
       ],
       [
         "docs/prereg/jr5/MATING_TYPES_DESIGN_NOTE.md",
@@ -36,6 +36,6 @@
         "e9b94a834b85d581f6cb22c23ea08c2e86ce4991ba18bb7f6c0c0e4a21a6b23c"
       ]
     ],
-    "digest": "b948397f6551dc885686e32b4b9a98f7352deb518e6dc4125202f208b4f50e63"
+    "digest": "af0d31e2685842ff3db8284718bfa5fd3fe7b2430f2f984705b090a508a565ba"
   }
 }

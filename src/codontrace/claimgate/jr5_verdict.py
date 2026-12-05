@@ -195,6 +195,7 @@ _ACCEPTED_LOG_CHECKPOINTS: tuple[tuple[int, str], ...] = (
     (29309, "d54e3414e91492ae012ecbf1db6caf34844e1cceaaf8122c1f00ba38e59ca80d"),
     (33734, "d5b7d2c7dd2334674fdddc6424391963eebdc8fb3883bd64d9601135926054a9"),
     (37916, "15cdab6def2afd80a869d04cace26995b45c581ca99ae9f767d0a496d07da2f7"),
+    (41627, "9de23313238d11c84877b3b08a8c03a54851c39aff1e6e2499ca564b1f1e1f6a"),
 )
 
 

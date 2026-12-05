@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from codontrace.campaigns import jr5_commitments
 from codontrace.campaigns import jr5_realised_w_pilot as P
 from codontrace.campaigns.jr5_seed_guard import (
     JR5_LOW_SEALED_LAST,
@@ -87,8 +88,8 @@ def test_the_deviations_correction_names_readable_extinction_status_before_the_r
 
 def test_the_deviations_log_records_e1_as_an_instrument_failure() -> None:
     """Basis: the owner recorded E1 as an instrument failure (PREREG section 7,
-    lines 125 and 132), with no same-seed rerun. Expected: the last DEVIATIONS
-    entry is the 2026-12-05 instrument-failure record, uses type/reason/timing/
+    lines 125 and 132), with no same-seed rerun. Expected: the DEVIATIONS
+    entry titled as the 2026-12-05 instrument-failure record uses type/reason/timing/
     effect fields, names the heterozygous 101/111 load, expected ratio 2.2685,
     observed interval [2.248, 2.357], the diagnosis tests and script on
     jr5/ec3-homozygous-founder-proposal, no rerun on 13201-13240, and that the
@@ -96,8 +97,13 @@ def test_the_deviations_log_records_e1_as_an_instrument_failure() -> None:
     and the plan digest is unchanged."""
 
     text = read_deviations_log(ROOT / DEVIATIONS_RELPATH)
-    last = text.split("\n## ")[-1]
-    assert last.startswith("2026-12-05: realised-w pilot recorded as an E1 instrument failure")
+    found = [
+        e
+        for e in text.split("\n## ")
+        if e.startswith("2026-12-05: realised-w pilot recorded as an E1 instrument failure")
+    ]
+    assert len(found) == 1
+    last = found[0]
     assert "- Type:" in last and "- Reason:" in last
     assert "- Timing (what was known when):" in last
     assert "- Effect on interpretation:" in last
@@ -117,6 +123,59 @@ def test_the_deviations_log_records_e1_as_an_instrument_failure() -> None:
     import hashlib
 
     assert hashlib.sha256(raw).hexdigest() == digest
+
+
+def test_the_instrument_failure_addendum_states_the_alternative_reading() -> None:
+    """Basis: P8 / P9 / P10 — the instrument-failure entry omitted the
+    alternative reading (NOTE.md M1 line 290 and EC-3 line 325 called for a
+    homozygous-founder boot assertion; check_founder_coding_prefixes at line
+    1015 is weaker), cited files absent from this branch, and did not label
+    2.2685 as deterministic. The log is append-only, so an addendum follows.
+    Expected: the last entry is that addendum; it names NOTE.md M1 (:290),
+    EC-3 (:325), check_founder_coding_prefixes (:1015) as weaker, the reason it
+    is not a harness defect (outside the lock; PREREG line 125), the four blob
+    ids at f421428 (each equal to git's blob id when the commit is present),
+    2.2685 as deterministic, about 2.30 stochastic, and w_1 = 2 at g = 1; the
+    last checkpoint covers the whole file."""
+
+    import hashlib
+    import subprocess
+
+    text = read_deviations_log(ROOT / DEVIATIONS_RELPATH)
+    last = text.split("\n## ")[-1]
+    assert last.startswith("2026-12-05: addendum to the E1 instrument-failure entry")
+    for needle in (
+        "NOTE.md` M1 (line 290)",
+        "EC-3 (line 325)",
+        "check_founder_coding_prefixes",
+        "(line 1015 at b9055d2), is weaker than both",
+        "outside the locked plan",
+        "PREREG.md line 125",
+        "deterministic expected trajectory",
+        "about 2.30",
+        "undefined at g = 1",
+        "w_1 = 2",
+        "There is no rerun on 13201-13240".lower(),
+    ):
+        assert needle.lower() in last.lower(), needle
+    blobs = {
+        "tests/test_jr5_pilot_diagnosis.py": "b3081f33327cc03cd36251f6f3d7e718fd21fd5b",
+        "scripts/jr5_pilot_expected_w.py": "d98a9913c459ac345192df6a80c74286a54a45de",
+        "tests/test_jr5_ec3_homozygous_founder.py": "db9dfe231743e4497abf431fe7073f174e2dadf2",
+        "docs/prereg/jr5/proposals/EC3_HOMOZYGOUS_FOUNDER.md": "11908983462fa31b2a85559fe8d66bfa833c06b9",
+    }
+    commit = "f42142867dce1f19174377e92290525f59c12d47"
+    have = subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", commit], capture_output=True, check=False)
+    for rel, blob in blobs.items():
+        assert f"`{rel}` {blob}" in last
+        if have.returncode == 0:
+            got = subprocess.run(
+                ["git", "-C", str(ROOT), "rev-parse", f"{commit}:{rel}"], capture_output=True, text=True, check=True
+            )
+            assert got.stdout.strip() == blob
+    raw = (ROOT / DEVIATIONS_RELPATH).read_bytes()
+    size, digest = ACCEPTED_LOG_CHECKPOINTS[-1]
+    assert size == len(raw) and hashlib.sha256(raw).hexdigest() == digest
 
 
 def test_a_pilot_mode_run_writes_no_readable_w_or_series(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -248,13 +307,17 @@ def test_the_benchmark_warns_when_the_default_range_hits_the_sealed_block(tmp_pa
     assert "sealed JR5 range 0-149" in repro
 
 
-def test_a_second_official_pilot_is_refused_without_a_defect_entry(tmp_path: Path) -> None:
+def test_a_second_official_pilot_is_refused_without_a_defect_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Basis: B1 / N2 — the official 13201-13240 attempt count always includes the
-    pinned checkout, and any overlap with that block is guarded. Expected:
-    official_pilot_run_count() is at least 1 even for an empty tree; a stripped
-    root, a subset of the official block, and a full official list without a
-    defect entry are all refused."""
+    pinned checkout, and any overlap with that block is guarded. The rule's
+    mechanics are checked as they stood before the E1 decision (the P7 refusal
+    has its own test). Expected: official_pilot_run_count() is at least 1 even
+    for an empty tree; a stripped root, a subset of the official block, and a
+    full official list without a defect entry are all refused."""
 
+    monkeypatch.setattr(P, "e1_instrument_failure_recorded", lambda root=None: False)
     monkey_root = tmp_path / "repo"
     monkey_root.mkdir()
     assert P.official_pilot_run_count() >= 1
@@ -324,7 +387,7 @@ def test_the_queue_does_not_key_the_gate_on_the_old_rule_sha() -> None:
     assert "--adopt-recorded" in text or "adopt_recorded" in text
 
 
-def test_the_commitment_is_recorded_on_an_append_only_branch(tmp_path: Path) -> None:
+def test_the_commitment_is_recorded_on_an_append_only_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Basis: D3 / N1 — official anchors are keyed by (block, attempt) on a local
     bare remote, pushed at record time, fast-forward only. Expected: a first
     record creates the branch without switching the caller's HEAD; a repeat of
@@ -356,6 +419,7 @@ def test_the_commitment_is_recorded_on_an_append_only_branch(tmp_path: Path) -> 
     bare = tmp_path / "remote.git"
     subprocess.run(["git", "init", "--bare", str(bare)], check=True, capture_output=True)
     git(repo, "remote", "add", "origin", str(bare))
+    monkeypatch.setattr(jr5_commitments, "CANONICAL_REMOTE_URL", str(bare))
     start = git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     start_sha = git(repo, "rev-parse", "HEAD").stdout.strip()
     pin = start_sha
@@ -430,10 +494,15 @@ def test_the_commitment_is_recorded_on_an_append_only_branch(tmp_path: Path) -> 
 
 
 def test_a_branch_ref_or_script_mismatch_is_refused_as_a_pin(tmp_path: Path) -> None:
-    """Basis: N5 — the launcher pin must be a reviewed 40-hex commit, and the scripts
-    about to run must match that commit. Expected: load_launchers_pin refuses ref=
-    and a short sha; verify_scripts_match_sha refuses when a launcher file differs
-    from the blob at the sha (the mutant that accepts a branch ref is killed)."""
+    """Basis: N5 / P11 / P16 — the launcher pin must be a reviewed 40-hex commit,
+    contained in the reviewed ref (origin/main), and the scripts about to run
+    must match that commit. This test builds its own repository, so it runs on
+    a shallow CI clone. Expected: load_launchers_pin refuses ref= and a short
+    sha; verify_commit_sha refuses a missing sha; verify_scripts_match_sha
+    refuses a tampered launcher; verify_reviewed accepts a commit that the
+    reviewed ref contains and refuses one on a side branch."""
+
+    import subprocess
 
     sys.path.insert(0, str(SCRIPTS))
     import jr5_launchers_pin as PIN
@@ -446,25 +515,57 @@ def test_a_branch_ref_or_script_mismatch_is_refused_as_a_pin(tmp_path: Path) -> 
     short.write_text("sha=7348298\n", encoding="utf-8")
     with pytest.raises(RuntimeError, match="40-hex"):
         PIN.load_launchers_pin(short)
-    sha = PIN.load_launchers_pin(SCRIPTS / "jr5_launchers.pin")
-    PIN.verify_commit_sha(ROOT, sha)
+    repo = _git_init(tmp_path / "repo")
+    (repo / "scripts").mkdir()
+    (repo / "scripts" / "resume-genesis-runs.sh").write_text("#!/bin/sh\necho reviewed\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "reviewed launcher")
+    reviewed = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/main", reviewed)
+    _git(repo, "checkout", "-b", "side")
+    (repo / "scripts" / "resume-genesis-runs.sh").write_text("#!/bin/sh\necho unreviewed\n", encoding="utf-8")
+    _git(repo, "commit", "-am", "unreviewed launcher")
+    side = _git(repo, "rev-parse", "HEAD")
+    with pytest.raises(RuntimeError, match="is not a commit"):
+        PIN.verify_commit_sha(repo, "f" * 40)
+    PIN.verify_commit_sha(repo, reviewed)
+    assert PIN.verify_reviewed(repo, reviewed) == reviewed
+    with pytest.raises(RuntimeError, match="not contained in the reviewed ref"):
+        PIN.verify_reviewed(repo, side)
     scripts = tmp_path / "scripts"
     scripts.mkdir()
-    # Copy current scripts, then corrupt one. The pin currently names a parent
-    # commit, so current files may already differ; the test plants a mismatch
-    # against the sha's own blob.
-    blob = (
-        __import__("subprocess")
-        .run(
-            ["git", "-C", str(ROOT), "show", f"{sha}:scripts/resume-genesis-runs.sh"],
-            check=True,
-            capture_output=True,
-        )
-        .stdout
-    )
+    blob = subprocess.run(
+        ["git", "-C", str(repo), "show", f"{reviewed}:scripts/resume-genesis-runs.sh"], check=True, capture_output=True
+    ).stdout
+    (scripts / "resume-genesis-runs.sh").write_bytes(blob)
+    PIN.verify_scripts_match_sha(repo, reviewed, scripts)
     (scripts / "resume-genesis-runs.sh").write_bytes(blob + b"\n# tampered\n")
     with pytest.raises(RuntimeError, match="do not match reviewed commit"):
-        PIN.verify_scripts_match_sha(ROOT, sha, scripts)
+        PIN.verify_scripts_match_sha(repo, reviewed, scripts)
+    resume = (SCRIPTS / "resume-genesis-runs.sh").read_text(encoding="utf-8")
+    assert "verify-reviewed" in resume
+
+
+def test_the_committed_pin_names_a_commit_in_this_history() -> None:
+    """Basis: N5 / P16 — the committed pin must be a commit of this repository.
+    A shallow CI clone does not hold ancestors, so this skips only there (as
+    the other history tests do). Expected: in a full clone the pinned sha is a
+    commit and an ancestor of HEAD."""
+
+    import subprocess
+
+    sys.path.insert(0, str(SCRIPTS))
+    import jr5_launchers_pin as PIN
+
+    shallow = subprocess.run(
+        ["git", "-C", str(ROOT), "rev-parse", "--is-shallow-repository"], capture_output=True, text=True, check=False
+    )
+    assert shallow.returncode == 0, "not a git checkout: " + shallow.stderr
+    if shallow.stdout.strip() == "true":
+        pytest.skip("shallow clone: the pinned launcher commit is not in local history")
+    sha = PIN.load_launchers_pin(SCRIPTS / "jr5_launchers.pin")
+    PIN.verify_commit_sha(ROOT, sha)
+    assert _git(ROOT, "merge-base", "--is-ancestor", sha, "HEAD") == ""
 
 
 def test_a_forged_result_is_refused_unless_it_matches_the_artefacts(
@@ -584,7 +685,12 @@ def _stub_run_seed(log_w: float):
 def _official_stub_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, log_w: float):
     """Official-block stub run: no engine boot, count starts at 0, local bare remote."""
 
-    repo, _bare, pin = _bare_origin(tmp_path / "git")
+    repo, bare, pin = _bare_origin(tmp_path / "git")
+    # The local bare repository stands in for the canonical remote (never the network).
+    monkeypatch.setattr(jr5_commitments, "CANONICAL_REMOTE_URL", str(bare))
+    # Model the world before the 2026-12-05 instrument-failure decision; P7 has its own test.
+    monkeypatch.setattr(P, "e1_instrument_failure_recorded", lambda root=None: False)
+    monkeypatch.setattr(P, "_git_head", lambda base: pin)
     monkeypatch.setattr(P, "official_pilot_run_count", lambda root=None: 0)
     monkeypatch.setattr(P, "_run_seed", _stub_run_seed(log_w))
     monkeypatch.setattr(
@@ -621,9 +727,12 @@ def _rebuild_commitment(out: Path, spec, anchor: Path) -> str:
     seeds = list(run_info["seeds"])
     fits, series = _fits_series_from_disk(out, seeds)
     body = P.write_withheld_commitment(out, fits, series, run_info, spec)
-    P.write_commitment_anchor(
-        anchor, body["digest"], run=str(out), **{k: run_info.get(k) for k in ("attempt", "pinned_code_sha")}
-    )
+    # The forger rewrites the sidecar by hand and keeps the honest recorded tip.
+    old = json.loads(anchor.read_text(encoding="utf-8")) if anchor.is_file() else {}
+    forged = {k: v for k, v in old.items() if k in ("commitments_tip", "commitments_rel")}
+    forged.update(schema=P.ANCHOR_SCHEMA, digest=body["digest"], run=str(out))
+    forged.update({k: run_info.get(k) for k in ("attempt", "pinned_code_sha")})
+    anchor.write_bytes(P._json_bytes(forged))
     (out / "manifest.json").write_bytes(P._json_bytes(P._manifest(out, run_info)))
     return body["digest"]
 
@@ -750,10 +859,73 @@ def test_an_edited_series_recommitment_is_refused(tmp_path: Path, monkeypatch: p
 def test_replacing_the_run_with_a_second_passing_run_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Basis: N1 A10 — replacing the whole run directory with a second passing
-    run and its own local anchor must not pass against the first attempt's
-    remote anchor. Expected: write_pilot_gate on the substituted run raises."""
+    """Basis: N1 A10 / P3 — a second, passing run anchored in its own fresh
+    remote was accepted (the remote was not pinned). Expected: with the
+    canonical remote fixed to the first bare repository, the substituted run
+    is refused through its own repository (not the canonical remote) and
+    through the canonical repository (no matching anchor for its digest)."""
 
+    import math
+
+    root, spec, out, repo, pin = _official_stub_env(tmp_path, monkeypatch, log_w=math.log(2.5))
+    canonical = jr5_commitments.CANONICAL_REMOTE_URL
+    anchor = tmp_path / "sidecar.anchor.json"
+    P.run_pilot(
+        out,
+        root=root,
+        spec=spec,
+        anchor=anchor,
+        commitments_repo=repo,
+        commitments_remote="origin",
+        pinned_code_sha=pin,
+    )
+    P.write_pilot_gate(out, anchor=anchor, spec=spec, root=root, commitments_repo=repo, commitments_remote="origin")
+    # The attacker's own repository and fresh remote, used as if it were canonical while building.
+    repo2, bare2, _pin2 = _bare_origin(tmp_path / "git2")
+    monkeypatch.setattr(jr5_commitments, "CANONICAL_REMOTE_URL", str(bare2))
+    monkeypatch.setattr(P, "_run_seed", _stub_run_seed(math.log(2.0)))
+    other = tmp_path / "run2"
+    anchor2 = tmp_path / "sidecar2.anchor.json"
+    P.run_pilot(
+        other,
+        root=root,
+        spec=spec,
+        anchor=anchor2,
+        commitments_repo=repo2,
+        commitments_remote="origin",
+        pinned_code_sha=pin,
+    )
+    monkeypatch.setattr(jr5_commitments, "CANONICAL_REMOTE_URL", canonical)
+    with pytest.raises(ConfigurationError, match="canonical repository"):
+        P.write_pilot_gate(
+            other, anchor=anchor2, spec=spec, root=root, commitments_repo=repo2, commitments_remote="origin"
+        )
+    with pytest.raises(ConfigurationError, match="does not match|was added by|not a descendant"):
+        P.write_pilot_gate(
+            other, anchor=anchor2, spec=spec, root=root, commitments_repo=repo, commitments_remote="origin"
+        )
+
+
+def _git(repo: Path, *args: str) -> str:
+    import subprocess
+
+    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _forge_to_pass(out: Path, spec, anchor: Path) -> str:
+    import math
+
+    for path in (out / "withheld").glob("seed-*.jsonl"):
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        for row in rows:
+            if row.get("kind") == "fit" or "log_w" in row:
+                row["log_w"] = math.log(2.0)
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        path.chmod(0o600)
+    return _rebuild_commitment(out, spec, anchor)
+
+
+def _honest_fail_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     import math
 
     root, spec, out, repo, pin = _official_stub_env(tmp_path, monkeypatch, log_w=math.log(2.5))
@@ -767,77 +939,607 @@ def test_replacing_the_run_with_a_second_passing_run_is_refused(
         commitments_remote="origin",
         pinned_code_sha=pin,
     )
-    P.write_pilot_gate(out, anchor=anchor, spec=spec, root=root, commitments_repo=repo, commitments_remote="origin")
-    other = tmp_path / "run2"
-    # Same attempt key would be refused at push; use a fresh out but keep attempt=1 in run.json
-    # after building a passing tree locally without pushing a second digest for attempt 1.
-    monkeypatch.setattr(P, "_run_seed", _stub_run_seed(math.log(2.0)))
-    local_anchor = tmp_path / "local-only.anchor.json"
-    # A second official push for attempt 1 is refused; build the passing run without a remote.
-    monkeypatch.setattr(P, "official_overlap", lambda seeds: [])
-    P.run_pilot(other, root=root, spec=spec, anchor=local_anchor, pinned_code_sha=pin)
-    # Restore official overlap so the gate requires the remote (attempt 1 / original digest).
-    monkeypatch.undo()
-    # re-apply only the count and keep official overlap real
+    honest = P.write_pilot_gate(
+        out, anchor=anchor, spec=spec, root=root, commitments_repo=repo, commitments_remote="origin"
+    )
+    assert honest["pilot_passed"] is False
+    return root, spec, out, repo, pin, anchor
+
+
+def _edit_remote_anchor(tmp_path: Path, repo: Path, rel: str, digest: str, name: str = "edit") -> str:
+    """A plain fast-forward commit on jr5/commitments that rewrites ``rel`` in place."""
+
+    work = tmp_path / name
+    _git(repo, "fetch", "origin", "jr5/commitments")
+    _git(repo, "worktree", "add", "--detach", str(work), "FETCH_HEAD")
+    path = work / rel
+    body = json.loads(path.read_text(encoding="utf-8"))
+    body["digest"] = digest
+    path.write_text(json.dumps(body, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    _git(work, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-am", "edit anchor")
+    sha = _git(work, "rev-parse", "HEAD")
+    _git(repo, "push", "origin", f"{sha}:refs/heads/jr5/commitments")
+    return sha
+
+
+def test_t3_a_fast_forward_edit_of_the_anchor_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Basis: P1 / tester T3 — a plain fast-forward commit that edits
+    anchors/13201-13240/attempt-1.json to the forged digest passed, because the
+    gate read the file at the tip and the ruleset blocks only deletion and
+    non-fast-forward. Expected: after the forger rebuilds the commitment to a
+    pass and fast-forwards an edited anchor, write_pilot_gate refuses with an
+    anchor-history error; an edit that also adds a new file is refused too."""
+
+    root, spec, out, repo, _pin, anchor = _honest_fail_run(tmp_path, monkeypatch)
+    rel = json.loads(anchor.read_text(encoding="utf-8"))["commitments_rel"]
+    forged = _forge_to_pass(out, spec, anchor)
+    _edit_remote_anchor(tmp_path, repo, rel, forged)
+    with pytest.raises(ConfigurationError, match="modified or deleted|exactly one commit|differs from the content"):
+        P.write_pilot_gate(out, anchor=anchor, spec=spec, root=root, commitments_repo=repo, commitments_remote="origin")
+
+
+def test_t4_an_attempt_number_above_the_official_count_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Basis: P2 / tester T4 — run.json attempt set to 7, re-committed, and a new
+    attempt-7.json pushed (a new file, fast-forward) was accepted. Expected:
+    the gate requires attempt == declared official runs + 1 (here 0 + 1), so
+    attempt 7 is refused even with a matching anchor; attempt 3 is refused as
+    above two; a later anchor beside the honest attempt is refused."""
+
+    root, spec, out, repo, pin, anchor = _honest_fail_run(tmp_path, monkeypatch)
+    honest_tip = json.loads(anchor.read_text(encoding="utf-8"))["commitments_tip"]
+    honest_digest = json.loads((out / "commitment.json").read_text(encoding="utf-8"))["digest"]
+    run_path = out / "run.json"
+    stored = json.loads(run_path.read_text(encoding="utf-8"))
+    stored["attempt"] = 7
+    run_path.write_bytes(P._json_bytes(stored))
+    forged = _forge_to_pass(out, spec, anchor)
+    pushed = jr5_commitments.record_and_push(
+        repo, block=P.OFFICIAL_PILOT_BLOCK, attempt=7, digest=forged, pinned_code_sha=pin, remote="origin"
+    )
+    side = json.loads(anchor.read_text(encoding="utf-8"))
+    side.update(commitments_tip=pushed["commit"], commitments_rel=pushed["rel"])
+    anchor.write_bytes(P._json_bytes(side))
+    with pytest.raises(ConfigurationError, match="not the official attempt 1"):
+        P.write_pilot_gate(out, anchor=anchor, spec=spec, root=root, commitments_repo=repo, commitments_remote="origin")
+    monkeypatch.setattr(P, "official_pilot_run_count", lambda root=None: 2)
+    with pytest.raises(ConfigurationError, match="above two"):
+        P.check_official_attempt_binding({"attempt": 3}, 3)
+    # The honest attempt-1 record now has a later attempt beside it on the branch.
     monkeypatch.setattr(P, "official_pilot_run_count", lambda root=None: 0)
-    # Copy the passing files over the original run dir but keep using the original sidecar
-    # after pointing write_pilot_gate at the new tree with official seeds.
-    with pytest.raises(
-        ConfigurationError, match="remote commitment|no official commitment|no remote anchor|does not match"
-    ):
-        P.write_pilot_gate(
-            other,
-            anchor=local_anchor,
-            spec=spec,
-            root=root,
+    honest_run = dict(stored, attempt=1)
+    with pytest.raises(ConfigurationError, match="later attempts"):
+        P.verify_official_remote_anchor(
+            honest_run,
+            spec,
+            honest_digest,
             commitments_repo=repo,
             commitments_remote="origin",
-            require_remote=True,
+            commitments_branch=P.COMMITMENTS_BRANCH,
+            recorded_tip=honest_tip,
+            required=True,
         )
 
 
-def test_a_substring_test_id_or_dated_before_the_pilot_is_refused(tmp_path: Path) -> None:
-    """Basis: N2 — the defect entry must name the exact pytest node id, be dated
-    after the official pilot, and record a pre-fix fail sha and a post-fix
-    pass sha. Expected: 'the' is refused; a pre-pilot dated entry is refused;
-    a complete post-pilot entry plus a 40-hex or file approval is accepted;
-    a free-text approval is refused."""
+def test_t5_a_remote_that_is_not_the_canonical_repository_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Basis: P3 / tester T5 — --commitments-repo pointed at an attacker checkout
+    whose origin is a local bare repo holding the forged anchor was accepted.
+    Expected: the gate refuses a repository whose origin is not the canonical
+    URL, a remote given as a path or URL, and lookalike URLs; https, ssh and
+    scp forms of github.com/Parvaz-Jamei/codontrace-genesis (with or without
+    .git, with userinfo) are accepted by the URL check."""
 
+    root, spec, out, repo, pin, anchor = _honest_fail_run(tmp_path, monkeypatch)
+    attacker, attacker_bare, _ = _bare_origin(tmp_path / "attacker")
+    forged = _forge_to_pass(out, spec, anchor)
+    canonical = jr5_commitments.CANONICAL_REMOTE_URL
+    monkeypatch.setattr(jr5_commitments, "CANONICAL_REMOTE_URL", str(attacker_bare))
+    pushed = jr5_commitments.record_and_push(
+        attacker, block=P.OFFICIAL_PILOT_BLOCK, attempt=1, digest=forged, pinned_code_sha=pin, remote="origin"
+    )
+    monkeypatch.setattr(jr5_commitments, "CANONICAL_REMOTE_URL", canonical)
+    side = json.loads(anchor.read_text(encoding="utf-8"))
+    side.update(commitments_tip=pushed["commit"], commitments_rel=pushed["rel"])
+    anchor.write_bytes(P._json_bytes(side))
+    with pytest.raises(ConfigurationError, match="canonical repository"):
+        P.write_pilot_gate(
+            out, anchor=anchor, spec=spec, root=root, commitments_repo=attacker, commitments_remote="origin"
+        )
+    for remote in (str(attacker_bare), "file:///tmp/x", "../evil", "https://evil.example/x"):
+        with pytest.raises(ConfigurationError, match="configured remote name"):
+            jr5_commitments.check_canonical_remote(repo, remote)
+    monkeypatch.setattr(
+        jr5_commitments, "CANONICAL_REMOTE_URL", "https://github.com/Parvaz-Jamei/codontrace-genesis.git"
+    )
+    good = (
+        "https://github.com/Parvaz-Jamei/codontrace-genesis.git",
+        "https://github.com/Parvaz-Jamei/codontrace-genesis",
+        "https://user:token@github.com/Parvaz-Jamei/codontrace-genesis.git",
+        "ssh://git@github.com/Parvaz-Jamei/codontrace-genesis.git",
+        "git@github.com:Parvaz-Jamei/codontrace-genesis.git",
+        "git@github.com:Parvaz-Jamei/codontrace-genesis",
+    )
+    lookalikes = (
+        "https://github.com/Parvaz-Jamei/codontrace-genesis-evil.git",
+        "https://github.com/Parvaz-Jamei/codontrace.git",
+        "https://github.com/Parvaz-Jamei-x/codontrace-genesis.git",
+        "https://github.com.evil.io/Parvaz-Jamei/codontrace-genesis.git",
+        "https://evil.example/Parvaz-Jamei/codontrace-genesis.git",
+        "git@gitlab.com:Parvaz-Jamei/codontrace-genesis.git",
+        str(attacker_bare),
+    )
+    for url in good:
+        _git(attacker, "remote", "set-url", "origin", url)
+        jr5_commitments.check_canonical_remote(attacker, "origin")
+    for url in lookalikes:
+        _git(attacker, "remote", "set-url", "origin", url)
+        with pytest.raises(ConfigurationError, match="canonical repository"):
+            jr5_commitments.check_canonical_remote(attacker, "origin")
+    # A push URL that differs from a canonical fetch URL is refused as well.
+    _git(attacker, "remote", "set-url", "origin", good[0])
+    _git(attacker, "remote", "set-url", "--push", "origin", lookalikes[0])
+    with pytest.raises(ConfigurationError, match="canonical repository"):
+        jr5_commitments.check_canonical_remote(attacker, "origin")
+
+
+def test_t11_a_recreated_branch_or_a_stripped_tip_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Basis: P4 / tester T11 — deleting and recreating jr5/commitments with
+    commitments_tip stripped from the sidecar was accepted: the tip came from
+    attacker-writable run.json or the sidecar and, when absent, there was no
+    ancestry check. Expected: a sidecar without the recorded tip is refused;
+    a tip placed only in run.json is ignored (still refused); after the branch
+    is deleted and recreated with a forged anchor, the honest recorded tip is
+    no longer an ancestor and the gate refuses; the forger's new add commit
+    is not the recorded anchor commit either; and write_commitment_anchor
+    refuses to write a tip (only the record step does)."""
+
+    root, spec, out, repo, pin, anchor = _honest_fail_run(tmp_path, monkeypatch)
+    side = json.loads(anchor.read_text(encoding="utf-8"))
+    honest_tip = side["commitments_tip"]
+    forged = _forge_to_pass(out, spec, anchor)
+    stripped = {k: v for k, v in json.loads(anchor.read_text(encoding="utf-8")).items() if k != "commitments_tip"}
+    anchor.write_bytes(P._json_bytes(stripped))
+    with pytest.raises(ConfigurationError, match="recorded commitments tip"):
+        P.write_pilot_gate(out, anchor=anchor, spec=spec, root=root, commitments_repo=repo, commitments_remote="origin")
+    run_path = out / "run.json"
+    run_info = json.loads(run_path.read_text(encoding="utf-8"))
+    run_info["commitments_tip"] = honest_tip
+    run_path.write_bytes(P._json_bytes(run_info))
+    _rebuild_commitment(out, spec, anchor)
+    with pytest.raises(ConfigurationError, match="recorded commitments tip"):
+        P.write_pilot_gate(out, anchor=anchor, spec=spec, root=root, commitments_repo=repo, commitments_remote="origin")
+    with pytest.raises(ConfigurationError, match="only the record step"):
+        P.write_commitment_anchor(tmp_path / "x.json", forged, commitments_tip=honest_tip)
+    # Delete and recreate the branch on the local bare remote (no ruleset there), forged anchor inside.
+    _git(repo, "push", "origin", "--delete", "jr5/commitments")
+    forged_digest = json.loads((out / "commitment.json").read_text(encoding="utf-8"))["digest"]
+    pushed = jr5_commitments.record_and_push(
+        repo, block=P.OFFICIAL_PILOT_BLOCK, attempt=1, digest=forged_digest, pinned_code_sha=pin, remote="origin"
+    )
+    side = json.loads(anchor.read_text(encoding="utf-8"))
+    side.update(commitments_tip=honest_tip, commitments_rel=pushed["rel"])
+    anchor.write_bytes(P._json_bytes(side))
+    with pytest.raises(ConfigurationError, match="history was rewritten"):
+        P.write_pilot_gate(out, anchor=anchor, spec=spec, root=root, commitments_repo=repo, commitments_remote="origin")
+
+
+def test_anchor_fields_and_history_are_checked_at_the_adding_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Basis: P13 X2/X3 and P1 — the remote anchor's attempt and block fields
+    must be checked even though the path encodes them, and history must be
+    add-only. Expected: an anchor added (once, add-only) at the right path but
+    with a wrong attempt field, or a wrong block field, is refused; a merge
+    commit on the branch is refused; a recorded tip that is not the adding
+    commit is refused."""
+
+    import subprocess
+
+    repo, bare, pin = _bare_origin(tmp_path / "git")
+    monkeypatch.setattr(jr5_commitments, "CANONICAL_REMOTE_URL", str(bare))
+    block = (13201, 13240)
+
+    def plant(name: str, payload: dict, parent: str | None) -> str:
+        work = tmp_path / name
+        if parent is None:
+            _git(repo, "worktree", "add", "--detach", str(work))
+            _git(work, "checkout", "--orphan", f"tmp-{name}")
+            _git(work, "rm", "-rf", "--ignore-unmatch", ".")
+        else:
+            _git(repo, "worktree", "add", "--detach", str(work), parent)
+        rel = jr5_commitments.anchor_rel(block, 1)
+        (work / rel).parent.mkdir(parents=True, exist_ok=True)
+        (work / rel).write_text(json.dumps(payload, sort_keys=True) + "\n", encoding="utf-8")
+        _git(work, "add", rel)
+        _git(work, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-m", "anchor")
+        sha = _git(work, "rev-parse", "HEAD")
+        subprocess.run(
+            ["git", "-C", str(repo), "push", "--force", "origin", f"{sha}:refs/heads/jr5/commitments"],
+            check=True,
+            capture_output=True,
+        )
+        return sha
+
+    base = {"schema": jr5_commitments.ANCHOR_SCHEMA, "digest": "aa" * 32, "pinned_code_sha": pin}
+    wrong_attempt = plant("wa", {**base, "attempt": 2, "block": [13201, 13240]}, None)
+    with pytest.raises(ConfigurationError, match="wrong attempt"):
+        jr5_commitments.verify_remote_anchor(
+            repo, block=block, attempt=1, digest="aa" * 32, remote="origin", recorded_tip=wrong_attempt
+        )
+    wrong_block = plant("wb", {**base, "attempt": 1, "block": [13201, 13239]}, None)
+    with pytest.raises(ConfigurationError, match="wrong seed block"):
+        jr5_commitments.verify_remote_anchor(
+            repo, block=block, attempt=1, digest="aa" * 32, remote="origin", recorded_tip=wrong_block
+        )
+    good = plant("ok", {**base, "attempt": 1, "block": [13201, 13240]}, None)
+    jr5_commitments.verify_remote_anchor(
+        repo, block=block, attempt=1, digest="aa" * 32, remote="origin", recorded_tip=good
+    )
+    with pytest.raises(ConfigurationError, match="not by the recorded anchor commit|not a descendant"):
+        jr5_commitments.verify_remote_anchor(
+            repo, block=block, attempt=1, digest="aa" * 32, remote="origin", recorded_tip=pin
+        )
+    # A merge commit on top of the good anchor.
+    work = tmp_path / "merge"
+    _git(repo, "worktree", "add", "--detach", str(work), good)
+    _git(work, "checkout", "-b", "side")
+    (work / "note").write_text("x\n", encoding="utf-8")
+    _git(work, "add", "note")
+    _git(work, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-m", "side")
+    side_sha = _git(work, "rev-parse", "HEAD")
+    _git(work, "checkout", "--detach", good)
+    _git(work, "-c", "user.email=t@example.com", "-c", "user.name=t", "merge", "--no-ff", "-m", "merge", side_sha)
+    merged = _git(work, "rev-parse", "HEAD")
+    _git(repo, "push", "origin", f"{merged}:refs/heads/jr5/commitments")
+    with pytest.raises(ConfigurationError, match="merge commits"):
+        jr5_commitments.verify_remote_anchor(
+            repo, block=block, attempt=1, digest="aa" * 32, remote="origin", recorded_tip=good
+        )
+
+
+def test_anchor_history_is_add_only_across_all_anchors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Basis: P1 / P4 — history under anchors/ must be add-only (no anchor is
+    modified or deleted, even another block's), the adding commit must touch
+    only its anchor, and recorded_tip is mandatory and must be the adding
+    commit. Expected: an adding commit that also adds another file is refused;
+    modifying or deleting a different anchor later on the branch is refused; a
+    recorded tip that is an earlier ancestor (not the adding commit) is
+    refused; a missing, empty or symbolic recorded tip is refused."""
+
+    import subprocess
+
+    repo, bare, pin = _bare_origin(tmp_path / "git")
+    monkeypatch.setattr(jr5_commitments, "CANONICAL_REMOTE_URL", str(bare))
+    block = (13201, 13240)
+    rel = jr5_commitments.anchor_rel(block, 1)
+    other = jr5_commitments.anchor_rel((14001, 14040), 1)
+    payload = {
+        "schema": jr5_commitments.ANCHOR_SCHEMA,
+        "digest": "aa" * 32,
+        "pinned_code_sha": pin,
+        "attempt": 1,
+        "block": [13201, 13240],
+    }
+    body = json.dumps(payload, sort_keys=True) + "\n"
+
+    def chain(name: str, steps: list[dict[str, str | None]]) -> list[str]:
+        work = tmp_path / name
+        _git(repo, "worktree", "add", "--detach", str(work))
+        _git(work, "checkout", "--orphan", f"tmp-{name}")
+        _git(work, "rm", "-rf", "--ignore-unmatch", ".")
+        shas = []
+        for files in steps:
+            for path, text in files.items():
+                if text is None:
+                    _git(work, "rm", "-q", path)
+                    continue
+                (work / path).parent.mkdir(parents=True, exist_ok=True)
+                (work / path).write_text(text, encoding="utf-8")
+                _git(work, "add", path)
+            _git(work, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-m", "step")
+            shas.append(_git(work, "rev-parse", "HEAD"))
+        subprocess.run(
+            ["git", "-C", str(repo), "push", "--force", "origin", f"{shas[-1]}:refs/heads/jr5/commitments"],
+            check=True,
+            capture_output=True,
+        )
+        return shas
+
+    def verify(tip: object) -> None:
+        jr5_commitments.verify_remote_anchor(
+            repo,
+            block=block,
+            attempt=1,
+            digest="aa" * 32,
+            remote="origin",
+            recorded_tip=tip,  # type: ignore[arg-type]
+        )
+
+    (wide,) = chain("wide", [{rel: body, "extra.txt": "x\n"}])
+    with pytest.raises(ConfigurationError, match="must add only that anchor"):
+        verify(wide)
+    _first, mine, _edit = chain("modify", [{other: "{}\n"}, {rel: body}, {other: '{"x": 1}\n'}])
+    with pytest.raises(ConfigurationError, match="modified or deleted"):
+        verify(mine)
+    _first2, mine2, _gone = chain("delete", [{other: "{}\n"}, {rel: body}, {other: None}])
+    with pytest.raises(ConfigurationError, match="modified or deleted"):
+        verify(mine2)
+    first3, mine3 = chain("clean", [{other: "{}\n"}, {rel: body}])
+    verify(mine3)
+    with pytest.raises(ConfigurationError, match="not by the recorded anchor commit"):
+        verify(first3)
+    for bad in (None, "", "HEAD", "jr5/commitments", mine3[:12]):
+        with pytest.raises(ConfigurationError, match="missing or not a 40-hex"):
+            verify(bad)
+
+
+def test_withheld_dir_is_0700_and_the_gate_rechecks_what_it_wrote(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Basis: P13 X9 / X11 — the withheld directory mode was untested, and the
+    post-write verify_gate_result inside write_pilot_gate could be removed
+    unnoticed. Expected: withheld/ is mode 0700 after an official run; if the
+    gate manifest written by write_pilot_gate disagrees with result.json,
+    write_pilot_gate itself raises."""
+
+    import math
+    import stat
+
+    root, spec, out, repo, pin = _official_stub_env(tmp_path, monkeypatch, log_w=math.log(2.0))
+    anchor = tmp_path / "sidecar.anchor.json"
+    P.run_pilot(
+        out,
+        root=root,
+        spec=spec,
+        anchor=anchor,
+        commitments_repo=repo,
+        commitments_remote="origin",
+        pinned_code_sha=pin,
+    )
+    assert stat.S_IMODE((out / "withheld").stat().st_mode) == 0o700
+    real = P._write_gate_manifest
+
+    def _skewed(out_dir, *, result, commitment):
+        body = real(out_dir, result=result, commitment=commitment)
+        body["result_sha256"] = "0" * 64
+        (out_dir / P.GATE_MANIFEST_NAME).write_bytes(P._json_bytes(body))
+        return body
+
+    monkeypatch.setattr(P, "_write_gate_manifest", _skewed)
+    with pytest.raises(ConfigurationError, match="gate manifest"):
+        P.write_pilot_gate(out, anchor=anchor, spec=spec, root=root, commitments_repo=repo, commitments_remote="origin")
+
+
+def test_a_substring_test_id_or_dated_before_the_pilot_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Basis: N2 / P13 C6 — the defect entry must name the exact pytest node id,
+    be dated after the official pilot, and record a pre-fix fail sha and a
+    post-fix pass sha. Expected: 'the', 'e' and 'test_' are refused; a strict
+    prefix or a strict substring of a logged node id is refused (kills a true
+    substring-match mutant); a pre-pilot dated entry is refused; the exact
+    node id in a post-pilot entry is found."""
+
+    monkeypatch.setattr(P, "e1_instrument_failure_recorded", lambda root=None: False)
     node = "tests/test_jr5_realised_w_pilot.py::test_a_known_engine_defect"
     pre = "a" * 40
     post = "b" * 40
     official = list(range(13201, 13241))
-    # Substring: 'the' must not pass against the real log or a temp entry.
     assert P.engine_defect_entry_names_test(None, "the") is False
     assert P.engine_defect_entry_names_test(None, "e") is False
     assert P.engine_defect_entry_names_test(None, "test_") is False
     with pytest.raises(ConfigurationError, match="post-pilot engine-defect|exact test id"):
-        P.require_official_pilot_attempt(tmp_path, official, rerun_after_fix="the", tester_approval="R54")
+        P.require_official_pilot_attempt(tmp_path, official, rerun_after_fix="the", tester_approval="a" * 40)
     early = tmp_path / "early"
     _defect_log(early, node, pre, post, day="2026-11-28")
-    with pytest.raises(ConfigurationError, match="post-pilot engine-defect|exact test id"):
-        P.require_official_pilot_attempt(early, official, rerun_after_fix=node, tester_approval=str(early / "ok.txt"))
+    assert P.official_engine_defect_entry(early, node) is None
     late = tmp_path / "late"
     _defect_log(late, node, pre, post, day="2026-12-01")
-    approval = late / "tester-approval.txt"
-    approval.write_text("reviewed\n", encoding="utf-8")
-    with pytest.raises(ConfigurationError, match="40-hex commit"):
-        P.require_official_pilot_attempt(late, official, rerun_after_fix=node, tester_approval="R54")
-    P.require_official_pilot_attempt(late, official, rerun_after_fix=node, tester_approval=str(approval))
-    # A reviewed commit sha of this checkout is also accepted.
-    head = (
-        __import__("subprocess")
-        .run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True, capture_output=True, text=True)
-        .stdout.strip()
+    found = P.official_engine_defect_entry(late, node)
+    assert found is not None and found["test_id"] == node and (found["pre"], found["post"]) == (pre, post)
+    # C6: a node id that is a strict substring of the logged one (same file, shorter name) is not that test.
+    assert P.official_engine_defect_entry(late, "tests/test_jr5_realised_w_pilot.py::test_a_known_engine") is None
+    assert P.official_engine_defect_entry(late, "test_jr5_realised_w_pilot.py::test_a_known_engine_defect") is None
+    assert P.official_engine_defect_entry(late, node + "_more") is None
+
+
+def _approval_repo(tmp: Path, node: str, entry_sha: str, *, record: bool = True, launch: bool = True) -> dict[str, str]:
+    """A small repository with pre-fix, post-fix, tester-approval and launch commits."""
+
+    import subprocess
+
+    repo = _git_init(tmp / "approval-repo")
+
+    def commit(msg: str) -> str:
+        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-m", msg], check=True, capture_output=True)
+        return subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    test_file, _, name = node.partition("::")
+    (repo / test_file).parent.mkdir(parents=True, exist_ok=True)
+    (repo / "engine.py").write_text("BROKEN = True\n", encoding="utf-8")
+    pre = commit("engine defect present")
+    (repo / "engine.py").write_text("BROKEN = False\n", encoding="utf-8")
+    (repo / test_file).write_text(f"def {name}():\n    assert True\n", encoding="utf-8")
+    post = commit("engine fix and its test")
+    rec = repo / "docs" / "reviews" / "jr5" / "engine-defect-approval.md"
+    rec.parent.mkdir(parents=True, exist_ok=True)
+    body = f"- Approved engine defect test: {node}\n- Defect entry sha256: {entry_sha}\n" if record else "notes\n"
+    rec.write_text(body, encoding="utf-8")
+    approval = commit("tester approval")
+    if not launch:
+        return {"repo": str(repo), "pre": pre, "post": post, "approval": approval, "head": approval}
+    (repo / "launch.txt").write_text("launch\n", encoding="utf-8")
+    head = commit("launched code")
+    return {"repo": str(repo), "pre": pre, "post": post, "approval": approval, "head": head}
+
+
+def test_tester_approval_must_be_a_reviewed_commit_with_a_record(tmp_path: Path) -> None:
+    """Basis: P6 — check_tester_approval accepted HEAD, README.md and /etc/hostname.
+    Expected: a path (README.md, /etc/hostname), free text, HEAD, a commit that
+    adds no tester record, a record naming another digest, and a pre/post pair
+    in the wrong order are each refused; the commit that adds a tester record
+    naming the exact node id and the defect entry's sha256, with pre an
+    ancestor of post and post containing the test, is accepted."""
+
+    node = "tests/test_engine_fix.py::test_the_engine_defect_is_fixed"
+    entry_sha = "e" * 64
+    good = _approval_repo(tmp_path / "good", node, entry_sha)
+    repo = good["repo"]
+    entry = {"test_id": node, "pre": good["pre"], "post": good["post"], "entry_sha256": entry_sha}
+    for bad in ("README.md", "/etc/hostname", str(ROOT / "README.md"), "R54", good["head"]):
+        with pytest.raises(ConfigurationError, match="40-hex|precedes|tester record"):
+            P.check_tester_approval(bad, test_id=node, entry=entry, repo=repo)
+    P.check_tester_approval(good["approval"], test_id=node, entry=entry, repo=repo)
+    with pytest.raises(ConfigurationError, match="tester record"):
+        P.check_tester_approval(good["approval"], test_id=node, entry={**entry, "entry_sha256": "f" * 64}, repo=repo)
+    with pytest.raises(ConfigurationError, match="tester record"):
+        P.check_tester_approval(good["pre"], test_id=node, entry=entry, repo=repo)
+    swapped = {**entry, "pre": good["post"], "post": good["pre"]}
+    with pytest.raises(ConfigurationError, match="pre-fix sha must precede"):
+        P.check_tester_approval(good["approval"], test_id=node, entry=swapped, repo=repo)
+    with pytest.raises(ConfigurationError, match="must be commits"):
+        P.check_tester_approval(good["approval"], test_id=node, entry={**entry, "pre": "a" * 40}, repo=repo)
+    bare = _approval_repo(tmp_path / "norecord", node, entry_sha, record=False)
+    with pytest.raises(ConfigurationError, match="tester record"):
+        P.check_tester_approval(bare["approval"], test_id=node, entry=entry, repo=bare["repo"])
+    # A valid tester record whose commit is HEAD itself (not yet reviewed into the launch).
+    at_head = _approval_repo(tmp_path / "athead", node, entry_sha, launch=False)
+    head_entry = {**entry, "pre": at_head["pre"], "post": at_head["post"]}
+    with pytest.raises(ConfigurationError, match="precedes the launched code"):
+        P.check_tester_approval(at_head["approval"], test_id=node, entry=head_entry, repo=at_head["repo"])
+    # A 40-hex string that is not a commit.
+    with pytest.raises(ConfigurationError, match="not a commit"):
+        P.check_tester_approval("c" * 40, test_id=node, entry=entry, repo=repo)
+
+
+def test_an_official_attempt_two_rechecks_its_approval_and_contiguity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Basis: P2 — attempt 2 needs the engine-defect entry and a verified tester
+    approval, and the official anchors must run 1..attempt with no gap.
+    Expected: with one declared run, attempt 2 whose run.json carries an
+    unverifiable approval (README.md) is refused at the gate binding even when
+    a defect entry exists; attempt 2 with no approval is refused; an attempt-2
+    anchor without an attempt-1 anchor is refused as not contiguous."""
+
+    monkeypatch.setattr(P, "e1_instrument_failure_recorded", lambda root=None: False)
+    monkeypatch.setattr(P, "official_pilot_run_count", lambda root=None: 1)
+    node = "tests/test_engine_fix.py::test_the_engine_defect_is_fixed"
+    entry = {"test_id": node, "pre": "a" * 40, "post": "b" * 40, "entry_sha256": "e" * 64}
+    monkeypatch.setattr(P, "official_engine_defect_entry", lambda root, test_id: entry)
+    with pytest.raises(ConfigurationError, match="40-hex"):
+        P.check_official_attempt_binding({"rerun_after_fix": node, "tester_approval": "README.md"}, 2)
+    with pytest.raises(ConfigurationError, match="engine-defect entry and the tester approval"):
+        P.check_official_attempt_binding({"rerun_after_fix": node}, 2)
+    calls: list[str] = []
+    monkeypatch.setattr(P, "check_tester_approval", lambda approval, **kw: calls.append(approval))
+    P.check_official_attempt_binding({"rerun_after_fix": node, "tester_approval": "d" * 40}, 2)
+    assert calls == ["d" * 40]
+    # Contiguity: only attempt-2 is anchored for the block.
+    monkeypatch.setattr(P, "check_official_attempt_binding", lambda run_info, attempt: None)
+    monkeypatch.setattr(P, "verify_remote_anchor", lambda *a, **k: {"digest": "x"})
+    monkeypatch.setattr(P, "remote_attempts", lambda *a, **k: [2])
+    run_info = {"seeds": list(range(13201, 13241)), "attempt": 2}
+    from types import SimpleNamespace
+
+    spec = SimpleNamespace(seeds=())  # only consulted when run.json has no seeds
+    with pytest.raises(ConfigurationError, match="not contiguous"):
+        P.verify_official_remote_anchor(
+            run_info,
+            spec,
+            "x",
+            commitments_repo="/nonexistent",
+            commitments_remote="origin",
+            commitments_branch=P.COMMITMENTS_BRANCH,
+            recorded_tip="f" * 40,
+            required=True,
+        )
+    monkeypatch.setattr(P, "remote_attempts", lambda *a, **k: [1, 2])
+    assert P.verify_official_remote_anchor(
+        run_info,
+        spec,
+        "x",
+        commitments_repo="/nonexistent",
+        commitments_remote="origin",
+        commitments_branch=P.COMMITMENTS_BRANCH,
+        recorded_tip="f" * 40,
+        required=True,
+    ) == {"digest": "x"}
+
+
+def test_a_second_run_with_a_verified_approval_reaches_the_rerun_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Basis: P2 / P6 — attempt 2 needs the engine-defect entry and a verified
+    tester approval. Expected (before the E1 decision): with the pinned
+    checkout replaced by a repository that holds a post-pilot defect entry and
+    a tester record, the launch rule accepts the reviewed approval commit and
+    refuses a file path."""
+
+    import subprocess
+
+    node = "tests/test_engine_fix.py::test_the_engine_defect_is_fixed"
+    log_root = tmp_path / "log"
+    stage = _git_init(log_root)
+    pre_holder = _approval_repo(tmp_path / "shas", node, "0" * 64)
+    # Build the real repo: defect entry names the shas of a fresh history.
+    work = pre_holder["repo"]
+    _defect_log(Path(work), node, pre_holder["pre"], pre_holder["post"], day="2026-12-01")
+    monkeypatch.setattr(P, "PINNED_CHECKOUT_ROOT", Path(work))
+    entry = P.official_engine_defect_entry(None, node)
+    assert entry is not None
+    rec = Path(work) / "docs" / "reviews" / "jr5" / "second.md"
+    rec.write_text(
+        f"- Approved engine defect test: {node}\n- Defect entry sha256: {entry['entry_sha256']}\n", encoding="utf-8"
     )
-    P.require_official_pilot_attempt(late, official, rerun_after_fix=node, tester_approval=head)
+    subprocess.run(["git", "-C", work, "add", "-A"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", work, "commit", "-m", "tester approval of the logged entry"], check=True)
+    approval = subprocess.run(
+        ["git", "-C", work, "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+    (Path(work) / "after.txt").write_text("x\n", encoding="utf-8")
+    subprocess.run(["git", "-C", work, "add", "-A"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", work, "commit", "-m", "launched code"], check=True, capture_output=True)
+    monkeypatch.setattr(P, "official_pilot_run_count", lambda root=None: 1)
+    official = list(range(13201, 13241))
+    assert P.e1_instrument_failure_recorded() is False
+    P.require_official_pilot_attempt(None, official, rerun_after_fix=node, tester_approval=approval)
+    with pytest.raises(ConfigurationError, match="40-hex"):
+        P.require_official_pilot_attempt(None, official, rerun_after_fix=node, tester_approval=str(rec))
+    assert stage.is_dir()
+
+
+def test_no_official_attempt_runs_after_the_e1_instrument_failure_entry(tmp_path: Path) -> None:
+    """Basis: P7 — DEVIATIONS 2026-12-05 records E1 as an instrument failure and
+    says there is no rerun on 13201-13240. Expected: the real log is detected;
+    any official seed (full block, subset, single seed) is refused at launch
+    even with a defect entry and approval, and the gate's attempt binding
+    refuses every attempt number."""
+
+    assert P.e1_instrument_failure_recorded() is True
+    node = "tests/test_jr5_realised_w_pilot.py::test_a_known_engine_defect"
+    late = tmp_path / "late"
+    _defect_log(late, node, "a" * 40, "b" * 40, day="2026-12-01")
+    for seeds in (list(range(13201, 13241)), list(range(13201, 13211)), [13240]):
+        with pytest.raises(ConfigurationError, match="instrument failure"):
+            P.require_official_pilot_attempt(late, seeds, rerun_after_fix=node, tester_approval="a" * 40)
+    for attempt in (1, 2, 7):
+        with pytest.raises(ConfigurationError, match="instrument failure"):
+            P.check_official_attempt_binding({"seeds": [13201], "attempt": attempt}, attempt)
+    # Seeds outside the official block are not affected by the E1 decision.
+    P.require_official_pilot_attempt(late, [20001], rerun_after_fix=None, tester_approval=None)
 
 
 def test_a_third_official_run_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     """Basis: N7 M5 — a mutant that raises only when count >= 3 must still be
-    killed. Expected: when official_pilot_run_count returns 2, any official
-    seed is refused as a third run."""
+    killed. Expected (before the E1 decision): when official_pilot_run_count
+    returns 2, any official seed is refused as a third run."""
 
+    monkeypatch.setattr(P, "e1_instrument_failure_recorded", lambda root=None: False)
     monkeypatch.setattr(P, "official_pilot_run_count", lambda root=None: 2)
     with pytest.raises(ConfigurationError, match="already been run twice"):
         P.require_official_pilot_attempt(ROOT, [13201], rerun_after_fix="tests/x.py::t", tester_approval="a" * 40)
@@ -939,3 +1641,196 @@ def test_withheld_files_are_mode_0600(tmp_path: Path, monkeypatch: pytest.Monkey
     assert files
     for path in files:
         assert (path.stat().st_mode & 0o777) == 0o600
+
+
+def _main_pilot_check(argv: list[str]) -> dict:
+    """Run the main launcher's pilot-check program in this process (same module objects)."""
+
+    import contextlib
+    import io
+
+    sys.path.insert(0, str(SCRIPTS))
+    import jr5_launch_main as M
+
+    saved = sys.argv
+    buf = io.StringIO()
+    try:
+        sys.argv = ["pilot-check", *argv]
+        with contextlib.redirect_stdout(buf):
+            exec(compile(M.PILOT_CHECK_SCRIPT, "pilot-check", "exec"), {"__name__": "pilot_check"})
+    finally:
+        sys.argv = saved
+    return json.loads(buf.getvalue())
+
+
+def _main_check_argv(result: Path, run: Path, anchor: Path, repo: Path) -> list[str]:
+    sys.path.insert(0, str(SCRIPTS))
+    import jr5_launch_main as M
+
+    return [
+        str(ROOT),
+        str(result),
+        M.LOCKED_PLAN_DIGEST,
+        M.PINNED_DESIGN_DIGEST,
+        str(M.PILOT_BLOCK[0]),
+        str(M.PILOT_BLOCK[1]),
+        str(run),
+        str(anchor),
+        str(repo),
+        M.COMMITMENTS_REMOTE,
+    ]
+
+
+def test_end_to_end_launcher_queue_gate_and_main_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Basis: P5 — the queue gate and the main launcher passed no commitments
+    repository or remote, so a genuine official pass could never reach the main
+    run. Expected, with a local bare remote standing in for the canonical one:
+    an official passing stub run records its anchor; the queue's gate command
+    carries --commitments-repo <pinned checkout> --commitments-remote origin and
+    the gate CLI accepts it (outcome pass); the main launcher's pilot check, run
+    with the commitments repository and remote, verifies the result and reports
+    passed=True; and the main launcher passes those two arguments to
+    verify_pilot_result."""
+
+    import contextlib
+    import io
+    import math
+    import shutil
+    import subprocess
+
+    sys.path.insert(0, str(SCRIPTS))
+    import genesis_queue as Q
+    import jr5_launch_main as M
+    import jr5_pilot_gate as G
+
+    root, spec, out, repo, pin = _official_stub_env(tmp_path, monkeypatch, log_w=math.log(2.0))
+    sidecar = tmp_path / "sidecar.anchor.json"
+    P.run_pilot(
+        out,
+        root=root,
+        spec=spec,
+        anchor=sidecar,
+        commitments_repo=repo,
+        commitments_remote="origin",
+        pinned_code_sha=pin,
+    )
+    q = Q.Queue(tmp_path / "home", tmp_path / "desk", Path(sys.executable), out, tmp_path / "pl.log")
+    shutil.copy(sidecar, q.state / "commitment.anchor.json")
+    seen: list[list[str]] = []
+
+    def _fake_run(cmd, **kwargs):
+        seen.append(list(cmd))
+        argv = list(cmd[2:])
+        # The queue's pinned checkout is this repository; the stand-in origin is the local bare repo.
+        i = argv.index("--commitments-repo")
+        argv[i + 1] = str(repo)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = G.main(argv)
+        return subprocess.CompletedProcess(cmd, code, buf.getvalue(), "")
+
+    # Replace only the queue module's view of subprocess; git calls inside the gate stay real.
+    monkeypatch.setattr(Q, "subprocess", __import__("types").SimpleNamespace(run=_fake_run))
+    monkeypatch.setattr(Q.Queue, "env", lambda self, root: {})
+    q.stage_gate()
+    cmd = seen[0]
+    assert cmd[cmd.index("--commitments-repo") + 1] == str(Path(Q.__file__).resolve().parents[1])
+    assert cmd[cmd.index("--commitments-remote") + 1] == "origin"
+    gate = json.loads(q.marker("pilot_gate").read_text(encoding="utf-8"))
+    assert gate["outcome"] == "pass"
+    data = _main_pilot_check(_main_check_argv(out / "result.json", out, sidecar, repo))
+    assert all(data["checks"].values()) and data["passed"] is True and data["adopted"] is False
+    captured: dict = {}
+
+    def _capture(*args, **kwargs):
+        captured.update(kwargs)
+        raise RuntimeError("stop after capture")
+
+    monkeypatch.setattr(M, "verify_pilot_result", _capture)
+    monkeypatch.setattr(M.C, "check_checkout", lambda root, sha: sha)
+    monkeypatch.setattr(M.C, "build_distshim", lambda root, state: tmp_path)
+    monkeypatch.setattr(M.C, "runner_env", lambda root, shim: {})
+    monkeypatch.setattr(M.C, "check_provenance", lambda root, python, env: {"file": "x", "version": "y"})
+    code = M.main(
+        [
+            "--root",
+            str(tmp_path),
+            "--sha",
+            "0" * 40,
+            "--out",
+            str(tmp_path / "o"),
+            "--progress",
+            str(tmp_path / "l.log"),
+            "--state",
+            str(tmp_path / "s"),
+            "--i-have-owner-approval",
+            "--genesis-announced",
+            "--pilot-result",
+            str(out / "result.json"),
+            "--pilot-anchor",
+            str(sidecar),
+            "--plan",
+            str(tmp_path / "plan.json"),
+            "--runner-module",
+            "x",
+        ]
+    )
+    assert code != 0
+    assert captured["commitments_repo"] == tmp_path.resolve()
+    assert captured["commitments_remote"] == "origin"
+
+
+def test_the_main_launcher_refuses_a_self_digested_forged_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Basis: P5 / mutant X13 — the main launcher must re-verify result.json
+    against the manifest, the commitment and the remote anchor, not only its
+    self-digest. Expected: an honest official FAIL whose result.json is edited
+    to a pass, with the result digest recomputed so every string check of the
+    pilot-check program holds, is refused by the main launcher's check."""
+
+    import math
+
+    from codontrace.genesis.canonical import canonical_digest
+
+    root, spec, out, repo, _pin, anchor = _honest_fail_run(tmp_path, monkeypatch)
+    result_path = out / "result.json"
+    result = json.loads(result_path.read_text(encoding="utf-8"))
+    result["pilot_passed"] = True
+    result["cell"]["passed"] = True
+    body = {k: v for k, v in result.items() if k != "digest"}
+    result["digest"] = canonical_digest(body, prefix="jr5_realised_w_pilot_result")
+    result_path.write_bytes(P._json_bytes(result))
+    assert math.isfinite(len(result["cell"]))
+    with pytest.raises(ConfigurationError, match="gate manifest|recomputation"):
+        _main_pilot_check(_main_check_argv(result_path, out, anchor, repo))
+
+
+def test_an_official_run_binds_the_pinned_sha_to_the_checkout_head(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Basis: P14 — pinned_code_sha came from the CLI and was checked only for
+    format. Expected: an official run whose --pinned-code-sha differs from the
+    checkout HEAD, or that omits it, is refused before any seed runs; the
+    launcher passes the checked HEAD (which check_checkout requires to equal
+    --sha, the pinned commit) as --pinned-code-sha."""
+
+    import math
+
+    root, spec, out, repo, pin = _official_stub_env(tmp_path, monkeypatch, log_w=math.log(2.0))
+    anchor = tmp_path / "sidecar.anchor.json"
+    for given in ("c" * 40, None):
+        with pytest.raises(ConfigurationError, match="equal to the checkout HEAD"):
+            P.run_pilot(
+                out,
+                root=root,
+                spec=spec,
+                anchor=anchor,
+                commitments_repo=repo,
+                commitments_remote="origin",
+                pinned_code_sha=given,
+            )
+    assert not (out / "run.json").exists()
+    text = (SCRIPTS / "jr5_launch_pilot.py").read_text(encoding="utf-8")
+    assert '"--pinned-code-sha",\n            head,' in text
+    assert "head = C.check_checkout(root, args.sha)" in text

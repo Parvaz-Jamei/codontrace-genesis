@@ -83,6 +83,8 @@ ACCEPTED_LOG_CHECKPOINTS: tuple[tuple[int, str], ...] = (
     (33734, "d5b7d2c7dd2334674fdddc6424391963eebdc8fb3883bd64d9601135926054a9"),
     # Through the 2026-12-05 entry recording E1 as an instrument failure.
     (37916, "15cdab6def2afd80a869d04cace26995b45c581ca99ae9f767d0a496d07da2f7"),
+    # Through the 2026-12-05 addendum to the instrument-failure entry.
+    (41627, "9de23313238d11c84877b3b08a8c03a54851c39aff1e6e2499ca564b1f1e1f6a"),
 )
 
 

@@ -23,6 +23,8 @@ mkdir -p "$HOME_Q"
 if [ ! -d "$HOME_Q/repo/.git" ]; then git clone -q "$REPO_URL" "$HOME_Q/repo"; fi
 git -C "$HOME_Q/repo" fetch -q origin
 python3 "$PIN_TOOL" verify-commit "$HOME_Q/repo" "$LAUNCHERS_SHA" >/dev/null
+# Only a pin that reviewed, merged main contains may run.
+python3 "$PIN_TOOL" verify-reviewed "$HOME_Q/repo" "$LAUNCHERS_SHA" >/dev/null
 WT="$HOME_Q/worktrees/launchers-${LAUNCHERS_SHA:0:12}"
 if [ ! -d "$WT/.git" ] && [ ! -f "$WT/.git" ]; then
   mkdir -p "$HOME_Q/worktrees"

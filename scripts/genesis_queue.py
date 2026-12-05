@@ -55,6 +55,7 @@ import jr5_launch_common as C  # noqa: E402
 
 REPO_URL = "https://github.com/Parvaz-Jamei/codontrace-genesis.git"
 PILOT_SHA = "d5c1a3a626549c0a9f131849a26f1e439c78f5e2"
+COMMITMENTS_REMOTE = "origin"
 # Gate code is this checkout (the package branch), not a pre-commitment sha.
 STAGES = ("pilot", "pilot_gate", "main_run", "tier0_gates", "tier1_benchmark_smoke", "tier2_full_suite")
 BANNED_STAGES = frozenset(
@@ -183,6 +184,9 @@ class Queue:
                 self.live.write("FAILED stage=pilot_gate missing_anchor")
                 raise SystemExit(2)
             cmd.extend(["--anchor", str(anchor)])
+            # The gate compares the digest to jr5/commitments on the canonical
+            # remote, read through this pinned checkout's origin.
+            cmd.extend(["--commitments-repo", str(script_root), "--commitments-remote", COMMITMENTS_REMOTE])
         r = subprocess.run(
             cmd,
             capture_output=True,

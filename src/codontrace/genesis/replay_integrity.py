@@ -10,6 +10,7 @@ object that cannot by itself grant scientific claims.
 from __future__ import annotations
 
 import ast
+import hashlib
 import pkgutil
 from dataclasses import dataclass
 from importlib import import_module, invalidate_caches
@@ -1444,7 +1445,7 @@ def codontrace_package_root() -> Path:
     return Path(package_file).resolve().parent
 
 
-_TreeStamp = tuple[tuple[str, int, int], ...]
+_TreeStamp = tuple[tuple[str, int, str], ...]
 _DIGEST_PATH_CACHE: dict[Path, tuple[_TreeStamp, frozenset[str]]] = {}
 _IMPORT_PACKAGE_CACHE: dict[
     tuple[str, ...], tuple[tuple[tuple[str, _TreeStamp], ...], tuple[str, ...]]
@@ -1452,22 +1453,24 @@ _IMPORT_PACKAGE_CACHE: dict[
 
 
 def _python_tree_fingerprint(root: Path) -> _TreeStamp:
-    """Sorted (relative path, mtime_ns, size) of ``*.py`` files under ``root``.
+    """Sorted (relative path, byte length, blake2b hex digest) of ``*.py`` files under ``root``.
 
     The stamp is the process-cache key for the AST scan and the package walk,
     so a file added, removed, or rewritten under an otherwise unchanged root
-    or ``__path__`` entry is a cache miss. ``FULL_RESTORE`` files are skipped,
+    or ``__path__`` entry is a cache miss, including a same-size rewrite
+    whose mtime does not change. ``FULL_RESTORE`` files are skipped,
     matching ``public_digest_dataclass_paths``. A missing directory yields an
     empty stamp.
     """
 
     if not root.is_dir():
         return ()
-    entries: list[tuple[str, int, int]] = []
+    entries: list[tuple[str, int, str]] = []
     for path in root.rglob("*.py"):
         if path.is_file() and "FULL_RESTORE" not in path.name:
-            stat = path.stat()
-            entries.append((str(path.relative_to(root)), stat.st_mtime_ns, stat.st_size))
+            data = path.read_bytes()
+            digest = hashlib.blake2b(data, digest_size=16).hexdigest()
+            entries.append((str(path.relative_to(root)), len(data), digest))
     return tuple(sorted(entries))
 
 
@@ -1478,9 +1481,10 @@ def public_digest_dataclass_paths(package_root: Path) -> set[str]:
     ``__init__.py``). Raises ``FileNotFoundError`` if that tree contains no
     Python files, so a wrong path cannot produce an empty set and a silent pass.
     A successful scan is cached in this process for the resolved root together
-    with the tree fingerprint (relative path, mtime_ns, size of each ``*.py``
-    file). A copy is returned so callers cannot mutate the cache. Failed scans
-    are not cached. A later change to the tree is a cache miss.
+    with the tree fingerprint (relative path, byte length, and blake2b digest
+    of each ``*.py`` file). A copy is returned so callers cannot mutate the
+    cache. Failed scans are not cached. A later change to the tree, including
+    a same-size rewrite, is a cache miss.
     """
 
     root = package_root.resolve()
@@ -1553,7 +1557,8 @@ def import_codontrace_package() -> tuple[str, ...]:
     both by the explicit import loop and by ``onerror``). A successful walk
     is cached in this process for the current ``codontrace.__path__`` together
     with the tree fingerprint of each path entry. A changed path, or a file
-    added, removed, or rewritten under an unchanged path, is walked again.
+    added, removed, or rewritten under an unchanged path, is walked again,
+    including a same-size rewrite whose mtime does not change.
     ``importlib.invalidate_caches`` runs on a miss so a newly written module
     is visible to the finders.
     """

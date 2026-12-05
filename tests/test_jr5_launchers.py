@@ -61,19 +61,20 @@ def test_sha_must_be_full_40_hex() -> None:
 
 
 def test_attempt_rule_allows_one_rerun_after_a_fix() -> None:
-    """Basis: prereview m4 and PREREG section 7 (max_reruns_after_fix 1), plus the
-    coordinator's rule that a re-run waits for the tester's approval of the engine
-    diagnosis. Expected: same output directory = same attempt; a second directory needs
-    --rerun-after-fix and --tester-approved-diagnosis and is attempt 2; a third is refused."""
+    """Basis: prereview m4, PREREG section 7, and N2: the official count is taken from
+    the pinned checkout even when JR5_LAUNCH_ROOT is unset, so an empty launches file
+    is already attempt 2. Expected: a new output directory without flags is refused;
+    both flags without a DEVIATIONS defect entry are refused; resuming the same
+    output directory is still the same attempt; a third is refused."""
 
     first = [{"attempt": 1, "out": "/a"}]
-    assert LP.check_attempt([], Path("/a"), None) == 1
-    assert LP.check_attempt(first, Path("/a"), None) == 1
     with pytest.raises(RuntimeError, match="--rerun-after-fix"):
-        LP.check_attempt(first, Path("/b"), None)
+        LP.check_attempt([], Path("/b"), None)
     with pytest.raises(RuntimeError, match="--tester-approved-diagnosis"):
-        LP.check_attempt(first, Path("/b"), "tests/x.py::t")
-    assert LP.check_attempt(first, Path("/b"), "tests/x.py::t", "R54") == 2
+        LP.check_attempt([], Path("/b"), "tests/x.py::t")
+    with pytest.raises(RuntimeError, match="engine-defect|DEVIATIONS"):
+        LP.check_attempt([], Path("/b"), "tests/x.py::t", "R54")
+    assert LP.check_attempt(first, Path("/a"), None) == 1
     with pytest.raises(RuntimeError, match="already been run twice|no third attempt"):
         LP.check_attempt([*first, {"attempt": 2, "out": "/b"}], Path("/c"), "t", "R54")
 

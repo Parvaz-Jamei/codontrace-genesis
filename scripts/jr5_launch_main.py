@@ -54,7 +54,11 @@ INVARIANCE_SEEDS = (20001, 20002, 20003, 20004)
 PILOT_CHECK_SCRIPT = r"""
 import hashlib, json, sys
 from pathlib import Path
-from codontrace.campaigns.jr5_realised_w_pilot import FIT_IMPLEMENTATION_SHA256, PRECOMMITMENT_GATE_DIGEST
+from codontrace.campaigns.jr5_realised_w_pilot import (
+    FIT_IMPLEMENTATION_SHA256,
+    PRECOMMITMENT_GATE_DIGEST,
+    verify_gate_result,
+)
 from codontrace.genesis.canonical import canonical_digest
 root, path = Path(sys.argv[1]), Path(sys.argv[2])
 r = json.loads(path.read_text(encoding="utf-8"))
@@ -62,11 +66,15 @@ body = {k: v for k, v in r.items() if k != "digest"}
 fit = root / "tests" / "_jr5_e1_fit.py"
 fit_sha = "sha256:" + hashlib.sha256(fit.read_bytes()).hexdigest() if fit.is_file() else ""
 adopted = r.get("adopted") is True or r.get("schema") == "jr5_realised_w_pilot_precommitment_gate"
+run_dir = Path(sys.argv[7]) if len(sys.argv) > 7 and sys.argv[7] else path.parent
+anchor = Path(sys.argv[8]) if len(sys.argv) > 8 and sys.argv[8] else None
+c_repo = sys.argv[9] if len(sys.argv) > 9 and sys.argv[9] else None
+c_remote = sys.argv[10] if len(sys.argv) > 10 and sys.argv[10] else None
 ok = {
     "schema": r.get("schema") in ("jr5_realised_w_pilot_result_v1", "jr5_realised_w_pilot_precommitment_gate"),
     "digest": (
         (not adopted and r.get("digest") == canonical_digest(body, prefix="jr5_realised_w_pilot_result"))
-        or (adopted and (r.get("digest") == PRECOMMITMENT_GATE_DIGEST or str(r.get("digest","")).endswith(PRECOMMITMENT_GATE_DIGEST.split(":",1)[1])))
+        or (adopted and r.get("digest") == PRECOMMITMENT_GATE_DIGEST)
     ),
     "plan": adopted or r.get("prereg_plan_digest") == sys.argv[3],
     "design": adopted or r.get("design_digest") == sys.argv[4],
@@ -74,7 +82,19 @@ ok = {
     "not_confirmatory": adopted or (r.get("confirmatory") is False and r.get("enters_claims") is False),
     "commitment_or_adopted": adopted or isinstance(r.get("commitment"), str),
     "analysis_script": adopted or r.get("fit_sha256") == FIT_IMPLEMENTATION_SHA256 or r.get("fit_sha256") == fit_sha,
+    "artefacts": True,
 }
+if not adopted:
+    if anchor is None:
+        raise SystemExit("an external commitment anchor is required to use the pilot result")
+    verify_gate_result(
+        run_dir,
+        anchor=anchor,
+        result_path=path,
+        commitments_repo=c_repo,
+        commitments_remote=c_remote,
+    )
+    ok["artefacts"] = True
 passed = False if adopted else (r.get("pilot_passed") is True and r.get("cell", {}).get("passed") is True)
 print(json.dumps({"checks": ok, "passed": passed, "adopted": adopted}))
 """
@@ -96,8 +116,23 @@ def file_hashes(directory: Path) -> dict[str, str]:
     }
 
 
-def verify_pilot_result(root: Path, python: Path, env: dict[str, str], result: Path) -> None:
-    """Raise unless the pilot result is intact, from this protocol, and passed."""
+def verify_pilot_result(
+    root: Path,
+    python: Path,
+    env: dict[str, str],
+    result: Path,
+    *,
+    run_dir: Path | None = None,
+    anchor: Path | None = None,
+    commitments_repo: Path | None = None,
+    commitments_remote: str | None = None,
+) -> None:
+    """Raise unless the pilot result is intact, from this protocol, and passed.
+
+    A non-adopted result is re-checked against the run manifest, the
+    withheld-fit commitment and the external anchor. Anything missing is a
+    failure.
+    """
 
     if not result.is_file():
         raise RuntimeError(f"no pilot result at {result}; no confirmatory seed runs before the pilot passes.")
@@ -112,6 +147,10 @@ def verify_pilot_result(root: Path, python: Path, env: dict[str, str], result: P
             PINNED_DESIGN_DIGEST,
             str(PILOT_BLOCK[0]),
             str(PILOT_BLOCK[1]),
+            str(run_dir.resolve()) if run_dir is not None else "",
+            str(anchor.resolve()) if anchor is not None else "",
+            str(commitments_repo.resolve()) if commitments_repo is not None else "",
+            commitments_remote or "",
         ],
         capture_output=True,
         text=True,
@@ -372,6 +411,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--python", type=Path, default=Path(sys.executable))
     p.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
     p.add_argument("--pilot-result", type=Path, help="verified realised-w pilot result.json")
+    p.add_argument("--pilot-run", type=Path, help="pilot output directory (manifest, commitment, result)")
+    p.add_argument("--pilot-anchor", type=Path, help="external commitment anchor for the pilot result")
     p.add_argument("--runner-module", default=None, help="confirmatory runner (python -m ...)")
     p.add_argument("--plan", type=Path, help="block plan JSON")
     p.add_argument("--results-worktree", type=Path, help="worktree on the results branch")
@@ -412,7 +453,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.pilot_result is None or args.plan is None or args.runner_module is None:
             raise RuntimeError("--pilot-result, --plan and --runner-module are required")
-        verify_pilot_result(root, args.python, env, args.pilot_result.resolve())
+        verify_pilot_result(
+            root,
+            args.python,
+            env,
+            args.pilot_result.resolve(),
+            run_dir=(args.pilot_run or args.pilot_result.parent).resolve(),
+            anchor=args.pilot_anchor.resolve() if args.pilot_anchor is not None else None,
+        )
         found = subprocess.run(
             [
                 str(args.python),

@@ -1,6 +1,6 @@
 # Note: SHA-256 commitment of withheld realised-w pilot records
 
-Recorded 2026-11-29 00:02 UTC+3 (Asia/Amman). Short search of public
+Recorded 2026-11-29 00:02 UTC+3 (Asia/Amman). Updated 2026-12-05 14:20 UTC+3 (Asia/Amman) for the official remote-anchor method and the public population_lost disclosure. Short search of public
 specifications and protocol notes on hash commitments and fail-closed
 manifest checks, done before the commitment path in this repository was
 tightened. No paper names and no author names are recorded here.
@@ -31,6 +31,21 @@ contain. The already-finished first pilot (head d5c1a3a) has no
 commitment; its gate was computed and recorded once, and is adopted
 from that record rather than recomputed by a later path.
 
-The official recording step is `scripts/jr5_record_commitment.py`, which
-appends the anchor file to `jr5/commitments` and, if asked, pushes it
-fast-forward only.
+The official recording step is done by the runner (or launcher) at the
+moment of commit: it pushes one anchor to `jr5/commitments` on the remote,
+keyed by seed block and attempt, bound to the attempt number and the
+pinned code sha. The gate fetches that branch and requires exactly one
+anchor for that key; a second anchor or a rewritten history (the recorded
+tip is no longer an ancestor of the remote tip) is a failure. A local-only
+official record is refused. Design and fit identifiers are compared to
+`PILOT_POPULATION_DESIGN` and `FIT_IMPLEMENTATION_SHA256`, not to
+`run.json` itself. Withheld seed files are written with mode 0600.
+
+Public `progress.log` may contain `population_lost` events. That is a
+disclosed gate input (an exclusion counted toward the cap), not a
+readable w or generation series. The digest does not hide those events;
+they are already public.
+
+`scripts/jr5_record_commitment.py` is the thin CLI for the same push; a
+push is required, and force is refused. Setting a GitHub ruleset on
+`jr5/commitments` is an owner action and is not done in this branch.

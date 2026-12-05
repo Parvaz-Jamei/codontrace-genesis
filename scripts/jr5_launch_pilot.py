@@ -98,22 +98,31 @@ def check_attempt(
     local_attempts = len({item["out"] for item in record})
     attempts = local_attempts
     # The first official run was launched outside this record. Count it from
-    # the repository (DEVIATIONS / committed run.json) so an empty state dir
-    # cannot reset the one-rerun rule.
-    root = Path(os.environ["JR5_LAUNCH_ROOT"]) if os.environ.get("JR5_LAUNCH_ROOT") else None
-    if root is not None:
-        src = root / "src"
-        if str(src) not in sys.path:
-            sys.path.insert(0, str(src))
-        from codontrace.campaigns.jr5_realised_w_pilot import official_pilot_run_count
+    # the pinned checkout (and JR5_LAUNCH_ROOT if set) so an empty state dir
+    # or a missing environment variable cannot reset the one-rerun rule.
+    scripts_dir = Path(__file__).resolve().parent
+    src = scripts_dir.parent / "src"
+    if str(src) not in sys.path:
+        sys.path.insert(0, str(src))
+    from codontrace.campaigns.jr5_realised_w_pilot import (
+        OFFICIAL_PILOT_BLOCK,
+        official_pilot_run_count,
+        require_official_pilot_attempt,
+    )
+    from codontrace.errors import ConfigurationError
 
-        attempts = max(attempts, official_pilot_run_count(root))
+    root = Path(os.environ["JR5_LAUNCH_ROOT"]) if os.environ.get("JR5_LAUNCH_ROOT") else None
+    attempts = max(attempts, official_pilot_run_count(root))
     if attempts >= MAX_ATTEMPTS:
         raise RuntimeError("the official realised-w pilot has already been run twice; a third run is refused.")
-    if attempts >= 1 and not rerun_after_fix:
-        raise RuntimeError("a second official pilot run needs --rerun-after-fix <engine test id> (PREREG section 7).")
-    if attempts >= 1 and not tester_approval:
-        raise RuntimeError("a pilot re-run needs --tester-approved-diagnosis <review reference>.")
+    if attempts >= 1:
+        official = list(range(OFFICIAL_PILOT_BLOCK[0], OFFICIAL_PILOT_BLOCK[1] + 1))
+        try:
+            require_official_pilot_attempt(
+                root, official, rerun_after_fix=rerun_after_fix, tester_approval=tester_approval
+            )
+        except ConfigurationError as exc:
+            raise RuntimeError(str(exc)) from exc
     return attempts + 1
 
 
@@ -216,6 +225,16 @@ def main(argv: list[str] | None = None) -> int:
         cmd.extend(["--rerun-after-fix", args.rerun_after_fix])
     if args.tester_approved_diagnosis:
         cmd.extend(["--tester-approved-diagnosis", args.tester_approved_diagnosis])
+    cmd.extend(
+        [
+            "--commitments-repo",
+            str(root),
+            "--commitments-remote",
+            "origin",
+            "--pinned-code-sha",
+            head,
+        ]
+    )
     guard = C.SignalGuard(live)
     guard.install()
     proc = C.start_child(cmd, cwd=root, env=env, stdio_dir=out.parent / f"{out.name}-stdio")

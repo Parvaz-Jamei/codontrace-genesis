@@ -1,4 +1,4 @@
-# Pin for scripts/resume-genesis-runs.sh and an installed Desktop copy.
-# After fetch, the resume script checks out this ref (fast-forward only).
-# Reviewers read this file; there is no placeholder sha.
-ref=origin/jr5/pilot-gate-package
+# Reviewed launcher commit for scripts/resume-genesis-runs.sh and an installed
+# Desktop copy. This must be a full lowercase 40-hex sha, never a branch.
+# A later revision may update this file to name a newly reviewed sha.
+sha=7348298bbfb9caa867f54a3d3e43192488ffcc23

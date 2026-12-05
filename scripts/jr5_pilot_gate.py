@@ -40,6 +40,9 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="optional recorded gate file to authenticate when adopting",
     )
+    p.add_argument("--commitments-repo", type=Path, default=None)
+    p.add_argument("--commitments-remote", default=None)
+    p.add_argument("--commitments-branch", default="jr5/commitments")
     args = p.parse_args(argv)
     from codontrace.campaigns.jr5_realised_w_pilot import (
         adopt_recorded_precommitment_gate,
@@ -49,8 +52,15 @@ def main(argv: list[str] | None = None) -> int:
     from codontrace.errors import ConfigurationError
 
     try:
-        if args.adopt_recorded or is_precommitment_pilot_run(args.run):
+        if args.adopt_recorded:
+            if (args.run / "commitment.json").is_file():
+                raise ConfigurationError("--adopt-recorded is refused on a run that has a commitment.")
             summary = adopt_recorded_precommitment_gate(args.recorded_gate)
+        elif is_precommitment_pilot_run(args.run):
+            summary = adopt_recorded_precommitment_gate(args.recorded_gate)
+        else:
+            summary = None
+        if summary is not None:
             if args.out is not None:
                 args.out.parent.mkdir(parents=True, exist_ok=True)
                 args.out.write_bytes(json.dumps(summary, indent=1, sort_keys=True).encode("utf-8") + b"\n")
@@ -75,7 +85,14 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.anchor is None:
             raise ConfigurationError("an external commitment anchor is required; the gate fails.")
-        summary = write_pilot_gate(args.run, anchor=args.anchor, root=args.root)
+        summary = write_pilot_gate(
+            args.run,
+            anchor=args.anchor,
+            root=args.root,
+            commitments_repo=args.commitments_repo,
+            commitments_remote=args.commitments_remote,
+            commitments_branch=args.commitments_branch,
+        )
     except (ConfigurationError, OSError, ValueError) as exc:
         sys.stderr.write(f"gate refused: {exc}\n")
         return 2

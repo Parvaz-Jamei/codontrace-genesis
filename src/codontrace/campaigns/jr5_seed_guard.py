@@ -18,17 +18,28 @@ JR5_LOW_SEALED_START = 0
 JR5_LOW_SEALED_LAST = 149
 
 
-def jr5_low_sealed_overlap(seeds: Iterable[int]) -> list[int]:
-    """The seeds in ``seeds`` that lie in the sealed JR5 range 0-149, in order."""
-
-    return [
-        s
-        for s in seeds
-        if isinstance(s, int) and not isinstance(s, bool) and JR5_LOW_SEALED_START <= s <= JR5_LOW_SEALED_LAST
-    ]
+def _as_seed(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ConfigurationError(f"seed {value!r} is not an int.")
+    return value
 
 
-def refuse_jr5_low_sealed_seeds(seeds: Iterable[int], *, context: str) -> None:
+def jr5_low_sealed_overlap(seeds: Iterable[object]) -> list[int]:
+    """The seeds in ``seeds`` that lie in the sealed JR5 range 0-149, in order.
+
+    A non-int seed (including ``float`` and numpy integer types that are not
+    ``int``) is refused, so a later caller cannot skip the range by accident.
+    """
+
+    found: list[int] = []
+    for raw in seeds:
+        s = _as_seed(raw)
+        if JR5_LOW_SEALED_START <= s <= JR5_LOW_SEALED_LAST:
+            found.append(s)
+    return found
+
+
+def refuse_jr5_low_sealed_seeds(seeds: Iterable[object], *, context: str) -> None:
     """Raise unless no seed lies in 0-149. Used on JR5 and queue paths."""
 
     bad = jr5_low_sealed_overlap(seeds)
@@ -40,7 +51,7 @@ def refuse_jr5_low_sealed_seeds(seeds: Iterable[int], *, context: str) -> None:
         )
 
 
-def warn_jr5_low_sealed_overlap(seeds: Iterable[int]) -> str | None:
+def warn_jr5_low_sealed_overlap(seeds: Iterable[object]) -> str | None:
     """A warning line if ``seeds`` intersects 0-149, otherwise None.
 
     Whether this restriction is mandatory for a non-JR5 benchmark is an

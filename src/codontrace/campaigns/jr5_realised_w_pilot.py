@@ -94,17 +94,19 @@ import math
 import os
 import platform
 import re
+import subprocess
 import sys
 import time
 import traceback
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 from codontrace._types import JsonValue
+from codontrace.campaigns.jr5_commitments import record_and_push, verify_remote_anchor
 from codontrace.campaigns.jr5_e1_gate import (
     CONSTANTS_RELPATH,
     LOCKED_PREREG_MANIFEST_DIGEST,
@@ -150,6 +152,9 @@ __all__ = [
     "write_commitment_anchor",
     "verify_withheld_commitment",
     "adopt_recorded_precommitment_gate",
+    "verify_gate_result",
+    "official_pilot_run_count",
+    "require_official_pilot_attempt",
     "spec_from_constants",
     "verified_pilot_design_digest",
 ]
@@ -157,13 +162,22 @@ __all__ = [
 RUN_SCHEMA = "jr5_realised_w_pilot_run_v1"
 RESULT_SCHEMA = "jr5_realised_w_pilot_result_v1"
 COMMITMENT_SCHEMA = "jr5_realised_w_pilot_commitment_v2"
+# Official first pilot date (DEVIATIONS / recorded FAIL at d5c1a3a). A
+# one-rerun defect entry must be dated after this day.
+OFFICIAL_PILOT_DATE = date(2026, 11, 28)
+ENGINE_DEFECT_TEST_LINE = re.compile(r"^- Engine defect test: (\S+)$")
+ENGINE_DEFECT_PRE_LINE = re.compile(r"^- Pre-fix: fail at ([0-9a-f]{40})$")
+ENGINE_DEFECT_POST_LINE = re.compile(r"^- Post-fix: pass at ([0-9a-f]{40})$")
+ENGINE_DEFECT_HEADING = re.compile(r"^## (\d{4}-\d{2}-\d{2}):")
+COMMITMENTS_REMOTE_DEFAULT = "origin"
+COMMITMENTS_BRANCH = "jr5/commitments"
 COMMITMENT_PREFIX = "jr5_realised_w_pilot_withheld"
 ANCHOR_SCHEMA = "jr5_withheld_commitment_anchor_v1"
 WITHHELD_DIRNAME = "withheld"
 PRIVATE_LOG_NAME = "private.log"
 WITHHELD_FIT_KEYS = ("seed", "log_w", "fixed_generation", "lost_generation", "population_lost_generation")
 # Written by the gate step, never by the run; excluded from the run manifest.
-GATE_OUTPUT_NAMES = frozenset({"result.json"})
+GATE_OUTPUT_NAMES = frozenset({"result.json", "gate-manifest.json"})
 # The first official pilot (d5c1a3a) has no commitment. Its gate was computed
 # at 17c246a and recorded in the 868ec96 DEVIATIONS entry (digest below).
 PRECOMMITMENT_PILOT_HEAD = "d5c1a3a626549c0a9f131849a26f1e439c78f5e2"
@@ -1529,15 +1543,26 @@ def _fsync_dir(directory: Path) -> None:
         os.close(fd)
 
 
-def _atomic_write(path: Path, data: bytes) -> None:
+def _atomic_write(path: Path, data: bytes, *, mode: int | None = None) -> None:
     """Write to a temporary name, sync, rename into place and sync the directory."""
 
     tmp = path.with_name(path.name + ".tmp")
-    with tmp.open("wb") as fh:
-        fh.write(data)
-        fh.flush()
-        os.fsync(fh.fileno())
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    fd = os.open(tmp, flags, 0o600 if mode is not None else 0o666)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fd = -1
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+    finally:
+        if fd >= 0:
+            os.close(fd)
+    if mode is not None:
+        os.chmod(tmp, mode)
     os.replace(tmp, path)
+    if mode is not None:
+        os.chmod(path, mode)
     _fsync_dir(path.parent)
 
 
@@ -1683,6 +1708,9 @@ def commitment_payload(
             "horizon": run_info.get("horizon"),
             "git_head": run_info.get("git_head"),
             "mode": run_info.get("mode"),
+            "attempt": run_info.get("attempt"),
+            "pinned_code_sha": run_info.get("pinned_code_sha"),
+            "seed_block": list(spec.seed_block),
         },
         "spec": {
             "constants_sha256": spec.gate.constants_sha256,
@@ -1725,6 +1753,149 @@ def write_withheld_commitment(
     return body
 
 
+def official_seed_set() -> set[int]:
+    return set(range(OFFICIAL_PILOT_BLOCK[0], OFFICIAL_PILOT_BLOCK[1] + 1))
+
+
+def official_overlap(seeds: Sequence[object]) -> list[int]:
+    """Official-block seeds in ``seeds``. A non-int seed is refused."""
+
+    official = official_seed_set()
+    found: list[int] = []
+    for item in seeds:
+        if isinstance(item, bool) or not isinstance(item, int):
+            raise ConfigurationError(f"seed {item!r} is not an int.")
+        if item in official:
+            found.append(item)
+    return found
+
+
+_SHA40 = re.compile(r"^[0-9a-f]{40}$")
+
+
+def check_run_against_constants(run_info: Mapping[str, Any], spec: RealisedWPilotSpec) -> None:
+    """For an official block, compare design and fit sha to the module constants, not to run.json itself."""
+
+    seeds = run_info.get("seeds")
+    if not isinstance(seeds, Sequence) or not official_overlap(list(seeds)):
+        return
+    if PILOT_POPULATION_DESIGN is None:
+        raise ConfigurationError("the official pilot design is not decided.")
+    if run_info.get("design_digest") != PILOT_POPULATION_DESIGN.digest():
+        raise ConfigurationError("run design digest does not match PILOT_POPULATION_DESIGN.")
+    if run_info.get("fit_sha256") != FIT_IMPLEMENTATION_SHA256:
+        raise ConfigurationError("run fit sha does not match FIT_IMPLEMENTATION_SHA256.")
+    if run_info.get("horizon") != spec.horizon:
+        raise ConfigurationError("run horizon does not match the pinned specification.")
+    if run_info.get("host_n") != spec.host_n:
+        raise ConfigurationError("run host N does not match the pinned specification.")
+
+
+def check_tester_approval(approval: str, root: str | Path | None) -> None:
+    """Require a 40-hex commit that exists in the checkout, or a path to an existing file."""
+
+    if _SHA40.match(approval):
+        roots = [PINNED_CHECKOUT_ROOT]
+        if root is not None:
+            roots.append(Path(root))
+        for base in roots:
+            probe = subprocess.run(
+                ["git", "-C", str(base), "rev-parse", "--verify", f"{approval}^{{commit}}"],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            if probe.returncode == 0 and probe.stdout.strip() == approval:
+                return
+        raise ConfigurationError("tester approval sha is not a commit in this checkout.")
+    if Path(approval).is_file():
+        return
+    raise ConfigurationError("tester approval must be a 40-hex commit sha or a path to an existing file.")
+
+
+def official_engine_defect_entry(root: str | Path | None, test_id: str) -> dict[str, str] | None:
+    """A post-pilot DEVIATIONS entry that names the exact pytest node id and records pre-fail / post-pass shas."""
+
+    if not test_id or "::" not in test_id:
+        return None
+    roots = [PINNED_CHECKOUT_ROOT]
+    if root is not None:
+        roots.append(Path(root))
+    for base in roots:
+        log_path = base / DEVIATIONS_RELPATH
+        if not log_path.is_file():
+            continue
+        for entry in deviations_log_entries(read_deviations_log(log_path)):
+            heading = None
+            for line in entry.splitlines():
+                heading = ENGINE_DEFECT_HEADING.match(line)
+                if heading:
+                    break
+            if heading is None:
+                continue
+            try:
+                entry_date = date.fromisoformat(heading.group(1))
+            except ValueError:
+                continue
+            if entry_date <= OFFICIAL_PILOT_DATE:
+                continue
+            named = pre = post = None
+            for line in entry.splitlines():
+                text = line.rstrip()
+                m = ENGINE_DEFECT_TEST_LINE.match(text)
+                if m and m.group(1) == test_id:
+                    named = m.group(1)
+                m = ENGINE_DEFECT_PRE_LINE.match(text)
+                if m:
+                    pre = m.group(1)
+                m = ENGINE_DEFECT_POST_LINE.match(text)
+                if m:
+                    post = m.group(1)
+            if named and pre and post:
+                return {"test_id": named, "pre": pre, "post": post, "date": heading.group(1)}
+    return None
+
+
+def commitments_block(run_info: Mapping[str, Any], spec: RealisedWPilotSpec) -> tuple[int, int]:
+    seeds = list(run_info.get("seeds") or spec.seeds)
+    if official_overlap(seeds):
+        return OFFICIAL_PILOT_BLOCK
+    return (int(min(seeds)), int(max(seeds)))
+
+
+def verify_official_remote_anchor(
+    run_info: Mapping[str, Any],
+    spec: RealisedWPilotSpec,
+    digest: str,
+    *,
+    commitments_repo: str | Path | None,
+    commitments_remote: str | None,
+    commitments_branch: str,
+    recorded_tip: str | None,
+    required: bool,
+) -> dict[str, Any] | None:
+    """For an official block (or when required), compare the digest to jr5/commitments on the remote."""
+
+    seeds = list(run_info.get("seeds") or [])
+    official = bool(official_overlap(seeds))
+    if not official and not required:
+        return None
+    if not commitments_repo or not commitments_remote:
+        raise ConfigurationError("an official pilot gate must compare the digest to jr5/commitments on the remote.")
+    attempt = run_info.get("attempt")
+    if not isinstance(attempt, int) or isinstance(attempt, bool) or attempt < 1:
+        raise ConfigurationError("run.json has no official attempt number.")
+    return verify_remote_anchor(
+        commitments_repo,
+        block=commitments_block(run_info, spec),
+        attempt=int(attempt),
+        digest=digest,
+        remote=commitments_remote,
+        branch=commitments_branch,
+        recorded_tip=recorded_tip,
+    )
+
+
 def write_commitment_anchor(path: str | Path, digest: str, **meta: Any) -> dict[str, Any]:
     """Write the digest to an external anchor file (outside the run directory)."""
 
@@ -1758,8 +1929,18 @@ def verify_withheld_commitment(
     spec: RealisedWPilotSpec,
     *,
     anchor: str | Path,
+    commitments_repo: str | Path | None = None,
+    commitments_remote: str | None = None,
+    commitments_branch: str = COMMITMENTS_BRANCH,
+    require_remote: bool | None = None,
 ) -> str:
-    """Return the stored digest, or raise if it does not match the payload or the anchor."""
+    """Return the stored digest, or raise if it does not match the payload or the official remote.
+
+    Official blocks are compared to jr5/commitments on the remote (exactly one
+    anchor per block and attempt). A local sidecar is not enough: rewriting
+    withheld files and regenerating commitment.json, the manifest and a local
+    anchor with this module's own functions must still fail.
+    """
 
     out = Path(out_dir)
     if not (out / "manifest.json").is_file():
@@ -1778,9 +1959,28 @@ def verify_withheld_commitment(
         raise ConfigurationError("manifest.json has no entry for commitment.json; the gate fails.")
     if _sha256_file(out / "commitment.json") != commit_sha:
         raise ConfigurationError("commitment.json differs from the run manifest.")
-    anchored = read_commitment_anchor(anchor)
+    anchor_record = _read_json(Path(anchor), "commitment anchor")
+    if anchor_record.get("schema") != ANCHOR_SCHEMA:
+        raise ConfigurationError("commitment anchor has the wrong schema.")
+    anchored = anchor_record.get("digest")
+    if not isinstance(anchored, str) or not anchored:
+        raise ConfigurationError("commitment anchor has no digest.")
     if anchored != digest:
         raise ConfigurationError("commitment digest does not match the external anchor.")
+    check_run_against_constants(run_info, spec)
+    recorded_tip = run_info.get("commitments_tip") or anchor_record.get("commitments_tip")
+    official = bool(official_overlap(list(run_info.get("seeds") or [])))
+    must_remote = official if require_remote is None else require_remote
+    verify_official_remote_anchor(
+        run_info,
+        spec,
+        digest,
+        commitments_repo=commitments_repo,
+        commitments_remote=commitments_remote,
+        commitments_branch=commitments_branch,
+        recorded_tip=recorded_tip if isinstance(recorded_tip, str) else None,
+        required=must_remote,
+    )
     return digest
 
 
@@ -1813,9 +2013,7 @@ def adopt_recorded_precommitment_gate(record_path: str | Path | None = None) -> 
         raise ConfigurationError(f"no recorded precommitment gate at {path}.")
     stored = _read_json(path, "recorded precommitment gate")
     digest = stored.get("digest") or stored.get("record_digest") or stored.get("gate_digest")
-    if digest != PRECOMMITMENT_GATE_DIGEST and not (
-        isinstance(digest, str) and digest.endswith(PRECOMMITMENT_GATE_DIGEST.split(":", 1)[1])
-    ):
+    if digest != PRECOMMITMENT_GATE_DIGEST:
         raise ConfigurationError("recorded precommitment gate digest does not match the DEVIATIONS entry.")
     if stored.get("pilot_passed") is True or (stored.get("cell") or {}).get("passed") is True:
         raise ConfigurationError("recorded precommitment gate cannot be a pass; the recorded outcome is fail.")
@@ -1850,6 +2048,10 @@ def write_pilot_gate(
     anchor: str | Path,
     root: str | Path | None = None,
     spec: RealisedWPilotSpec | None = None,
+    commitments_repo: str | Path | None = None,
+    commitments_remote: str | None = None,
+    commitments_branch: str = COMMITMENTS_BRANCH,
+    require_remote: bool | None = None,
 ) -> dict[str, Any]:
     """Verify the withheld commitment against the external anchor, then write result.json.
 
@@ -1909,12 +2111,20 @@ def write_pilot_gate(
     if missing:
         raise ConfigurationError(f"the run is missing withheld seed files {missing}; the gate needs the whole block.")
     fits, series = _fits_and_series_from_withheld(out, list(pilot_spec.seeds), listed)
-    digest = verify_withheld_commitment(out, fits, series, run_info, pilot_spec, anchor=anchor)
+    digest = verify_withheld_commitment(
+        out,
+        fits,
+        series,
+        run_info,
+        pilot_spec,
+        anchor=anchor,
+        commitments_repo=commitments_repo,
+        commitments_remote=commitments_remote,
+        commitments_branch=commitments_branch,
+        require_remote=require_remote,
+    )
     committed = commitment_payload(fits, series, run_info, pilot_spec)
-    if committed["run"]["design_digest"] != run_info.get("design_digest"):
-        raise ConfigurationError("run.json design digest does not match the committed payload.")
-    if committed["run"]["fit_sha256"] != run_info.get("fit_sha256"):
-        raise ConfigurationError("run.json fit sha does not match the committed payload.")
+    check_run_against_constants(committed["run"] | {"seeds": run_info.get("seeds")}, pilot_spec)
     if committed["spec"]["constants_sha256"] != pilot_spec.gate.constants_sha256:
         raise ConfigurationError("the pinned analysis specification does not match the committed payload.")
     progress = _Progress(out / "progress.log")
@@ -1956,6 +2166,16 @@ def write_pilot_gate(
         {k: v for k, v in result.items() if k != "digest"}, prefix="jr5_realised_w_pilot_result"
     )
     _atomic_write(out / "result.json", _json_bytes(result))
+    _write_gate_manifest(out, result=result, commitment=digest)
+    verify_gate_result(
+        out,
+        anchor=anchor,
+        spec=pilot_spec,
+        commitments_repo=commitments_repo,
+        commitments_remote=commitments_remote,
+        commitments_branch=commitments_branch,
+        require_remote=require_remote,
+    )
     summary.update(decision_written=True, pilot_passed=passed, ratio_ci90=cell.ratio_ci90())
     progress.write(
         "decision",
@@ -1967,10 +2187,147 @@ def write_pilot_gate(
     return summary
 
 
-def official_pilot_run_count(root: str | Path) -> int:
-    """How many official 13201-13240 completions the repository declares."""
+GATE_MANIFEST_NAME = "gate-manifest.json"
+GATE_MANIFEST_SCHEMA = "jr5_realised_w_pilot_gate_manifest_v1"
 
-    base = Path(root)
+
+def _write_gate_manifest(out: Path, *, result: Mapping[str, Any], commitment: str) -> dict[str, Any]:
+    """Record the result file digest so a later check can compare it to the run artefacts."""
+
+    body = {
+        "schema": GATE_MANIFEST_SCHEMA,
+        "result_sha256": _sha256_file(out / "result.json"),
+        "result_digest": result["digest"],
+        "commitment": commitment,
+    }
+    _atomic_write(out / GATE_MANIFEST_NAME, _json_bytes(body))
+    return body
+
+
+def verify_gate_result(
+    out_dir: str | Path,
+    *,
+    anchor: str | Path,
+    spec: RealisedWPilotSpec | None = None,
+    result_path: str | Path | None = None,
+    commitments_repo: str | Path | None = None,
+    commitments_remote: str | None = None,
+    commitments_branch: str = COMMITMENTS_BRANCH,
+    require_remote: bool | None = None,
+) -> dict[str, Any]:
+    """Refuse unless result.json matches the run manifest, the commitment, and the anchor.
+
+    The result's self-digest is not enough: a rewritten decision can carry a
+    rewritten digest. This recomputes the withheld-fit commitment, compares it
+    to commitment.json and the external anchor, checks result.json against
+    the gate manifest, and requires the stored decision to match a
+    recomputation from the committed records. Anything missing is a failure.
+    """
+
+    out = Path(out_dir)
+    result_file = Path(result_path) if result_path is not None else out / "result.json"
+    if not result_file.is_file():
+        raise ConfigurationError("result.json is missing; the gate record cannot be used.")
+    if not (out / "manifest.json").is_file():
+        raise ConfigurationError("manifest.json is missing; the gate record cannot be used.")
+    if not (out / "commitment.json").is_file():
+        raise ConfigurationError("commitment.json is missing; the gate record cannot be used.")
+    if not (out / GATE_MANIFEST_NAME).is_file():
+        raise ConfigurationError("gate-manifest.json is missing; the gate record cannot be used.")
+    if is_precommitment_pilot_run(out):
+        raise ConfigurationError(
+            "this run has no commitment; adopt the recorded precommitment gate rather than using result.json."
+        )
+    pilot_spec = spec if spec is not None else load_pinned_realised_w_pilot_spec()
+    run_info = _read_json(out / "run.json", "run.json")
+    listed = _previous_manifest_shas(out, required=True)
+    for key in ("run.json", "commitment.json"):
+        if key not in listed:
+            raise ConfigurationError(f"manifest.json has no entry for {key}; the gate record cannot be used.")
+        if _sha256_file(out / key) != listed[key]:
+            raise ConfigurationError(f"{key} does not match the run manifest.")
+    stored_result = _read_json(result_file, "result.json")
+    if not isinstance(stored_result, dict):
+        raise ConfigurationError("result.json must hold an object.")
+    body = {k: v for k, v in stored_result.items() if k != "digest"}
+    expected_digest = canonical_digest(body, prefix="jr5_realised_w_pilot_result")
+    if stored_result.get("digest") != expected_digest:
+        raise ConfigurationError("result.json digest does not match its body.")
+    listed_gate = _read_json(out / GATE_MANIFEST_NAME, GATE_MANIFEST_NAME)
+    if listed_gate.get("schema") != GATE_MANIFEST_SCHEMA:
+        raise ConfigurationError("gate-manifest.json has the wrong schema.")
+    if listed_gate.get("result_sha256") != _sha256_file(result_file):
+        raise ConfigurationError("result.json does not match the gate manifest.")
+    if listed_gate.get("result_digest") != stored_result.get("digest"):
+        raise ConfigurationError("result.json digest does not match the gate manifest.")
+    missing = [s for s in pilot_spec.seeds if not _withheld_seed_path(out, s).is_file()]
+    if missing:
+        raise ConfigurationError(f"the run is missing withheld seed files {missing}; the gate record cannot be used.")
+    fits, series = _fits_and_series_from_withheld(out, list(pilot_spec.seeds), listed)
+    digest = verify_withheld_commitment(
+        out,
+        fits,
+        series,
+        run_info,
+        pilot_spec,
+        anchor=anchor,
+        commitments_repo=commitments_repo,
+        commitments_remote=commitments_remote,
+        commitments_branch=commitments_branch,
+        require_remote=require_remote,
+    )
+    if listed_gate.get("commitment") != digest:
+        raise ConfigurationError("gate-manifest.json commitment does not match the anchored digest.")
+    if stored_result.get("commitment") != digest:
+        raise ConfigurationError("result.json commitment does not match the anchored digest.")
+    # Recompute the decision from the committed records and require a match.
+    populations = [
+        E1Population(
+            seed=s,
+            log_w=fits[s].get("log_w"),
+            fixed_generation=fits[s].get("fixed_generation"),
+            lost_generation=fits[s].get("lost_generation"),
+            extinct_generation=fits[s].get("population_lost_generation"),
+        )
+        for s in sorted(fits)
+    ]
+    cell, passed = pilot_decision(pilot_spec, populations)
+    recomputed: dict[str, Any] = {
+        "schema": RESULT_SCHEMA,
+        "constants_sha256": pilot_spec.gate.constants_sha256,
+        "prereg_plan_digest": pilot_spec.gate.prereg_manifest_sha256,
+        "design_digest": run_info.get("design_digest"),
+        "fit_sha256": run_info.get("fit_sha256"),
+        "cell": cell.to_record(),
+        "pilot_passed": passed,
+        "on_fail": pilot_spec.on_fail,
+        "max_reruns_after_fix": pilot_spec.max_reruns_after_fix,
+        "confirmatory": False,
+        "enters_claims": False,
+        "commitment": digest,
+    }
+    recomputed["digest"] = canonical_digest(
+        {k: v for k, v in recomputed.items() if k != "digest"}, prefix="jr5_realised_w_pilot_result"
+    )
+    if stored_result.get("digest") != recomputed["digest"] or stored_result.get("pilot_passed") is not passed:
+        raise ConfigurationError("result.json does not match a recomputation from the committed records.")
+    return stored_result
+
+
+def official_pilot_run_count(root: str | Path | None = None) -> int:
+    """How many official 13201-13240 completions the pinned checkout (and optional root) declare.
+
+    The pinned checkout is always included. A caller-supplied tree cannot
+    hide the first official run by omitting DEVIATIONS.md or run.json.
+    """
+
+    declared = _official_pilot_run_count_at(PINNED_CHECKOUT_ROOT)
+    if root is not None:
+        declared = max(declared, _official_pilot_run_count_at(Path(root)))
+    return declared
+
+
+def _official_pilot_run_count_at(base: Path) -> int:
     declared = 0
     log_path = base / DEVIATIONS_RELPATH
     if log_path.is_file():
@@ -1996,44 +2353,49 @@ def official_pilot_run_count(root: str | Path) -> int:
     return declared
 
 
-def engine_defect_entry_names_test(root: str | Path, test_id: str) -> bool:
-    """True if DEVIATIONS.md has an engine-defect entry that names ``test_id``."""
+def engine_defect_entry_names_test(root: str | Path | None, test_id: str) -> bool:
+    """True if a post-pilot DEVIATIONS entry names the exact pytest node id and records pre-fail / post-pass shas."""
 
-    log_path = Path(root) / DEVIATIONS_RELPATH
-    if not log_path.is_file() or not test_id:
-        return False
-    for entry in deviations_log_entries(read_deviations_log(log_path)):
-        lowered = entry.lower()
-        if "engine defect" in lowered or "engine-defect" in lowered or "engine test" in lowered:
-            if test_id in entry:
-                return True
-    return False
+    return official_engine_defect_entry(root, test_id) is not None
 
 
 def require_official_pilot_attempt(
-    root: str | Path,
+    root: str | Path | None,
     seeds: Sequence[int],
     *,
     rerun_after_fix: str | None,
     tester_approval: str | None,
 ) -> None:
-    """Refuse a second official 13201-13240 run without a defect entry, and a third always."""
+    """Refuse a second official 13201-13240 run without a defect entry, and a third always.
 
-    official = list(range(OFFICIAL_PILOT_BLOCK[0], OFFICIAL_PILOT_BLOCK[1] + 1))
-    if list(seeds) != official and set(seeds) != set(official):
+    Any overlap with the official block is guarded, including a partial block.
+    The attempt count always includes the pinned checkout, so a stripped
+    ``root`` cannot reset it. The defect entry must be dated after the
+    official pilot, name the exact pytest node id, and record a fail sha
+    before the fix and a pass sha after it. The tester approval must be a
+    40-hex commit or a path to an existing file.
+    """
+
+    if not official_overlap(list(seeds)):
         return
     count = official_pilot_run_count(root)
     if count >= 2:
         raise ConfigurationError("the official realised-w pilot has already been run twice; a third run is refused.")
     if count >= 1:
         if not rerun_after_fix:
-            raise ConfigurationError("a second official pilot run needs an engine-defect test id (PREREG section 7).")
-        if not tester_approval:
-            raise ConfigurationError("a second official pilot run needs the tester's approval of the engine diagnosis.")
-        if not engine_defect_entry_names_test(root, rerun_after_fix):
             raise ConfigurationError(
-                "DEVIATIONS.md has no engine-defect entry naming that test id; the second run is refused."
+                "a second official pilot run needs --rerun-after-fix <engine test id> (PREREG section 7)."
             )
+        if not tester_approval:
+            raise ConfigurationError(
+                "a second official pilot run needs --tester-approved-diagnosis <40-hex commit or reviewable file>."
+            )
+        if official_engine_defect_entry(root, rerun_after_fix) is None:
+            raise ConfigurationError(
+                "DEVIATIONS.md has no post-pilot engine-defect entry naming that exact test id "
+                "with a pre-fix fail sha and a post-fix pass sha; the second run is refused."
+            )
+        check_tester_approval(tester_approval, root)
 
 
 def run_pilot(
@@ -2049,6 +2411,10 @@ def run_pilot(
     anchor: str | Path | None = None,
     rerun_after_fix: str | None = None,
     tester_approved_diagnosis: str | None = None,
+    commitments_repo: str | Path | None = None,
+    commitments_remote: str | None = None,
+    commitments_branch: str = COMMITMENTS_BRANCH,
+    pinned_code_sha: str | None = None,
 ) -> dict[str, Any]:
     """Run (or resume) the pilot or a smoke run; return the run summary.
 
@@ -2113,10 +2479,20 @@ def run_pilot(
         "git_head": _git_head(base),
         "python": platform.python_version(),
         "numpy": str(np.__version__),
+        "attempt": (official_pilot_run_count(base) + 1) if official_overlap(list(run_seeds)) else 1,
+        "pinned_code_sha": pinned_code_sha or _git_head(base),
     }
+    if official_overlap(list(run_seeds)):
+        if not _SHA40.match(str(run_info["pinned_code_sha"] or "")):
+            raise ConfigurationError("an official pilot must bind the commitment to a 40-hex pinned code sha.")
+        if mode == MODE_PILOT and not commitments_remote:
+            raise ConfigurationError("an official pilot must push the commitment to jr5/commitments at commit time.")
     out.mkdir(parents=True, exist_ok=True)
     (out / "seeds").mkdir(exist_ok=True)
-    (out / WITHHELD_DIRNAME).mkdir(exist_ok=True)
+    withheld_dir = out / WITHHELD_DIRNAME
+    withheld_dir.mkdir(exist_ok=True)
+    if mode == MODE_PILOT:
+        os.chmod(withheld_dir, 0o700)
     run_path = out / "run.json"
     progress = _Progress(out / "progress.log")
     soft_k = run_design.soft_k(run_n)
@@ -2182,7 +2558,11 @@ def run_pilot(
             rows_written = 0
             if mode == MODE_PILOT:
                 withheld_partial.parent.mkdir(parents=True, exist_ok=True)
-            wfh_cm = withheld_partial.open("w", encoding="utf-8") if mode == MODE_PILOT else None
+                os.chmod(withheld_partial.parent, 0o700)
+                wfd = os.open(withheld_partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                wfh_cm = os.fdopen(wfd, "w", encoding="utf-8")
+            else:
+                wfh_cm = None
             with partial.open("w", encoding="utf-8") as fh:
                 wfh = wfh_cm.__enter__() if wfh_cm is not None else None
 
@@ -2218,7 +2598,9 @@ def run_pilot(
                     if wfh_cm is not None:
                         wfh_cm.__exit__(None, None, None)
             if mode == MODE_PILOT:
+                os.chmod(withheld_partial, 0o600)
                 os.replace(withheld_partial, withheld_final)
+                os.chmod(withheld_final, 0o600)
                 _fsync_dir(withheld_final.parent)
             os.replace(partial, final)
             _fsync_dir(final.parent)
@@ -2269,10 +2651,44 @@ def run_pilot(
         }
         commitment = write_withheld_commitment(out, fits, series, run_info, pilot_spec)
         summary["commitment"] = commitment["digest"]
+        official = bool(official_overlap(list(run_seeds)))
+        tip = None
+        rel = None
+        if official:
+            if not commitments_remote:
+                raise ConfigurationError(
+                    "an official pilot must push the commitment to jr5/commitments at commit time."
+                )
+            if anchor is None:
+                raise ConfigurationError("an official pilot needs an external commitment sidecar path.")
+            repo = commitments_repo if commitments_repo is not None else base
+            recorded = record_and_push(
+                repo,
+                block=commitments_block(run_info, pilot_spec),
+                attempt=int(run_info["attempt"]),
+                digest=commitment["digest"],
+                pinned_code_sha=str(run_info["pinned_code_sha"]),
+                remote=commitments_remote,
+                branch=commitments_branch,
+            )
+            tip = recorded["commit"]
+            rel = recorded["rel"]
+            summary["commitments_tip"] = tip
+            summary["commitments_rel"] = rel
         if anchor is not None:
-            write_commitment_anchor(anchor, commitment["digest"], run=str(out), git_head=run_info.get("git_head"))
+            write_commitment_anchor(
+                anchor,
+                commitment["digest"],
+                run=str(out),
+                git_head=run_info.get("git_head"),
+                attempt=run_info.get("attempt"),
+                pinned_code_sha=run_info.get("pinned_code_sha"),
+                block=list(commitments_block(run_info, pilot_spec)),
+                commitments_tip=tip,
+                commitments_rel=rel,
+            )
             summary["anchor"] = str(Path(anchor))
-        progress.write("committed", seeds=len(fits), digest=commitment["digest"])
+        progress.write("committed", seeds=len(fits), digest=commitment["digest"], commitments_tip=tip)
     body_digest = _manifest(out, run_info)["body_digest"]
     progress.write("done", seeds_done=len(fits), body_digest=body_digest)
     # Written after the last progress line, so every listed sha256 is final.
@@ -2324,8 +2740,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--anchor", help="external path for the commitment digest (required for an official pilot)")
     parser.add_argument("--rerun-after-fix", default=None, help="engine test id named in a DEVIATIONS defect entry")
     parser.add_argument(
-        "--tester-approved-diagnosis", default=None, help="tester approval reference for a second official run"
+        "--tester-approved-diagnosis", default=None, help="tester approval: 40-hex commit or path to a reviewable file"
     )
+    parser.add_argument("--commitments-repo", default=None, help="git checkout that can fetch and push jr5/commitments")
+    parser.add_argument("--commitments-remote", default=None, help="remote name that holds jr5/commitments")
+    parser.add_argument("--commitments-branch", default=COMMITMENTS_BRANCH)
+    parser.add_argument("--pinned-code-sha", default=None, help="40-hex sha the official commitment is bound to")
     parser.add_argument("--dry-run", action="store_true", help="print the configuration and checks, write nothing")
     args = parser.parse_args(argv)
     try:
@@ -2333,6 +2753,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ConfigurationError as exc:
         sys.stderr.write(f"refused: {exc}\n")
         return 2
+    except Exception as exc:
+        if args.mode == MODE_PILOT:
+            try:
+                private = Path(args.out) / PRIVATE_LOG_NAME
+                private.parent.mkdir(parents=True, exist_ok=True)
+                with private.open("a", encoding="utf-8") as pfh:
+                    pfh.write(f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}\n")
+                    pfh.flush()
+                    os.fsync(pfh.fileno())
+            except OSError:
+                pass
+            sys.stderr.write(f"{type(exc).__name__}: see private.log\n")
+            return 2
+        raise
 
 
 def _main(args: argparse.Namespace) -> int:
@@ -2384,6 +2818,10 @@ def _main(args: argparse.Namespace) -> int:
         anchor=args.anchor,
         rerun_after_fix=args.rerun_after_fix,
         tester_approved_diagnosis=args.tester_approved_diagnosis,
+        commitments_repo=args.commitments_repo,
+        commitments_remote=args.commitments_remote,
+        commitments_branch=args.commitments_branch,
+        pinned_code_sha=args.pinned_code_sha,
     )
     sys.stdout.write(json.dumps(summary, sort_keys=True) + "\n")
     return 0

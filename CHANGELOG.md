@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- JR5 pilot-gate package review follow-up: the runner pushes one
+  `jr5/commitments` anchor per (block, attempt) at commit time; the gate
+  compares against the remote (a second anchor or a rewritten history
+  fails). The commitment is bound to the attempt number and the pinned
+  code sha. Design and fit identifiers are compared to the module
+  constants, not to `run.json` itself. Withheld files are mode 0600. The
+  official one-rerun rule requires the exact pytest node id in a
+  post-pilot DEVIATIONS entry with pre-fail and post-pass shas, and a
+  tester approval that is a 40-hex commit or a reviewable file; the guard
+  applies to any seed in 13201-13240. The launcher pin is a reviewed
+  40-hex sha that the resume script checks out. In pilot mode a failure
+  prints only the error class and "see private.log". `--adopt-recorded`
+  uses an equality check and is refused on a run that has a commitment.
+  A non-int seed is refused.
+
 - JR5 pilot-gate package (`jr5/pilot-gate-package`): this branch is the
   merge of `jr5/pilot-extinction-rule` (868ec96) and `jr5/run-launchers`
   (bc5769d), plus the withheld-fit commitment work and the review fixes

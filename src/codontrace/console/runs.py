@@ -456,11 +456,17 @@ def _allowed_status(current: str | None, new: str | None, run_dir: Path) -> str 
     * While a ``STOP`` marker exists, ``STOPPING``/``STOPPED`` cannot be
       replaced by a live state (``RUNNING``, ``RESUMING``, ``PAUSING``,
       ``PAUSED``).
+    * ``STOPPING`` never replaces a terminal ``STOPPED``, ``COMPLETED`` or
+      ``FAILED``. The console writes the ``STOP`` marker before ``STOPPING``,
+      so the run can finish and write ``STOPPED`` in between; the late
+      ``STOPPING`` must not undo it.
 
     Every other transition is allowed. Returns the status to write.
     """
     if not current or not new or current == new:
         return new
+    if new == "STOPPING" and current in ("STOPPED", "COMPLETED", "FAILED"):
+        return current
     if current in ("PAUSING", "PAUSED") and new in ("RUNNING", "RESUMING") and (run_dir / "PAUSE").is_file():
         return current
     if (

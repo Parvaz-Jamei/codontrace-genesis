@@ -480,3 +480,49 @@ def test_replace_raises_eperm_without_a_native_code_at_once(tmp_path: Path, monk
     with pytest.raises(PermissionError):
         R._replace_with_retry(tmp_path / "a", tmp_path / "b")
     assert attempts == [1] and sleeps == []
+
+
+@pytest.mark.parametrize("terminal", ["STOPPED", "COMPLETED", "FAILED"])
+def test_late_stopping_write_does_not_undo_terminal_status(tmp_path: Path, terminal: str) -> None:
+    """A console STOPPING written after the run reached a terminal status leaves that status in place.
+
+    Basis: the stop handler (console/runs.py, act == "stop") writes the STOP
+    marker first and STOPPING second. The run thread checks the marker in
+    cooperate(), raises RunStopped and persists STOPPED, which can land between
+    those two writes. That interleaving is what CI run 46192934987 (and main run
+    46156522704) hit: tests/test_local_run_pipeline.py:249 read STOPPING for 30 s
+    after the run had ended. Forced here in order: run writes the terminal
+    status (revision 5), then the console writes STOPPING with the
+    CONSOLE_STATUS_FIELDS projection. Expected on disk: status stays the
+    terminal value; revision is max(6, 5 + 1) = 6 because the console's value
+    (revision 6) is ahead of the file (5).
+    """
+    from codontrace.console.runs import CONSOLE_STATUS_FIELDS, write_status_json
+
+    f = tmp_path / "status.json"
+    write_status_json(f, {"status": "RUNNING", "revision": 4, "work_done": 2, "work_total": 4})
+    (tmp_path / "STOP").touch()
+    write_status_json(f, {"status": terminal, "revision": 5, "work_done": 2, "work_total": 4})
+    write_status_json(f, {"status": "STOPPING", "revision": 6}, fields=CONSOLE_STATUS_FIELDS)
+    on_disk = json.loads(f.read_text(encoding="utf-8"))
+    assert on_disk["status"] == terminal
+    assert on_disk["revision"] == 6
+    assert on_disk["work_done"] == 2
+
+
+def test_stopping_still_replaces_live_status(tmp_path: Path) -> None:
+    """STOPPING is still written over a live status, so the rule above is not a blanket freeze.
+
+    Basis: a run that is RUNNING or PAUSED when stop is pressed must show
+    STOPPING until it acknowledges. Expected: RUNNING -> STOPPING and
+    PAUSED -> STOPPING both land; STOPPING -> STOPPED then lands (run's final write).
+    """
+    from codontrace.console.runs import CONSOLE_STATUS_FIELDS, write_status_json
+
+    for live in ("RUNNING", "PAUSED"):
+        f = tmp_path / f"{live}.json"
+        write_status_json(f, {"status": live, "revision": 1, "work_done": 1, "work_total": 4})
+        write_status_json(f, {"status": "STOPPING", "revision": 2}, fields=CONSOLE_STATUS_FIELDS)
+        assert json.loads(f.read_text(encoding="utf-8"))["status"] == "STOPPING"
+        write_status_json(f, {"status": "STOPPED", "revision": 3, "work_done": 1, "work_total": 4})
+        assert json.loads(f.read_text(encoding="utf-8"))["status"] == "STOPPED"

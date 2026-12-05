@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import json
 import os
 import subprocess
@@ -454,3 +455,346 @@ def test_audit_reports_unreadable_source_when_the_package_root_is_empty(
     assert "no Python files found under" in unreadables[0]
     assert str(empty.resolve()) in unreadables[0]
     assert not any(item.startswith("unregistered_digest_class:") for item in findings)
+
+
+def _write_utf8(path: Path, text: str) -> None:
+    """Write ``text`` as UTF-8 bytes with no newline translation.
+
+    ``Path.write_text`` in text mode turns ``\n`` into ``\r\n`` on
+    Windows, so an on-disk size would no longer match
+    ``len(text.encode("utf-8"))``. The production fingerprint hashes
+    raw bytes; tests must write the same bytes on every OS.
+    """
+
+    path.write_bytes(text.encode("utf-8"))
+
+
+def test_digest_scan_sees_a_new_dataclass_added_under_the_same_root(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A cached AST scan is not reused after a new source file appears.
+
+    Basis: L5 (tester delta on 013a453, case a). A new digest dataclass
+    added under the same package root in the same process was hidden:
+    ``audit_replay_digest_policy_registry()`` stayed empty, while a fresh
+    process reported
+    ``unregistered_digest_class:codontrace.zz_newdigest.ZzNew``.
+    ``public_digest_dataclass_paths`` now keys the cache on the resolved
+    root together with the content hash of each ``*.py`` file, so a new
+    file is a cache miss.
+
+    Expected: a temporary package root that starts with only
+    ``__init__.py`` yields an empty set from
+    ``public_digest_dataclass_paths``. After writing ``zz_newdigest.py``
+    containing ``@dataclass(frozen=True) class ZzNew`` with field
+    ``digest: str``, the same call returns exactly
+    ``{"codontrace.zz_newdigest.ZzNew"}``. With
+    ``codontrace_package_root`` patched to that directory,
+    ``audit_replay_digest_policy_registry()`` includes
+    ``unregistered_digest_class:codontrace.zz_newdigest.ZzNew``.
+    """
+
+    root = tmp_path / "package_root"
+    root.mkdir()
+    _write_utf8(root / "__init__.py", "")
+    assert public_digest_dataclass_paths(root) == set()
+    _write_utf8(
+        root / "zz_newdigest.py",
+        "from dataclasses import dataclass\n"
+        "\n"
+        "@dataclass(frozen=True)\n"
+        "class ZzNew:\n"
+        "    digest: str\n",
+    )
+    assert public_digest_dataclass_paths(root) == {"codontrace.zz_newdigest.ZzNew"}
+    monkeypatch.setattr(replay_integrity, "codontrace_package_root", lambda: root)
+    findings = audit_replay_digest_policy_registry()
+    assert "unregistered_digest_class:codontrace.zz_newdigest.ZzNew" in findings
+
+
+def test_package_walk_reraises_after_a_cached_success_when_the_tree_changes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A cached successful walk is not reused after files on the path change.
+
+    Basis: L5 (tester delta on 013a453, case C4). A raised error is not
+    cached. After a later successful walk is cached for that
+    ``__path__``, breaking the same path again returned the cached empty
+    tuple and hid the new error. The walk cache is now keyed on the
+    ``__path__`` entries together with the content hash of each ``*.py``
+    file under those entries, and ``importlib.invalidate_caches`` runs
+    on a miss so a newly written module is importable.
+
+    Expected: with a temporary directory already on ``codontrace.__path__``,
+    the first walk returns ``()``. After writing ``zz_probe.py`` that
+    raises ``RuntimeError('boom')`` into that same directory, the second
+    walk raises ``RuntimeError`` whose message contains ``boom``.
+    """
+
+    monkeypatch.setattr(codontrace, "__path__", [*codontrace.__path__, str(tmp_path)])
+    assert import_codontrace_package() == ()
+    _write_utf8(tmp_path / "zz_probe.py", "raise RuntimeError('boom')\n")
+    stale = [name for name in sys.modules if name == _PROBE_NAME or name.startswith(_PROBE_NAME + ".")]
+    for name in stale:
+        monkeypatch.delitem(sys.modules, name)
+    with pytest.raises(RuntimeError) as caught:
+        import_codontrace_package()
+    assert "boom" in str(caught.value)
+
+
+_DIGEST_V1 = (
+    "from dataclasses import dataclass\n"
+    "\n"
+    "@dataclass(frozen=True)\n"
+    "class ZzSame:\n"
+    "    digest: str\n"
+)
+# Same byte length as _DIGEST_V1: the field is renamed so the class is
+# no longer digest-bearing.
+_DIGEST_V2_SAME_SIZE = _DIGEST_V1.replace("digest: str", "dxgest: str")
+_DIGEST_V3_LONGER = (
+    "from dataclasses import dataclass\n"
+    "\n"
+    "@dataclass(frozen=True)\n"
+    "class ZzSame:\n"
+    "    value: int\n"
+)
+_NESTED_MODULE = "codontrace.subpkg.zz_nested.ZzSame"
+
+
+def test_digest_scan_sees_a_same_size_rewrite_with_a_later_mtime(tmp_path: Path) -> None:
+    """A same-size in-place rewrite is a cache miss even when mtime moves.
+
+    Basis: L5 F2 (tester review of c8d5dfb, mutant M2). A stamp that
+    kept only mtime (no size, no content) could still miss this case if
+    tests only added files, because the path set changed. An in-place
+    rename of the ``digest`` field to ``dxgest`` keeps the path and the
+    byte length (``len(_DIGEST_V1) == len(_DIGEST_V2_SAME_SIZE)``) and
+    only the later mtime would have distinguished an mtime-only stamp.
+    The content hash changes because the bytes changed.
+
+    Expected: after a first scan returns
+    ``{"codontrace.zz_same.ZzSame"}``, rewriting the file to
+    ``_DIGEST_V2_SAME_SIZE`` and setting a later mtime makes the next
+    ``public_digest_dataclass_paths`` call return an empty set.
+    """
+
+    root = tmp_path / "package_root"
+    root.mkdir()
+    _write_utf8(root / "__init__.py", "")
+    target = root / "zz_same.py"
+    _write_utf8(target, _DIGEST_V1)
+    size_v1 = target.stat().st_size
+    assert size_v1 == len(_DIGEST_V1.encode("utf-8"))
+    assert len(_DIGEST_V1.encode("utf-8")) == len(_DIGEST_V2_SAME_SIZE.encode("utf-8"))
+    assert public_digest_dataclass_paths(root) == {"codontrace.zz_same.ZzSame"}
+    _write_utf8(target, _DIGEST_V2_SAME_SIZE)
+    later = target.stat().st_mtime_ns + 10**9
+    os.utime(target, ns=(later, later))
+    assert target.stat().st_size == size_v1
+    assert public_digest_dataclass_paths(root) == set()
+
+
+def test_digest_scan_sees_a_same_size_rewrite_with_the_same_mtime(tmp_path: Path) -> None:
+    """A same-size rewrite inside one mtime tick is not served stale.
+
+    Basis: L5 F1 (tester review of c8d5dfb). A stamp of
+    ``(path, mtime_ns, size)`` missed a same-size rewrite whose mtime
+    was restored or that landed in the same filesystem tick. The
+    content hash of the bytes changes even when path, length and mtime
+    stay the same.
+
+    Expected: after a first scan returns
+    ``{"codontrace.zz_same.ZzSame"}``, rewriting the file to
+    ``_DIGEST_V2_SAME_SIZE`` and restoring the previous mtime makes
+    the next ``public_digest_dataclass_paths`` call return an empty
+    set. The file's size and ``st_mtime_ns`` are unchanged.
+    """
+
+    root = tmp_path / "package_root"
+    root.mkdir()
+    _write_utf8(root / "__init__.py", "")
+    target = root / "zz_same.py"
+    _write_utf8(target, _DIGEST_V1)
+    size_v1 = target.stat().st_size
+    assert size_v1 == len(_DIGEST_V1.encode("utf-8"))
+    old_mtime = target.stat().st_mtime_ns
+    assert public_digest_dataclass_paths(root) == {"codontrace.zz_same.ZzSame"}
+    _write_utf8(target, _DIGEST_V2_SAME_SIZE)
+    os.utime(target, ns=(old_mtime, old_mtime))
+    assert target.stat().st_size == size_v1
+    assert target.stat().st_mtime_ns == old_mtime
+    assert public_digest_dataclass_paths(root) == set()
+
+
+def test_digest_scan_sees_a_content_only_rewrite_of_different_size(tmp_path: Path) -> None:
+    """A rewrite that changes only the file bytes is a cache miss.
+
+    Basis: L5 F2 (tester review of c8d5dfb, mutants M3 and M4). A stamp
+    of the path set alone, or of path plus size with no content hash,
+    still matches when tests only added files. Replacing the digest
+    field with a longer non-digest body keeps the path and changes
+    the length and the hash.
+
+    Expected: after a first scan returns
+    ``{"codontrace.zz_same.ZzSame"}``, rewriting the file to
+    ``_DIGEST_V3_LONGER`` (a different byte length, no ``digest``
+    field) makes the next call return an empty set.
+    """
+
+    root = tmp_path / "package_root"
+    root.mkdir()
+    _write_utf8(root / "__init__.py", "")
+    target = root / "zz_same.py"
+    _write_utf8(target, _DIGEST_V1)
+    size_v1 = target.stat().st_size
+    assert public_digest_dataclass_paths(root) == {"codontrace.zz_same.ZzSame"}
+    _write_utf8(target, _DIGEST_V3_LONGER)
+    assert len(_DIGEST_V3_LONGER.encode("utf-8")) != len(_DIGEST_V1.encode("utf-8"))
+    assert target.stat().st_size != size_v1
+    assert public_digest_dataclass_paths(root) == set()
+
+
+def test_digest_scan_sees_a_dataclass_added_in_a_nested_package(tmp_path: Path) -> None:
+    """A new file under a subdirectory is visible to the fingerprint and the scan.
+
+    Basis: L5 F2 (tester review of c8d5dfb, mutant M10). A fingerprint
+    that used ``glob("*.py")`` instead of ``rglob("*.py")`` would not
+    see a nested path, so the stamp of the root would stay the same
+    and a cached empty scan would hide the new class. The committed
+    digest-bearing classes all live in nested packages.
+
+    Expected: a root that starts with only ``__init__.py`` scans to an
+    empty set. After writing ``subpkg/__init__.py`` and
+    ``subpkg/zz_nested.py`` containing ``ZzSame`` with field
+    ``digest: str``, the next scan returns exactly
+    ``{"codontrace.subpkg.zz_nested.ZzSame"}``.
+    """
+
+    root = tmp_path / "package_root"
+    root.mkdir()
+    _write_utf8(root / "__init__.py", "")
+    assert public_digest_dataclass_paths(root) == set()
+    nested = root / "subpkg"
+    nested.mkdir()
+    _write_utf8(nested / "__init__.py", "")
+    _write_utf8(nested / "zz_nested.py", _DIGEST_V1)
+    assert public_digest_dataclass_paths(root) == {_NESTED_MODULE}
+
+
+def test_digest_scan_reuses_a_cached_result_when_the_tree_is_unchanged(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A second scan of an unchanged tree does not parse the sources again.
+
+    Basis: L5 F2 (tester review of c8d5dfb, mutant M7). A cache that
+    never hits would still pass every miss-path test, because each
+    call would rescan and return the correct set. The second call with
+    the same bytes must reuse the stored result.
+
+    Expected: after the first ``public_digest_dataclass_paths`` call
+    returns ``{"codontrace.zz_same.ZzSame"}`` and has invoked
+    ``ast.parse`` at least once, a second call returns the same set
+    and does not call ``ast.parse`` again.
+    """
+
+    root = tmp_path / "package_root"
+    root.mkdir()
+    _write_utf8(root / "__init__.py", "")
+    _write_utf8(root / "zz_same.py", _DIGEST_V1)
+    calls = {"n": 0}
+    real_parse = replay_integrity.ast.parse
+
+    def counted_parse(source: str, *args: object, **kwargs: object) -> ast.AST:
+        calls["n"] += 1
+        return real_parse(source, *args, **kwargs)
+
+    monkeypatch.setattr(replay_integrity.ast, "parse", counted_parse)
+    first = public_digest_dataclass_paths(root)
+    assert first == {"codontrace.zz_same.ZzSame"}
+    assert calls["n"] >= 1
+    seen = calls["n"]
+    second = public_digest_dataclass_paths(root)
+    assert second == first
+    assert calls["n"] == seen
+
+
+def test_package_walk_calls_invalidate_caches_only_on_a_miss(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """``invalidate_caches`` runs on a walk miss, not on a cache hit.
+
+    Basis: L5 F2 (tester review of c8d5dfb, mutant M5). Removing the
+    ``invalidate_caches()`` call can still pass tests that only check
+    the walk result, because some finders notice a new file without
+    that call. A spy must see the call on a miss and not on a hit.
+
+    Expected: the first walk of a temporary directory already on
+    ``codontrace.__path__`` calls ``invalidate_caches`` at least once
+    and returns ``()``. The second walk, with the tree unchanged,
+    does not call it and still returns ``()``. After writing
+    ``zz_probe.py`` (a no-op module), the third walk calls it again.
+    """
+
+    calls = {"n": 0}
+    real_invalidate = replay_integrity.invalidate_caches
+
+    def counted_invalidate() -> None:
+        calls["n"] += 1
+        real_invalidate()
+
+    monkeypatch.setattr(replay_integrity, "invalidate_caches", counted_invalidate)
+    monkeypatch.setattr(codontrace, "__path__", [*codontrace.__path__, str(tmp_path)])
+    assert import_codontrace_package() == ()
+    assert calls["n"] >= 1
+    after_first = calls["n"]
+    assert import_codontrace_package() == ()
+    assert calls["n"] == after_first
+    _write_utf8(tmp_path / "zz_probe.py", "x = 1\n")
+    stale = [name for name in sys.modules if name == _PROBE_NAME or name.startswith(_PROBE_NAME + ".")]
+    for name in stale:
+        monkeypatch.delitem(sys.modules, name)
+    assert import_codontrace_package() == ()
+    assert calls["n"] > after_first
+
+
+def test_python_tree_fingerprint_is_empty_for_a_missing_directory(tmp_path: Path) -> None:
+    """A missing path yields the empty stamp, not an error.
+
+    Basis: L5 L3 (tester review of c8d5dfb).
+    ``_python_tree_fingerprint`` documents that a missing directory
+    yields ``()``.
+
+    Expected: ``_python_tree_fingerprint(tmp_path / "absent")`` is
+    exactly ``()``.
+    """
+
+    assert replay_integrity._python_tree_fingerprint(tmp_path / "absent") == ()
+
+
+def test_python_tree_fingerprint_skips_full_restore_files(tmp_path: Path) -> None:
+    """``FULL_RESTORE`` sources are omitted from the stamp and the scan.
+
+    Basis: L5 L3 (tester review of c8d5dfb). The fingerprint skips any
+    ``*.py`` file whose name contains ``FULL_RESTORE``, matching
+    ``public_digest_dataclass_paths``. Adding such a file must not
+    change the stamp or surface a digest class.
+
+    Expected: a root that contains only ``__init__.py`` has a stamp
+    of one entry, for ``__init__.py``. After writing
+    ``legacy_FULL_RESTORE.py`` with ``ZzSame`` and field ``digest: str``,
+    the stamp is unchanged, it does not mention ``FULL_RESTORE``, and
+    ``public_digest_dataclass_paths`` still returns an empty set.
+    """
+
+    root = tmp_path / "package_root"
+    root.mkdir()
+    _write_utf8(root / "__init__.py", "")
+    before = replay_integrity._python_tree_fingerprint(root)
+    assert len(before) == 1
+    assert before[0][0] == "__init__.py"
+    _write_utf8(root / "legacy_FULL_RESTORE.py", _DIGEST_V1)
+    after = replay_integrity._python_tree_fingerprint(root)
+    assert after == before
+    assert all("FULL_RESTORE" not in item[0] for item in after)
+    assert public_digest_dataclass_paths(root) == set()

@@ -1,6 +1,7 @@
 """Expected realised w and gate ratio of the pinned JR5 realised-w pilot design (numpy only, seeded).
 
-Diagnosis of the failed realised-w pilot gate (docs/jr5_pilot_diagnosis.md). No
+Diagnosis of the failed realised-w pilot gate (tests/test_jr5_pilot_diagnosis.py and
+docs/prereg/jr5/proposals/EC3_HOMOZYGOUS_FOUNDER.md, section 7). No
 engine run and no registered seed: the model below is derived from the engine
 code. Founders are heterozygous A/B at diploid locus 0 (A = codon 101 EAT_LUMEN
 on the even homolog, B = codon 111 COPY_SELF on the odd homolog). The expressed

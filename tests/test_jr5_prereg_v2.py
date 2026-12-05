@@ -31,7 +31,7 @@ V2 = PREREG_DIR / "PREREG_V2.md"
 V2_RECORD = PREREG_DIR / "PREREG_V2.record.json"
 
 # Freeze of draft v2-d1. Any edit to a hashed file fails until a reviewed commit writes a new record.
-V2_RECORD_DIGEST = "68e49e0ce7fa53f6e25fe5fd7d94baa0b1444b87409a4b78f4333f7407a77ff1"
+V2_RECORD_DIGEST = "ee19fff45097f484842c84d8e1fe07da3db383fe724782ba975b54851788a580"
 V2_TEXT_SHA256 = "66a528b78108e7abeb2f06b8575da70c2fac45812ebae22e7245e44bc33216c2"
 V1_PLAN_DIGEST = "577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382"
 V1_CONSTANTS_SHA256 = "e27d3d9eae739097b6fa712ba6ae4f12f568c3479197c67db27bef7439fab026"
@@ -302,3 +302,28 @@ def test_v2_is_a_draft_with_exactly_the_listed_owner_decisions() -> None:
     for od in ("OD-V2-1", "OD-V2-2", "OD-V2-3"):
         assert section9.count(f"OWNER DECISION REQUIRED {od}:") == 1
     assert section9.count("[OWNER]") == 4
+
+
+def test_every_path_named_in_the_diagnosis_script_docstring_exists() -> None:
+    """Basis: the v2 record hashes scripts/jr5_pilot_expected_w.py as evidence, so a reader follows
+    the files its docstring names. The docstring once named docs/jr5_pilot_diagnosis.md, which is not in
+    the repository. Expected: every repo path the docstring names exists (the diagnosis test file, the
+    proposal file and the registered fit module), the missing file is no longer named, and the first two
+    paths are hashed by the record."""
+
+    import ast
+
+    script = ROOT / "scripts" / "jr5_pilot_expected_w.py"
+    doc = ast.get_docstring(ast.parse(script.read_text(encoding="utf-8"))) or ""
+    named = re.findall(r"\b((?:tests|docs|scripts|src)/[\w./-]+?\.(?:py|md))", doc.replace("\n", " "))
+    assert "docs/jr5_pilot_diagnosis.md" not in named
+    assert named == [
+        "tests/test_jr5_pilot_diagnosis.py",
+        "docs/prereg/jr5/proposals/EC3_HOMOZYGOUS_FOUNDER.md",
+        "tests/_jr5_e1_fit.py",
+        "scripts/jr5_pilot_expected_w.py",  # the usage line names the script itself
+    ]
+    record = PreregistrationRecord.from_json(V2_RECORD.read_text(encoding="utf-8"))
+    hashed = {path for path, _ in record.manifest.files}
+    assert all((ROOT / path).is_file() for path in named)
+    assert set(named[:2]) <= hashed

@@ -1,7 +1,7 @@
 {
   "evidence": [],
   "manifest": {
-    "digest": "68e49e0ce7fa53f6e25fe5fd7d94baa0b1444b87409a4b78f4333f7407a77ff1",
+    "digest": "ee19fff45097f484842c84d8e1fe07da3db383fe724782ba975b54851788a580",
     "files": [
       [
         "docs/prereg/jr5/PREREG.md",
@@ -41,7 +41,7 @@
       ],
       [
         "scripts/jr5_pilot_expected_w.py",
-        "05cfef386d43bb7ef7b3c8b9e7dd497fe2fb8634dbc65f95a29c6e64ac4223b6"
+        "50720cb9de6a116de4cfbfd6e1d99bfc50b717c09261cca496e7ec434d55ec4e"
       ],
       [
         "tests/test_jr5_ec3_homozygous_founder.py",

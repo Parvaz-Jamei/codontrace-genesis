@@ -1459,8 +1459,11 @@ def _python_tree_fingerprint(root: Path) -> _TreeStamp:
     so a file added, removed, or rewritten under an otherwise unchanged root
     or ``__path__`` entry is a cache miss, including a same-size rewrite
     whose mtime does not change. The digest and length are taken from the
-    raw file bytes, so a given tree has the same stamp on every operating
-    system. ``FULL_RESTORE`` files are skipped, matching
+    raw file bytes, so the same bytes give the same stamp; a CRLF checkout
+    of the same tree has different bytes and a different stamp (the stamp
+    is an in-process key, never compared across machines). The 16-byte
+    blake2b digest is a change fingerprint, not a security check.
+    ``FULL_RESTORE`` files are skipped, matching
     ``public_digest_dataclass_paths``. A missing directory yields an
     empty stamp.
     """

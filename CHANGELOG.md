@@ -31,8 +31,11 @@
   checks that the pinned sha is reachable from `origin/main`. CI no longer
   depends on a full clone for the pin test. A DEVIATIONS addendum records
   the alternative reading of E1 (NOTE.md M1 and EC-3), the cited blob ids
-  and the deterministic/stochastic value labels. origin/main and
-  `fix/science-gates-cache-staleness` are merged in.
+  and the deterministic/stochastic value labels. origin/main (with the
+  science-gates cache fix, PR #146) is merged in. Three more cache-stamp
+  tests pin the missing-directory guard, a rename of unchanged bytes and
+  a last-byte change in a file over 8 KB; the stamp notes state the
+  CRLF and kernel-version limits.
 
 - JR5 realised-w pilot: E1 is recorded as an instrument failure (PREREG
   section 7). There is no same-seed rerun on 13201-13240. A new

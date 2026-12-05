@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- JR5 realised-w pilot: E1 is recorded as an instrument failure (PREREG
+  section 7). There is no same-seed rerun on 13201-13240. A new
+  preregistration on fresh seeds follows. The one-rerun code path remains
+  as a guard but is unused for this official block.
+
 - JR5 pilot-gate package review follow-up: the runner pushes one
   `jr5/commitments` anchor per (block, attempt) at commit time; the gate
   compares against the remote (a second anchor or a rewritten history

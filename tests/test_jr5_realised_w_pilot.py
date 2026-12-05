@@ -1036,21 +1036,21 @@ LOG_BYTES_BEFORE_DESIGN = 21316
 
 
 def test_the_real_log_pins_the_pilot_design() -> None:
-    """Basis: DEVIATIONS.md at this commit has fourteen entries; only the eleventh (2026-11-28,
+    """Basis: DEVIATIONS.md at this commit has fifteen entries; only the eleventh (2026-11-28,
     pilot population design) has a design line, and it names PILOT_POPULATION_DESIGN's digest
     and declares no pilot seed ran before it. The later entries (extinction before T, the recomputed gate disclosure,
-    and the 2026-11-29 disclosure correction) name no design, so the design pin stays with the eleventh.
-    Expected: one strict design line in the whole log, in entries[-4], and the verified pin
+    the 2026-11-29 disclosure correction, and the 2026-12-05 instrument-failure record) name no design, so the design pin stays with the eleventh.
+    Expected: one strict design line in the whole log, in entries[-5], and the verified pin
     equals the runner's design digest, from that entry."""
 
     text = (ROOT / P.DEVIATIONS_RELPATH).read_text(encoding="utf-8")
     entries = P.deviations_log_entries(text)
-    assert len(entries) == 14
+    assert len(entries) == 15
     pinned = P.PILOT_POPULATION_DESIGN
     assert pinned is not None
     assert P.DESIGN_DIGEST_LINE.findall(text) == [pinned.digest()]
-    assert P.DESIGN_DIGEST_LINE.findall(entries[-4]) == [pinned.digest()]
-    assert P.PRE_PILOT_LINE in entries[-4].splitlines()
+    assert P.DESIGN_DIGEST_LINE.findall(entries[-5]) == [pinned.digest()]
+    assert P.PRE_PILOT_LINE in entries[-5].splitlines()
     assert not P.DESIGN_DIGEST_LINE.findall(entries[-1]) and not P.DESIGN_DIGEST_LINE.findall(entries[-2])
     assert P.verified_pilot_design_digest(ROOT) == (
         pinned.digest(),

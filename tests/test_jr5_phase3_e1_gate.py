@@ -1136,7 +1136,7 @@ def test_gate_loader_reads_the_log_bytes_the_record_check_accepted(tmp_path: Pat
     the file bytes. The log here is the committed log plus one valid entry
     whose last body line holds a lone CR before ``## ``
     (_jr5_deviation_attacks.cr_inside_appended_entry). In the bytes that
-    ``## `` is not at a line start, so the log has 15 entries (the 14
+    ``## `` is not at a line start, so the log has 16 entries (the 15
     committed ones plus the new one), each with one digest line, chained and
     ending at the plan pin: accepted. record.json is refreshed over the new
     bytes. A text-mode second read would turn the CR into LF, see a 16th
@@ -1154,7 +1154,7 @@ def test_gate_loader_reads_the_log_bytes_the_record_check_accepted(tmp_path: Pat
     log.write_bytes(_jr5_deviation_attacks.cr_inside_appended_entry(log.read_bytes()))
     raw = log.read_bytes()
     assert raw.count(b"\r") == 1
-    assert len(plan.deviations_log_entries(plan.read_deviations_log(log))) == committed_entries + 1 == 15
+    assert len(plan.deviations_log_entries(plan.read_deviations_log(log))) == committed_entries + 1 == 16
     record = json.loads(RECORD.read_bytes())
     fresh = hash_plan([path for path, _ in record["manifest"]["files"]], root=root, title=record["manifest"]["title"])
     (root / "docs/prereg/jr5/record.json").write_text(

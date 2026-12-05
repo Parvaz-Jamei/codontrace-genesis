@@ -81,6 +81,8 @@ ACCEPTED_LOG_CHECKPOINTS: tuple[tuple[int, str], ...] = (
     (29309, "d54e3414e91492ae012ecbf1db6caf34844e1cceaaf8122c1f00ba38e59ca80d"),
     # Through the 2026-11-29 entry correcting the extinction-before-T disclosure.
     (33734, "d5b7d2c7dd2334674fdddc6424391963eebdc8fb3883bd64d9601135926054a9"),
+    # Through the 2026-12-05 entry recording E1 as an instrument failure.
+    (37916, "15cdab6def2afd80a869d04cace26995b45c581ca99ae9f767d0a496d07da2f7"),
 )
 
 

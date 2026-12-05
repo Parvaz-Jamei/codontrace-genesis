@@ -63,21 +63,54 @@ def _public_text(out: Path) -> str:
 
 
 def test_the_deviations_correction_names_readable_extinction_status_before_the_rule() -> None:
-    """Basis: the last DEVIATIONS entry must state that extinction status (none) was readable
-    before the rule was decided and committed, name the live-log decision line at 22:38:05
-    and BLINDED_STATUS at 22:39:32, withdraw 'without having seen any pilot output', and
-    record that Genesis's decision time (22:39) cannot be proven from the artefacts.
-    Expected: those phrases appear in the last entry, and the log still ends at the
-    locked plan digest with a checkpoint covering the whole file."""
+    """Basis: the 2026-11-29 DEVIATIONS entry must state that extinction status (none)
+    was readable before the rule was decided and committed, name the live-log decision
+    line at 22:38:05 and BLINDED_STATUS at 22:39:32, withdraw 'without having seen any
+    pilot output', and record that Genesis's decision time (22:39) cannot be proven
+    from the artefacts. Expected: those phrases appear in that entry, and the log still
+    ends at the locked plan digest with a checkpoint covering the whole file."""
+
+    text = read_deviations_log(ROOT / DEVIATIONS_RELPATH)
+    entry = next(e for e in text.split("\n## ") if "correction of the extinction-before-T disclosure" in e)
+    assert "22:38:05" in entry and "22:39:32" in entry
+    assert "without having seen any pilot output" in entry
+    assert "withdrawn" in entry
+    assert "cannot be proven from the artefacts" in entry or "cannot be proven from the artifacts" in entry
+    assert "22:39" in entry
+    raw = (ROOT / DEVIATIONS_RELPATH).read_bytes()
+    size, digest = ACCEPTED_LOG_CHECKPOINTS[-1]
+    assert size == len(raw)
+    import hashlib
+
+    assert hashlib.sha256(raw).hexdigest() == digest
+
+
+def test_the_deviations_log_records_e1_as_an_instrument_failure() -> None:
+    """Basis: the owner recorded E1 as an instrument failure (PREREG section 7,
+    lines 125 and 132), with no same-seed rerun. Expected: the last DEVIATIONS
+    entry is the 2026-12-05 instrument-failure record, uses type/reason/timing/
+    effect fields, names the heterozygous 101/111 load, expected ratio 2.2685,
+    observed interval [2.248, 2.357], the diagnosis tests and script on
+    jr5/ec3-homozygous-founder-proposal, no rerun on 13201-13240, and that the
+    one-rerun code guard is unused; the last checkpoint covers the whole file
+    and the plan digest is unchanged."""
 
     text = read_deviations_log(ROOT / DEVIATIONS_RELPATH)
     last = text.split("\n## ")[-1]
-    assert "correction of the extinction-before-T disclosure" in last
-    assert "22:38:05" in last and "22:39:32" in last
-    assert "without having seen any pilot output" in last
-    assert "withdrawn" in last
-    assert "cannot be proven from the artefacts" in last or "cannot be proven from the artifacts" in last
-    assert "22:39" in last
+    assert last.startswith("2026-12-05: realised-w pilot recorded as an E1 instrument failure")
+    assert "- Type:" in last and "- Reason:" in last
+    assert "- Timing (what was known when):" in last
+    assert "- Effect on interpretation:" in last
+    assert "101/111" in last and "2.2685" in last
+    assert "[2.248, 2.357]" in last and "[1.8, 2.2]" in last
+    assert "tests/test_jr5_pilot_diagnosis.py" in last
+    assert "scripts/jr5_pilot_expected_w.py" in last
+    assert "jr5/ec3-homozygous-founder-proposal" in last
+    assert "f42142867dce1f19174377e92290525f59c12d47" in last
+    assert "no rerun on 13201-13240" in last or "no rerun on seeds 13201-13240" in last
+    assert "unused" in last
+    assert "22:38:05" in last
+    assert "577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382" in last
     raw = (ROOT / DEVIATIONS_RELPATH).read_bytes()
     size, digest = ACCEPTED_LOG_CHECKPOINTS[-1]
     assert size == len(raw)

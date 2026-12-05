@@ -133,6 +133,12 @@ JR5_KILL_NAMESPACE = "jr5-kill"
 _PROGRAM = f"{LIFE_LOOP_EATER_GENOME}{_KAPPA_QUIET}"
 # The coding prefix every founder carries before its mating locus and window.
 FOUNDER_PROGRAM = _PROGRAM
+# Seeds the JR5 preregistration v2 reserves (its seed table, section 5). An
+# arm booted with a non-default founder program on one of them is refused
+# unless the caller states that it checked the v2 lock (only the JR5 v2
+# runner does, after verifying the lock and its anchor). Kept here, not
+# imported from campaigns, so the engine never depends on a campaign.
+JR5_V2_RESERVED_SEEDS = (14000, 14999)
 _DEFAULT_BIRTH_ATP = 40.0
 _DEFAULT_PARASITE_N = 8
 _DEFAULT_HANDLING_TIME = 0.0
@@ -665,11 +671,18 @@ class LifeLoopEcologyArm:
         chamber_timeout_policy: str = "asexual_fallback",
         kill_probability: float | None = None,
         founder_program: str | None = None,
+        jr5_v2_lock_checked: bool = False,
     ) -> LifeLoopEcologyArm:
         # founder_program (opt-in): the coding prefix every founder carries
         # before its mating locus and window; None keeps FOUNDER_PROGRAM, so
         # every existing arm and sealed replay is unchanged.
         program = _PROGRAM if founder_program is None else str(founder_program)
+        first, last = JR5_V2_RESERVED_SEEDS
+        if founder_program is not None and first <= int(seed) <= last and jr5_v2_lock_checked is not True:
+            raise ConfigurationError(
+                f"seed {seed} is reserved by JR5 PREREG v2 ({first}-{last}); only the JR5 v2 runner boots it, after "
+                "checking the v2 lock."
+            )
         passage = ecology_arm_to_passage(arm)
         if kill_probability is not None and (
             isinstance(kill_probability, bool)

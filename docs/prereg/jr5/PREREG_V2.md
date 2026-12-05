@@ -216,8 +216,17 @@ parasite per passage, one bit flip.
   12 of 60); above the cap the cell is an instrument failure (`gate_e1.on_exceed_exclusion_cap`). The paired E2
   contrast uses the seeds that survived to H in both arms; the dropped pairs are listed. Every cell reports its
   extinction count, the E5 contrast is reported next to E2, and a sensitivity pair scores every extinct seed 0 and
-  then 1. Effect on the estimand: E2 becomes the paired difference conditional on survival in both arms; the
-  sensitivity pair bounds what that conditioning can do. Code (v2 only; the v1 verdict is unchanged):
+  then 1. Effect on the estimand: E2 becomes the paired difference conditional on survival in both arms, and
+  extinction need not be independent of the outcome (a population whose asexual class spread and then crashed drops
+  out of one arm), so survivor pairing alone can move the difference in either direction.
+- Decision rule (review of ae35fc0, N1; awaiting the owner's confirmation): the registered E2 test of `PREREG.md`
+  (unchanged) is applied three times, to the survivor pairs and to the full cell under each scoring (every extinct seed
+  0, then 1). A directional E2 result, in either direction, counts only when all three reject in the same direction;
+  when none rejects the contrast is not significant; any other combination is inconclusive and supports no claim. The
+  20% cap applies to each cell and also to the pairs a contrast drops (the union of the extinct seeds of both cells:
+  at most 12 of 60); above either cap the contrast is an instrument failure. Basis: sensitivity analysis for outcome
+  data missing not at random, with the extreme scorings as worst-case bounds (a conclusion is kept only if it holds
+  at both bounds). Code (v2 only; the v1 verdict is unchanged):
   `src/codontrace/claimgate/jr5_v2_e2.py`.
 
 ## 5. Seeds

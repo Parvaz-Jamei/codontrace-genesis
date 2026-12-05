@@ -496,3 +496,147 @@ def test_v2_e2_run_validation_and_the_v1_verdict_is_untouched() -> None:
         E2.v2_e2_cell([E2.V2E2Run(14001, None, 101)], horizon=100, cap_fraction=0.2)
     source = (ROOT / "src/codontrace/claimgate/jr5_verdict.py").read_text(encoding="utf-8")
     assert "jr5_v2" not in source
+
+
+# ----------------------------------------------------- E2 decision rule (N1)
+
+
+def _mean_call(diffs: Any) -> int:
+    """Test double for the registered E2 test: rejects in the sign of the mean when |mean| > 0.1."""
+
+    values = list(diffs.values())
+    mean = sum(values) / len(values)
+    return 0 if abs(mean) <= 0.1 else (1 if mean > 0 else -1)
+
+
+def _cells(n: int, t_extinct: set[int], c_extinct: set[int], t_freq: float, c_freq: float) -> Any:
+    def cell(extinct: set[int], freq: float) -> E2.V2E2Cell:
+        runs = [E2.V2E2Run(s, None, 50) if s in extinct else E2.V2E2Run(s, freq) for s in range(14001, 14001 + n)]
+        return E2.v2_e2_cell(runs, horizon=100, cap_fraction=0.2)
+
+    return cell(t_extinct, t_freq), cell(c_extinct, c_freq)
+
+
+def test_contrast_cap_applies_to_the_pairs_a_contrast_drops() -> None:
+    """Basis: review of ae35fc0, N1 repro: 12 extinct seeds in each cell, a different set in each, keep both cells
+    inside their own cap (12 of 60) but drop 24 of 60 pairs (40%) from the paired contrast. Background: an exclusion
+    cap decided in advance bounds how much of the planned sample a conclusion may lose; applying it per cell only
+    lets the union of two cells' exclusions exceed it. Expected: both cells ok, 24 pairs dropped, contrast cap
+    floor(0.2 x 60) = 12, outcome instrument failure; with the two sets equal (12 dropped) the cap holds."""
+
+    t, c = _cells(60, set(range(14001, 14013)), set(range(14013, 14025)), 0.6, 0.2)
+    assert t.status == c.status == E2.STATUS_OK
+    decision = E2.v2_e2_decision(E2.v2_e2_contrast(t, c), _mean_call, cap_fraction=0.2)
+    assert (decision["pairs_dropped"], decision["contrast_cap"]) == (24, 12)
+    assert decision["outcome"] == E2.OUTCOME_INSTRUMENT_FAIL and decision["direction"] == 0
+    t, c = _cells(60, set(range(14001, 14013)), set(range(14001, 14013)), 0.6, 0.2)
+    assert E2.v2_e2_decision(E2.v2_e2_contrast(t, c), _mean_call, cap_fraction=0.2)["outcome"] == "directional"
+
+
+def test_directional_result_needs_survivor_pairs_and_both_scorings_to_agree() -> None:
+    """Basis: N1 rule (PREREG_V2 section 4, gap 8): a directional E2 result counts only when the survivor pairs and
+    both extreme scorings of the extinct seeds reject in the same direction. Background: sensitivity analysis for
+    outcomes missing not at random keeps a conclusion only if it survives the worst-case bounds (score the missing
+    outcomes at each extreme). Expected, with a test double that rejects when |mean difference| > 0.1:
+    agreeing case, treatment 0.6, control 0.2, 3 treatment seeds extinct of 60: paired +0.4, extinct-as-0 mean
+    (57 x 0.4 + 3 x (-0.2)) / 60 = 0.37, extinct-as-1 (57 x 0.4 + 3 x 0.8) / 60 = 0.42, all +1 -> directional +1.
+    Disagreeing case, treatment 0.35, control 0.2, 10 treatment seeds extinct: paired +0.15 (+1), extinct-as-0
+    (50 x 0.15 + 10 x (-0.2)) / 60 = 0.0917 (0), extinct-as-1 (7.5 + 8) / 60 = 0.258 (+1) -> inconclusive.
+    Mirror of the agreeing case (treatment 0.2, control 0.6, 3 control seeds extinct): directional -1. A null case
+    (equal frequencies) is not significant."""
+
+    t, c = _cells(60, {14001, 14002, 14003}, set(), 0.6, 0.2)
+    agree = E2.v2_e2_decision(E2.v2_e2_contrast(t, c), _mean_call, cap_fraction=0.2)
+    assert agree["calls"] == {"paired": 1, "extinct_as_0": 1, "extinct_as_1": 1}
+    assert (agree["outcome"], agree["direction"]) == (E2.OUTCOME_DIRECTIONAL, 1)
+    t, c = _cells(60, set(range(14001, 14011)), set(), 0.35, 0.2)
+    split = E2.v2_e2_decision(E2.v2_e2_contrast(t, c), _mean_call, cap_fraction=0.2)
+    assert split["calls"] == {"paired": 1, "extinct_as_0": 0, "extinct_as_1": 1}
+    assert (split["outcome"], split["direction"]) == (E2.OUTCOME_INCONCLUSIVE, 0)
+    t, c = _cells(60, set(), {14001, 14002, 14003}, 0.2, 0.6)
+    mirror = E2.v2_e2_decision(E2.v2_e2_contrast(t, c), _mean_call, cap_fraction=0.2)
+    assert (mirror["outcome"], mirror["direction"]) == (E2.OUTCOME_DIRECTIONAL, -1)
+    t, c = _cells(60, set(), set(), 0.3, 0.3)
+    assert E2.v2_e2_decision(E2.v2_e2_contrast(t, c), _mean_call, cap_fraction=0.2)["outcome"] == "not_significant"
+    with pytest.raises(ConfigurationError):
+        E2.v2_e2_decision(E2.v2_e2_contrast(t, c), lambda _d: 2, cap_fraction=0.2)
+
+
+def test_instrument_failure_in_the_control_cell_only_fails_the_contrast() -> None:
+    """Basis: review of ae35fc0, N4: a contrast must fail when either cell is an instrument failure; a check on the
+    treatment cell only would let a failed control through. Expected: control with 13 extinct of 60 (above the cap
+    of 12), treatment with none: the control cell fails, the contrast status and the decision are instrument
+    failures, though the treatment cell is ok."""
+
+    t, c = _cells(60, set(), set(range(14001, 14014)), 0.6, 0.2)
+    assert t.status == E2.STATUS_OK and c.status == E2.STATUS_INSTRUMENT_FAIL
+    contrast = E2.v2_e2_contrast(t, c)
+    assert contrast["status"] == E2.STATUS_INSTRUMENT_FAIL
+    assert E2.v2_e2_decision(contrast, _mean_call, cap_fraction=0.2)["outcome"] == E2.OUTCOME_INSTRUMENT_FAIL
+
+
+_UNWRAPPED_BOOT = __import__(
+    "codontrace.genesis.closed_loop_hp_arm01", fromlist=["LifeLoopEcologyArm"]
+).LifeLoopEcologyArm.boot  # captured at import, before the autouse safety net wraps it
+
+
+def test_engine_boot_refuses_a_v2_seed_with_a_non_default_founder_unless_the_lock_was_checked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Basis: review of ae35fc0, N2: a helper calling the engine directly could boot the v2 founder on a v2 seed,
+    outside the JR5 runner and its seed guards. Background: defence in depth puts the reservation at the lowest
+    layer that can enforce it, without making that layer depend on the layer above (the engine keeps its own
+    constant). Expected: the engine constant equals the v2 range; LifeLoopEcologyArm.boot with the v2 founder on
+    14000, 14501 and 14999 is refused before any organism is built; 13999 and 15000 are not refused by this check
+    here (the JR5 guards refuse it). The step after the check is stubbed before any call and the unwrapped boot is
+    used under that stub, so no engine run happens on any seed, refused or not."""
+
+    from codontrace.genesis import closed_loop_hp_arm01 as arm_module
+
+    assert arm_module.JR5_V2_RESERVED_SEEDS == V2.V2_RESERVED_SEED_RANGE
+    boot = _UNWRAPPED_BOOT
+
+    class Stop(Exception):
+        pass
+
+    def stop(*_a: Any, **_k: Any) -> Any:
+        raise Stop
+
+    monkeypatch.setattr(arm_module, "ecology_arm_to_passage", stop)
+    for seed in (14000, 14501, 14999):
+        with pytest.raises(ConfigurationError, match="reserved by JR5 PREREG v2"):
+            boot(arm="avirulent", seed=seed, founder_program=V2.V2_FOUNDER_PROGRAM)
+    for seed in (13999, 15000):
+        with pytest.raises(Stop):
+            boot(arm="avirulent", seed=seed, founder_program=V2.V2_FOUNDER_PROGRAM)
+    with pytest.raises(Stop):
+        boot(arm="avirulent", seed=14001)
+    with pytest.raises(Stop):
+        boot(arm="avirulent", seed=14001, founder_program=V2.V2_FOUNDER_PROGRAM, jr5_v2_lock_checked=True)
+
+
+def test_default_engine_path_digests_on_an_unsealed_seed_are_pinned() -> None:
+    """Basis: review of ae35fc0, N7: the v2 change adds a founder-program branch to the life-loop ecology arm; the
+    default path (no founder program) must build the same tape and the same ATP history as before. The reviewer's
+    heads and hp digests boot sealed seeds, so this pin uses the unsealed seed 31411 instead. Background: a
+    regression pin compares a byte-exact digest of a deterministic history before and after a change; only values
+    without floats are hashed (journals hold integer and exact-fraction amounts), so the pin is the same on every
+    supported Python. Expected, computed from main 846a9e3 (before any v2 engine change) and equal on this branch,
+    on Python 3.11 and 3.13: the host-parasite world (profile "c", seed 31411, 60 steps) journal digest
+    20654ddf72903e97 (first 16 hex of sha256 over the sorted-key JSON lines), and the ATP ledger head of
+    LifeLoopEcologyArm.boot(arm="copassaged", seed=31411) after 3 generations
+    518dfff0ae12adc6cefe666fafbb128a4ffd5a6368d89f3c3d846864627be2e4."""
+
+    import hashlib
+
+    from codontrace.genesis.closed_loop_hp_arm01 import LifeLoopEcologyArm
+    from codontrace.genesis.host_parasite_world import HostParasiteProfile, HostParasiteWorld
+
+    world = HostParasiteWorld(HostParasiteProfile(profile_id="c", seed=31411))
+    world.run(60)
+    lines = "\n".join(json.dumps(r, sort_keys=True) for r in world.atp_ledger.journal_records())
+    assert hashlib.sha256(lines.encode()).hexdigest()[:16] == "20654ddf72903e97"
+    arm = LifeLoopEcologyArm.boot(arm="copassaged", seed=31411)
+    arm.run_generations(3)
+    assert arm.runner.atp_ledger is not None
+    assert arm.runner.atp_ledger.head == "518dfff0ae12adc6cefe666fafbb128a4ffd5a6368d89f3c3d846864627be2e4"

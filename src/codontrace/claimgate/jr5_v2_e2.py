@@ -3,13 +3,16 @@
 v2 only. The v1 verdict (``jr5_verdict``) is unchanged: it still needs a
 finite terminal uniparental frequency in [0, 1] for every run of the full
 grid. Under v2 (PREREG_V2.md section 4, gap 8, and section 9, OD-V2-2,
-provisional) a seed whose whole host population dies before the horizon H
+approved by the owner on 2026-12-05) a seed whose whole host population dies before the horizon H
 has no terminal frequency; it is an exclusion counted toward the cap of the
 v1 E1 rule (``gate_e1.exclusion_cap_fraction`` = 0.2 of the cell), and above
 the cap the cell is an instrument failure (``on_exceed_exclusion_cap``).
 Every cell reports its extinction count, and every E2 contrast reports the
 paired difference on the seeds that survived in both arms together with a
-sensitivity pair that scores every extinct seed 0 and then 1.
+sensitivity pair that scores every extinct seed 0 and then 1. A directional
+E2 result counts only when the survivor pairs and both scorings agree
+(``v2_e2_decision``); the 20% cap applies to each cell and to the pairs each
+contrast drops.
 
 The migration-on check compares a run record's migration block with the v2
 constants (``jr5_prereg_v2_constants.json``, ``migration_on``).
@@ -19,7 +22,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -129,6 +132,65 @@ def v2_e2_contrast(treatment: V2E2Cell, control: V2E2Cell) -> dict[str, Any]:
         "pairs_dropped": sorted(set(treatment.seeds) - set(both)),
         "extinct": {"treatment": list(treatment.extinct_seeds), "control": list(control.extinct_seeds)},
         "sensitivity": sensitivity,
+    }
+
+
+# ----------------------------------------------------------------- decision
+OUTCOME_DIRECTIONAL = "directional"
+OUTCOME_NOT_SIGNIFICANT = "not_significant"
+OUTCOME_INCONCLUSIVE = "inconclusive"
+OUTCOME_INSTRUMENT_FAIL = "instrument_fail"
+ANALYSES = ("paired", "extinct_as_0", "extinct_as_1")
+
+
+def v2_e2_decision(
+    contrast: Mapping[str, Any],
+    call: Callable[[Mapping[int, float]], int],
+    *,
+    cap_fraction: float,
+) -> dict[str, Any]:
+    """Turn one v2 E2 contrast into its outcome (PREREG_V2.md section 4, gap 8, decision rule).
+
+    ``call`` is the registered E2 test of PREREG.md (applied unchanged): it
+    maps per-seed differences to -1 or +1 when it rejects in that direction
+    and to 0 when it does not. The rule:
+
+    - instrument failure when either cell is one, or when the pairs dropped
+      by the contrast (the union of the extinct seeds of both cells) exceed
+      the cap floor(cap_fraction x seeds), the same 20% cap as each cell;
+    - a directional result, in either direction, only when the survivor-pair
+      analysis and both scorings (every extinct seed 0, then 1) reject in
+      the same direction;
+    - not significant when none of the three rejects;
+    - inconclusive otherwise (the analyses disagree, so the result depends
+      on what the extinct seeds would have shown).
+    """
+
+    seeds = contrast["sensitivity"]["extinct_as_0"].keys()
+    cap = exclusion_cap(len(seeds), cap_fraction)
+    dropped = len(contrast["pairs_dropped"])
+    calls = {
+        "paired": call(contrast["paired"]),
+        "extinct_as_0": call(contrast["sensitivity"]["extinct_as_0"]),
+        "extinct_as_1": call(contrast["sensitivity"]["extinct_as_1"]),
+    }
+    for name, value in calls.items():
+        if value not in (-1, 0, 1) or isinstance(value, bool):
+            raise ConfigurationError(f"the E2 test must return -1, 0 or +1 ({name} gave {value!r}).")
+    if contrast["status"] == STATUS_INSTRUMENT_FAIL or dropped > cap:
+        outcome, direction = OUTCOME_INSTRUMENT_FAIL, 0
+    elif len(set(calls.values())) == 1 and calls["paired"] != 0:
+        outcome, direction = OUTCOME_DIRECTIONAL, calls["paired"]
+    elif set(calls.values()) == {0}:
+        outcome, direction = OUTCOME_NOT_SIGNIFICANT, 0
+    else:
+        outcome, direction = OUTCOME_INCONCLUSIVE, 0
+    return {
+        "outcome": outcome,
+        "direction": direction,
+        "calls": calls,
+        "pairs_dropped": dropped,
+        "contrast_cap": cap,
     }
 
 

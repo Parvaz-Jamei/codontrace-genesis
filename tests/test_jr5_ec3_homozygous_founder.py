@@ -9,9 +9,10 @@ The implemented boot check (jr5_realised_w_pilot.py:948-969,
 check_founder_coding_prefixes) only requires the prefix pair to be the same
 ACROSS founders and states that "within a founder the two homologs may still
 differ". The literal EC-3 check below fails on main and is marked
-xfail(strict=True) until the owner decides on the founder genome; it flips to
-a hard failure (XPASS) the moment founders become homozygous, so the marker must
-then be removed. The other tests pin the token layout facts the proposal
+xfail(strict=True): the v1 founder stays heterozygous (v1 is the historical
+record, and its E1 is an instrument failure). PREREG v2 sets the homozygous
+founder 111 111 000 000 000 by an opt-in design field; the same check passes for
+it in tests/test_jr5_v2_code.py (test_v2_design_boots_homozygous_founders_that_meet_ec3). The other tests pin the token layout facts the proposal
 (docs/prereg/jr5/proposals/EC3_HOMOZYGOUS_FOUNDER.md) rests on. Genome
 construction only: no engine step, no registered or sealed seed.
 """
@@ -31,9 +32,8 @@ EXECUTED_TOKENS = 2  # ticks_per_generation = 2 (closed_loop_hp_arm01.py:769), c
 OUTCROSS_TAIL = "001" + "000000"  # mating locus (outcross) + one recognition window, as _tape builds it
 PROPOSED_PROGRAM = "111111000000000"
 EC3_PENDING = (
-    "EC-3 (docs/prereg/jr5/notes/NOTE.md:325) is not met on main: founders are heterozygous 101/111 at "
-    "codon pair 0. Pending the owner decision on harness defect vs instrument failure; remove this marker "
-    "when the founder genome is changed."
+    "EC-3 (docs/prereg/jr5/notes/NOTE.md:325) is not met by the v1 founder: heterozygous 101/111 at codon "
+    "pair 0. v1 E1 is recorded as an instrument failure; the v2 founder meets EC-3 (tests/test_jr5_v2_code.py)."
 )
 
 

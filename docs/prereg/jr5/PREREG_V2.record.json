@@ -1,7 +1,7 @@
 {
   "evidence": [],
   "manifest": {
-    "digest": "ee19fff45097f484842c84d8e1fe07da3db383fe724782ba975b54851788a580",
+    "digest": "c81bbaca9f5d20272277380aa75f4c6224abc581121efe2cd649be725186f5d5",
     "files": [
       [
         "docs/prereg/jr5/PREREG.md",
@@ -9,7 +9,7 @@
       ],
       [
         "docs/prereg/jr5/PREREG_V2.md",
-        "66a528b78108e7abeb2f06b8575da70c2fac45812ebae22e7245e44bc33216c2"
+        "226ea1e5fb20c6743dd5219ebf108a2c76c1e6fda4f322a6aacf40caf892f6fa"
       ],
       [
         "docs/prereg/jr5/RED_QUEEN_CLAIM_PATH.md",
@@ -24,12 +24,16 @@
         "e27d3d9eae739097b6fa712ba6ae4f12f568c3479197c67db27bef7439fab026"
       ],
       [
+        "docs/prereg/jr5/jr5_prereg_v2_constants.json",
+        "a2103b0e93faee778754367b8907f5baaf4f70c41545050180374a95727cc199"
+      ],
+      [
         "docs/prereg/jr5/notes/NOTE.md",
         "5bdc287064a17f2866911bd3d3b3843f0966977dbfe8ed267ae975b8432ec1e6"
       ],
       [
         "docs/prereg/jr5/proposals/EC3_HOMOZYGOUS_FOUNDER.md",
-        "e171a191210e30e790dcfc62c13074455d5f47d461f8515586fbf29e21a2c325"
+        "c3e317601baaae6633355a62478f185d505db48efe6c98279d2d8b8d73677b06"
       ],
       [
         "docs/prereg/jr5/proposals/PREREG_GAPS.md",
@@ -44,8 +48,36 @@
         "50720cb9de6a116de4cfbfd6e1d99bfc50b717c09261cca496e7ec434d55ec4e"
       ],
       [
+        "src/codontrace/campaigns/jr5_e1_gate.py",
+        "1e83a9bd91ffd3a515304b4ceafc1cf004687b1279f768687694179905bf1f65"
+      ],
+      [
+        "src/codontrace/campaigns/jr5_realised_w_pilot.py",
+        "aa731d0e9362a31015dbf3bcb5ce1f340506e0d8e466d369c8a6578ad4caa7f3"
+      ],
+      [
+        "src/codontrace/campaigns/jr5_v2.py",
+        "fd2828cb51cf9afb5a2409199c73cb38a52e263bc994255118a81505e9c4da98"
+      ],
+      [
+        "src/codontrace/claimgate/data/jr5_prereg_constants.json",
+        "e27d3d9eae739097b6fa712ba6ae4f12f568c3479197c67db27bef7439fab026"
+      ],
+      [
+        "src/codontrace/claimgate/jr5_v2_e2.py",
+        "231734298a2fc36bc6f5158a537f30f78501d07e65b85b8404f853dfa2817071"
+      ],
+      [
+        "src/codontrace/claimgate/jr5_verdict.py",
+        "d4227748c416a208bf49d39b04da3eb2495ac06007885577e43bdc972dcdbda4"
+      ],
+      [
+        "tests/_jr5_e1_fit.py",
+        "1fecda121b2dae21e680f95d2ae0fc6671fd82452773b1ad399f92a4b86b2118"
+      ],
+      [
         "tests/test_jr5_ec3_homozygous_founder.py",
-        "8985efb64a8889e692d989df79e4fc93b5823ddd9cf5e8139c66ef13c7013b3e"
+        "b8ed901fe3c4b4bb537053671e300053f0e8a248339fcee7828a1a77cda7e9f9"
       ],
       [
         "tests/test_jr5_pilot_diagnosis.py",

@@ -30,9 +30,9 @@ PREREG_DIR = ROOT / "docs" / "prereg" / "jr5"
 V2 = PREREG_DIR / "PREREG_V2.md"
 V2_RECORD = PREREG_DIR / "PREREG_V2.record.json"
 
-# Freeze of draft v2-d1. Any edit to a hashed file fails until a reviewed commit writes a new record.
-V2_RECORD_DIGEST = "ee19fff45097f484842c84d8e1fe07da3db383fe724782ba975b54851788a580"
-V2_TEXT_SHA256 = "66a528b78108e7abeb2f06b8575da70c2fac45812ebae22e7245e44bc33216c2"
+# Freeze of draft v2-d2. Any edit to a hashed file fails until a reviewed commit writes a new record.
+V2_RECORD_DIGEST = "c81bbaca9f5d20272277380aa75f4c6224abc581121efe2cd649be725186f5d5"
+V2_TEXT_SHA256 = "226ea1e5fb20c6743dd5219ebf108a2c76c1e6fda4f322a6aacf40caf892f6fa"
 V1_PLAN_DIGEST = "577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382"
 V1_CONSTANTS_SHA256 = "e27d3d9eae739097b6fa712ba6ae4f12f568c3479197c67db27bef7439fab026"
 
@@ -71,21 +71,36 @@ def test_v2_record_matches_fresh_file_hashes_and_the_pinned_digest() -> None:
     """Basis: v1 freezes its plan with a manifest of (path, sha256) pairs and a canonical digest over
     them (record.json, ``python -m codontrace.preregistration hash``). v2 uses the same record format.
     Expected: re-hashing every listed file from disk gives the recorded manifest exactly, and its digest
-    is the pinned v2-d1 value, so no hashed file has changed since the freeze."""
+    is the pinned v2-d2 value, so no hashed file has changed since the freeze. Evidence entries (an external
+    time-stamp may be added at the lock, PREREG_V2.md section 8 item 1) must attest this same digest."""
 
     record = PreregistrationRecord.from_json(V2_RECORD.read_text(encoding="utf-8"))
     paths = [path for path, _ in record.manifest.files]
     fresh = hash_plan(paths, root=ROOT, title=record.manifest.title)
     assert fresh.files == record.manifest.files
     assert fresh.digest == record.manifest.digest == V2_RECORD_DIGEST
-    assert record.evidence == ()
+    assert all(entry.digest == record.manifest.digest for entry in record.evidence)
+
+
+def test_v2_record_pin_in_code_equals_the_test_pin() -> None:
+    """Basis: the run path checks the record against src/codontrace/campaigns/jr5_v2_pin.py and this file
+    checks it against V2_RECORD_DIGEST; both are outside the record (no file hashes its own digest).
+    Expected: the two pins are equal and neither pin file is hashed by the record."""
+
+    from codontrace.campaigns import jr5_v2_pin
+
+    assert jr5_v2_pin.V2_RECORD_DIGEST == V2_RECORD_DIGEST
+    record = PreregistrationRecord.from_json(V2_RECORD.read_text(encoding="utf-8"))
+    hashed = {path for path, _ in record.manifest.files}
+    assert "src/codontrace/campaigns/jr5_v2_pin.py" not in hashed and "tests/test_jr5_prereg_v2.py" not in hashed
 
 
 def test_v2_record_hashes_the_draft_v1_and_the_cited_evidence() -> None:
     """Basis: PREREG_V2.md section 8 item 1 names what the freeze covers: the draft, the v1 text and
     constants it inherits, the claim path, the references, the review note whose decisions it carries,
-    both proposal files, the v1 power script and the diagnosis script and tests. Expected: exactly those
-    12 paths, and the draft text has the pinned sha256."""
+    both proposal files, the v1 power script and the diagnosis script and tests, and (review of 4c310fd,
+    L6) the v2 constants, the packaged runtime copy of the v1 constants, the registered fit and the JR5
+    code the v2 runs use. Expected: exactly those 20 paths, and the draft text has the pinned sha256."""
 
     record = PreregistrationRecord.from_json(V2_RECORD.read_text(encoding="utf-8"))
     assert {path for path, _ in record.manifest.files} == {
@@ -101,6 +116,14 @@ def test_v2_record_hashes_the_draft_v1_and_the_cited_evidence() -> None:
         "scripts/jr5_pilot_expected_w.py",
         "tests/test_jr5_pilot_diagnosis.py",
         "tests/test_jr5_ec3_homozygous_founder.py",
+        "docs/prereg/jr5/jr5_prereg_v2_constants.json",
+        "src/codontrace/claimgate/data/jr5_prereg_constants.json",
+        "tests/_jr5_e1_fit.py",
+        "src/codontrace/campaigns/jr5_v2.py",
+        "src/codontrace/campaigns/jr5_realised_w_pilot.py",
+        "src/codontrace/campaigns/jr5_e1_gate.py",
+        "src/codontrace/claimgate/jr5_verdict.py",
+        "src/codontrace/claimgate/jr5_v2_e2.py",
     }
     assert hashlib.sha256(V2.read_bytes()).hexdigest() == V2_TEXT_SHA256
 
@@ -287,21 +310,64 @@ def test_tenability_figures_stated_for_the_virulence_levels() -> None:
     assert "1 - 0.25 (1 - e^-1) = 0.842" in text
 
 
-def test_v2_is_a_draft_with_exactly_the_listed_owner_decisions() -> None:
-    """Basis: values that only the owner can set are left as marked placeholders, never invented
-    (PREREG_V2.md section 9). Expected: the status line says draft and not the lock, every OWNER
-    DECISION REQUIRED marker names one of OD-V2-1 to OD-V2-3, each of the three is defined once in
-    section 9, and the placeholders are still unfilled."""
+def test_v2_is_a_draft_with_provisional_owner_decisions() -> None:
+    """Basis: review of 4c310fd, F5: section 9 holds the provisional decisions OD-V2-1 to OD-V2-3, marked
+    "provisional; owner sees before lock", and the draft must not claim every gap was closed while they
+    were open. Expected: the status line says draft v2-d2 and not the lock; no OWNER DECISION REQUIRED
+    marker or [OWNER] placeholder is left; section 9 is headed provisional, carries the marker sentence,
+    defines each OD once as provisional, lists the thirteen review-note decisions and the four caveats."""
 
     text = _v2_text()
     assert text.startswith("# JR5 preregistration v2 (draft)")
-    assert "Status: DRAFT v2-d1" in text and "Not yet the lock" in text
-    marks = re.findall(r"OWNER DECISION REQUIRED (OD-V2-\d+)", text)
-    assert set(marks) == {"OD-V2-1", "OD-V2-2", "OD-V2-3"}
-    section9 = text.split("## 9. Owner decisions required", 1)[1]
+    assert "Status: DRAFT v2-d2" in text and "Not yet the lock" in text
+    assert "OWNER DECISION REQUIRED" not in text and "[OWNER]" not in text
+    assert "all 10" not in text.lower()
+    section9 = text.split("## 9. Owner decisions (provisional; the owner sees them before the lock)", 1)[1]
+    assert "Provisional; owner sees before lock." in section9
     for od in ("OD-V2-1", "OD-V2-2", "OD-V2-3"):
-        assert section9.count(f"OWNER DECISION REQUIRED {od}:") == 1
-    assert section9.count("[OWNER]") == 4
+        assert section9.count(f"- {od}, ") == 1
+        assert re.search(rf"- {od}, [^:]*\(provisional\):", section9)
+    assert "all thirteen are confirmed" in section9
+    for name in ("OD1 ", "OD2 ", "OD3 ", "OD-A ", "OD-B ", "OD-C ", "OD-B1 ", "OD-B2 ", "OD-B3 ", "k = 1", "P = N"):
+        assert name in section9
+    assert "c = 1.0" in section9 and "parasite mutation 0.25" in section9
+    assert re.findall(r"^  (\d)\. ", section9, re.M) == ["1", "2", "3", "4"]
+
+
+def test_v2_states_who_chose_the_extinction_rule_and_what_prompted_the_founder_change() -> None:
+    """Basis: review of 4c310fd, F2 and F4: the 2026-11-29 correction of the v1 log records that the
+    extinction rule was chosen by the coordinating reviewer, not by the owner, and that the gate values were
+    readable from 22:38:05, before the rule; the review note is a pre-pilot note outside the v1 lock, and
+    the post-pilot diagnosis prompted the change of founder. Expected: no claim that the owner set the rule
+    before any output was seen; the prospective-adoption sentence, the 22:38:05 time and the three cited
+    v1 entries (lines 96-112, 113-137, 139-171 at 55ba551) are present; the note is never called locked
+    except inside the disclosed caveat; and the prompt sentence is present. When the 55ba551 objects are
+    available locally, the cited lines carry the three entry headings."""
+
+    import subprocess
+
+    text = _v2_text()
+    assert "decided by the owner" not in text and "before any output was seen" not in text
+    assert "v2 adopts the rule\n  prospectively" in text or "v2 adopts the rule prospectively" in text
+    assert "22:38:05" in text and "55ba551fbe6258c7d4839cb20b41bb51a40fb661" in text
+    for cite in ("DEVIATIONS.md:96-112", "`:113-137`", "`:139-171`"):
+        assert cite in text
+    assert "The change of founder was prompted by this post-pilot diagnosis." in text
+    assert "outside the v1 lock" in text
+    locked = [line for line in text.splitlines() if "locked" in line.lower()]
+    assert all('"locked" in the note means' in line for line in locked)
+    show = subprocess.run(
+        ["git", "show", "55ba551fbe6258c7d4839cb20b41bb51a40fb661:docs/prereg/jr5/DEVIATIONS.md"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if show.returncode != 0:
+        pytest.skip("commit 55ba551 is not in this clone")
+    lines = show.stdout.splitlines()
+    assert lines[95].startswith("## 2026-11-28") and lines[112].startswith("## 2026-11-29")
+    assert lines[138].startswith("## 2026-12-05")
 
 
 def test_every_path_named_in_the_diagnosis_script_docstring_exists() -> None:

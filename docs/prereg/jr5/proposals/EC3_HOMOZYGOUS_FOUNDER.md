@@ -113,8 +113,9 @@ Codon 4 keeps 000. Program:
 Kept separate: sections 2-4 fix the genome from the locked text alone. This section explains the failed gate.
 
 - Current founders: allele A (101) at pair 0 has no COPY_SELF partner when homozygous, so A/A never reproduces;
-  founders are all A/B, q0 = 1/2. Under random union q_g = q0/(1 + g q0), A/A share F_g = 1/(g + 1)^2. Per step
-  w_g = (1/(1 - m)) / (1 - F_{g-1}) = 2, 8/3, 9/4, 32/15, 25/12. Registered fit to the noise-free expected counts
+  founders are all A/B, q0 = 1/2. Under random union q_g = q0/(1 + g q0), A/A share F_g = 1/(g + 1)^2 for g >= 1
+  (the founders have F_0 = 0; the formula would give 1). Per step w_1 = 1/(1 - m) and, for g >= 2,
+  w_g = (1/(1 - m)) / (1 - F_{g-1}): 2, 8/3, 9/4, 32/15, 25/12. Registered fit to the noise-free expected counts
   (N 200, p0 0.2, T 5): w = 2.2685. Individual-based model (pairing, segregation, sex draw, brood 6, uniform thinning;
   `scripts/jr5_pilot_expected_w.py`): mean w 2.295, median 90% interval over 40 populations [2.239, 2.352],
   P(pass) 0.000. Observed pilot interval: [2.248, 2.357]. Constant w = 2 control: [1.964, 2.045], P(pass) 1.000.

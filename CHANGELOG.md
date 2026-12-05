@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- JR5 PREREG v2 draft (not locked; no v2 seed run): the v2 seed block 14000-14999 is refused on every JR5
+  boot path; opt-in `PopulationDesign.founder_program` (homozygous founder 111 111 000 000 000) with a v2
+  boot check, the v2 record verified from disk before a v2 design boots, run-time checks A1-A3, opt-in host
+  migration (`migrants_per_generation`, frozen founder pool, own RNG fork and ATP source) and a v2-only E2
+  exclusion path (`claimgate/jr5_v2_e2.py`). All default off; v1 designs, digests and verdict unchanged.
+
 ## [0.3.0b32] — 2026-11-28
 
 Research-beta cut. Does not recut `0.3.0b4` through `0.3.0b31`.

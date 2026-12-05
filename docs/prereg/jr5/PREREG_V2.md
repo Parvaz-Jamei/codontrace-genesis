@@ -1,10 +1,12 @@
 # JR5 preregistration v2 (draft): corrected E1 founder design on fresh seeds
 
-Status: DRAFT v2-d1, frozen by sha256 in `PREREG_V2.record.json` (written by `python -m codontrace.preregistration hash`)
-and pinned by `tests/test_jr5_prereg_v2.py`. Not yet the lock: it becomes the lock only after the tester has reviewed
-it, the owner has seen it and every item marked OWNER DECISION REQUIRED (section 9) is filled in by a later reviewed
-commit that writes a new record. Nothing has been run for v2. No seed of the v2 block (section 5) runs before that
-lock.
+Status: DRAFT v2-d2, frozen by sha256 in `PREREG_V2.record.json` (written by `python -m codontrace.preregistration hash`)
+and pinned by `tests/test_jr5_prereg_v2.py` and `src/codontrace/campaigns/jr5_v2_pin.py`. Not yet the lock. Section 9
+holds the provisional decisions OD-V2-1 to OD-V2-3 (made by the coordinating reviewer under the owner's delegation;
+provisional; the owner sees them before the lock). It becomes the lock only after the tester has reviewed it and the
+owner has seen and confirmed section 9, in a later reviewed commit that writes a new record. Nothing has been run for
+v2. No seed of the v2 block (section 5) runs before that lock, and the code refuses every seed of the block on every
+JR5 boot path (`src/codontrace/campaigns/jr5_v2.py`, `refuse_v2_reserved_seed`).
 
 Written 2026-12-05 (Asia/Amman) after the owner decision of 2026-12-05 14:50: the v1 E1 realised-w pilot gate is an
 instrument failure under `PREREG.md` lines 125 and 132, there is no re-run on the v1 pilot seeds, and the corrected
@@ -24,10 +26,10 @@ plan). Where this file and v1 disagree, this file wins for v2. Line references `
 | Type | Design: founder genome of every JR5 host arm (v1 `PREREG.md:129`, founders from `FOUNDER_PROGRAM`), plus new seeds. |
 | Original wording | `PREREG.md:125`: "the effect is expected to be small next to the ±10% margin, and the realised-w pilot measures it first. A genuine load effect that puts the pilot outside the bounds is not an engine defect ... E1 is an instrument failure." `PREREG.md:132`: pass only when the 90% interval lies inside [1.8, 2.2]. |
 | What happened | The v1 realised-w pilot ran once, on its registered block at d5c1a3a on 2026-11-28, and its 90% interval lay outside [1.8, 2.2] (above the upper bound). |
-| Mechanism | Mendelian segregation load at the executed codon pair. The v1 founder program `101 111 000 100 000` is read by the diploid model as two homologs (even and odd codons). At codon pair 0, the only pair a 2-token life executes, every founder is heterozygous: allele A = `101` (EAT_LUMEN) on the even homolog, allele B = `111` (COPY_SELF) on the odd homolog. An A/A zygote has no COPY_SELF codon and never reproduces, so A is a recessive sterile allele at q0 = 1/2. Under random union q_g = q0 / (1 + g q0), so the A/A share of sexual census g is F_g = 1/(g + 1)^2 and the asexual odds grow by w_g = (1/(1 - m)) / (1 - F_{g-1}) per step: 2, 8/3, 9/4, 32/15, 25/12 at m = 0.5. The registered bias-reduced fit to the noise-free expected counts (N = 200, p0 = 0.2, T = 5) gives 2.2685, above the 2.2 bound, so the excess is in the expectation, not in sampling noise. The individual-based model in `scripts/jr5_pilot_expected_w.py` gives a median 90% interval over 40 populations of [2.239, 2.352] and a pass probability of 0.000; its constant w = 2 control passes with probability 1.000. |
-| Evidence on this branch | `tests/test_jr5_pilot_diagnosis.py` (A/A zygote has no COPY_SELF codon; a heterozygous founder transmits A with probability 1/2; A/A hermaphrodites never bear and every mother bears a full brood; expected per-step odds ratios and the 2.2685 gate ratio). `tests/test_jr5_ec3_homozygous_founder.py` (the locked EC-3 text, `notes/NOTE.md:325`, fails for 50 of 50 v1 founders; strict xfail). `scripts/jr5_pilot_expected_w.py` (numpy model). `proposals/EC3_HOMOZYGOUS_FOUNDER.md` sections 1-4 and 7. |
+| Mechanism | Mendelian segregation load at the executed codon pair. The v1 founder program `101 111 000 100 000` is read by the diploid model as two homologs (even and odd codons). At codon pair 0, the only pair a 2-token life executes, every founder is heterozygous: allele A = `101` (EAT_LUMEN) on the even homolog, allele B = `111` (COPY_SELF) on the odd homolog. An A/A zygote has no COPY_SELF codon and never reproduces, so A is a recessive sterile allele at q0 = 1/2. Under random union q_g = q0 / (1 + g q0), so the A/A share of sexual census g >= 1 is F_g = 1/(g + 1)^2; the founders (g = 0) are all A/B, so F_0 = 0 (the formula would give 1). The asexual odds grow by w_1 = 1/(1 - m) and w_g = (1/(1 - m)) / (1 - F_{g-1}) for g >= 2: 2, 8/3, 9/4, 32/15, 25/12 at m = 0.5. The registered bias-reduced fit to the noise-free expected counts (N = 200, p0 = 0.2, T = 5) gives 2.2685, above the 2.2 bound, so the excess is in the expectation, not in sampling noise. The individual-based model in `scripts/jr5_pilot_expected_w.py` gives a median 90% interval over 40 populations of [2.239, 2.352] and a pass probability of 0.000; its constant w = 2 control passes with probability 1.000. |
+| Evidence on this branch | `tests/test_jr5_pilot_diagnosis.py` (A/A zygote has no COPY_SELF codon; a heterozygous founder transmits A with probability 1/2; A/A hermaphrodites never bear and every mother bears a full brood; expected per-step odds ratios and the 2.2685 gate ratio). `tests/test_jr5_ec3_homozygous_founder.py` (the EC-3 text of the pre-pilot review note, `notes/NOTE.md:325`, which is outside the v1 lock and pinned by the v2 record, fails for 50 of 50 v1 founders; strict xfail; the same check passes for the v2 founder). `scripts/jr5_pilot_expected_w.py` (numpy model). `proposals/EC3_HOMOZYGOUS_FOUNDER.md` sections 1-4 and 7. |
 | Reason | Falsified auxiliary assumption: v1 assumed that the genome model adds at most a small load to the cost of males (`PREREG.md:125`). It adds a sterile segregant class at the executed pair, so E1 could not measure the cost of males. Under v1 this is an instrument failure, not an engine defect: the engine follows its diploid model as written. |
-| Timing (what was known when) | The diagnosis, the proposal and this v2 draft were all written after the v1 pilot gate value had been computed and read (the readers are listed in the v1 `DEVIATIONS.md` entries of 2026-11-28 on branch `jr5/pilot-extinction-rule`). The v2 founder is derived in section 2 from the locked text and the engine alone (EC-3, executed tokens, single manipulated factor); the expected w under the v1 founder is kept separate and is not used to choose the v2 founder. No seed of the v2 block has run. |
+| Timing (what was known when) | The diagnosis, the proposal and this v2 draft were all written after the v1 pilot gate values had been computed and were readable (from 2026-11-28 22:38:05 UTC+3). The v1 log records this in three places, cited at commit `55ba551fbe6258c7d4839cb20b41bb51a40fb661` of branch `jr5/pilot-gate-package` (not yet in this branch's tree): `docs/prereg/jr5/DEVIATIONS.md:96-112`, the two entries of 2026-11-28 (extinction rule; gate recomputed from code and who has seen it); `:113-137`, the 2026-11-29 correction (the extinction rule was chosen by the coordinating reviewer under the owner's general instruction, not by the owner, and the gate values and the extinction status were readable before the rule text was committed at 22:45:29); and `:139-171`, the 2026-12-05 instrument-failure entry and its addendum. The change of founder was prompted by this post-pilot diagnosis. The particular v2 genome follows from the EC-3 text of the pre-pilot review note (`notes/NOTE.md:325`, written 2026-11-21 before the pilot, outside the v1 lock and never enforced in code; the v2 record pins it), the executed tokens and the single manipulated factor (section 2), not from the expected w; the expected w under the v1 founder is kept separate and is not used to choose the v2 founder. No seed of the v2 block has run. |
 | Effect on interpretation | v1 E1 is reported as `instrument_fail`, with this mechanism. No v1 pilot or E1 value enters v2, any v2 gate or any claim. The same-seed re-run that `PREREG.md:132` allows for an engine defect is not used: a change chosen after the pilot data were seen and then tested on the same seeds would not be a severe test. v2 fixes its design before any v2 data exist and tests it on seeds that no JR5 run has touched, so the v2 E1 test keeps its severity. |
 
 ## 2. Founder genome (closes gap 10)
@@ -49,15 +51,25 @@ plan). Where this file and v1 disagree, this file wins for v2. Line references `
   single manipulated factor (`PREREG.md:75`; constants `arm_differences` = outcross locus and mating-type set,
   `other_settings_shared` true). So the pair reading is the one consistent with the lock, and codon 4 is `000` in
   every arm.
+- Symmetry with respect to the Red Queen claim: the v1 founder put its segregation load on sexual lines only (asexual
+  101/111 clones never make an A/A genotype), an artefactual extra cost of sex in E1 and in E2. The v2 founder removes
+  that load from every arm. The E2 estimand is a paired difference between parasite arms (copassaged minus fixed) with
+  the same founders in both arms, so removing a load shared by both arms is neutral for it, and the change opens no
+  path that forces or blocks `red_queen_proved`: every verdict rule, bound and test of v1 is unchanged.
 - Consequences, stated before any v2 run: EAT_LUMEN is no longer executed, so food and the bolus are inert in every
   arm; no food, bolus, ATP or design value is changed. The census re-endowment to `birth_atp` 48 (EC-2) gives every
   recruit the same start as now.
 - Boot check, v2: every founder is homozygous over the coding prefix (pairs (0, 1) and (2, 3)), all founders carry the
-  same prefix, and COPY_SELF is among the executed tokens; a run refuses at boot otherwise. This replaces the weaker
-  v1 check, whose docstring allows the two homologs to differ (`src/codontrace/campaigns/jr5_realised_w_pilot.py`,
-  `check_founder_coding_prefixes`). Implementation sketch: `proposals/EC3_HOMOZYGOUS_FOUNDER.md` section 5.
-- Genome in code: unchanged by this draft. The v2 founder is opt-in (`PopulationDesign.founder_program`, default
-  unset so every v1 design digest and sealed replay is byte-identical) and is built and reviewed before the v2 lock.
+  same prefix, and COPY_SELF is among the executed tokens; a run refuses at boot otherwise. This replaces, for v2
+  designs, the weaker v1 check, whose docstring allows the two homologs to differ
+  (`src/codontrace/campaigns/jr5_realised_w_pilot.py`, `check_founder_coding_prefixes`). Code:
+  `src/codontrace/campaigns/jr5_v2.py`, `check_founder_homozygous_prefixes`, called by `build_population` whenever the
+  design sets a founder program.
+- Genome in code: the v2 founder is opt-in. `PopulationDesign.founder_program` (default unset, left out of the design
+  record, so every v1 design digest and sealed replay is byte-identical) passes the program to the harness boot
+  (`LifeLoopEcologyArm.boot(founder_program=...)`, default the v1 `FOUNDER_PROGRAM`). A design that sets it is a v2
+  design: it boots only after `PREREG_V2.record.json` re-hashes from disk to the pinned digest
+  (`jr5_v2.verify_v2_record`), uses the v2 boot check and the run-time checks A1 to A3 of section 3.
 - The pre-pilot line rule: v2 keeps its own deviations log, `DEVIATIONS_V2.md`, created with the v2 lock and in the
   same format as v1. The v2 pilot design entry carries "Pilot seeds run before this entry: none." with respect to the
   v2 pilot block, which is true when it is written. The v1 log and its v1 pilot entries are not edited.
@@ -71,17 +83,29 @@ F_g = 0 for every g and the expected per-step odds ratio is exactly w = 1/(1 - m
 The founder windows are heterozygous for some founders but inert without a parasite.
 
 Replacement for `PREREG.md:125`: with the v2 founder the genome model has no segregating variation at the executed
-pair and no new variation in E1 (host mutation 0), so E1 measures the cost of males alone. Auxiliary assumptions of
-E1, each with the check that would falsify it: (A1) no sterile segregant at the executed pair (boot check, section 2,
-and a per-generation run-time check that every non-male recruit executes COPY_SELF); (A2) equal fecundity per mother
-(every mother bears exactly b; run-time check already in the runner); (A3) pairing success about 1 (global search,
-`DISCRETE_CENSUS_MATE_SEARCH`). A failed check stops the run and is an instrument failure. The realised-w pilot rule of
+pair and no new variation in E1 (host mutation 0), so E1 measures the cost of males alone. v2 removes the segregation
+load by design. The inherited constant `gate_e1.segregation_load`
+(`enters_realised_w_either_direction_no_direction_assumed_not_corrected_pilot_measures_genuine_load_failure_is_instrument_failure`)
+is unchanged and reads under v2 as follows: no correction is applied to w in either direction, a load that still
+appeared would be measured by the v2 realised-w pilot and would be an instrument failure, and the expected load under
+the v2 founder is zero. Auxiliary assumptions of E1, each with an exact run-time check per generation
+(`jr5_v2.auxiliary_check_counts`, counted on every discrete step of a v2 design; each count must be 0):
+- (A1) no sterile segregant at the executed pair: every non-male recruit kept by the census executes COPY_SELF in its
+  two tokens (the boot check of section 2 covers the founders);
+- (A2) equal fecundity per mother: every organism that bore in the step bore exactly b = 6, and no male and no
+  organism born in the step bore;
+- (A3) pairing success exactly 1: if at least one male was alive at the start of the step, every hermaphrodite and
+  every asexual organism alive at the start bore; with no male alive, every asexual organism bore. Basis: mate search
+  is global with no per-generation mate cap and a chamber wait of 2 (`DISCRETE_CENSUS_MATE_SEARCH`, OD-B3), so any
+  hermaphrodite can pair with any male; the threshold is exact, not a judgement.
+A non-zero count stops the run at that generation and is an instrument failure. The checks are about the instrument
+only; none of them reads a census, an asexual count or w. The realised-w pilot rule of
 `PREREG.md:132` is unchanged (bounds, estimator, one logged engine-defect fix with one re-run on the same v2 pilot
 seeds, otherwise instrument failure).
 
 **Gap 1, E1 population design at N = 50 and at m = 0.25.**
 - Value: the pinned v1 discrete census design (v1 `DEVIATIONS.md` entry of 2026-11-28, design digest
-  `jr5_e1_population_design:bd493d5b...`) with two changes only: the v2 founder program (section 2), and, at N = 50,
+  `jr5_e1_population_design:bd493d5bf37018c08613cfa843c1cc76f2755327266c4c869e558acb87059ae0`) with two changes only: the v2 founder program (section 2), and, at N = 50,
   `world_size` = ceil(sqrt((1 + b) x 50)) = ceil(18.71) = 19. Every other field is the same at both N and both m:
   generation model `discrete_uniform_census`, max-age death after 2 ticks, brood 6, one reproduction event per
   lifetime, census re-endowment to `birth_atp` 48.0, basal cost 0.05, refill `generation_boundary_resource_bolus`,
@@ -97,9 +121,12 @@ seeds, otherwise instrument failure).
 **Gap 2, whole-population extinction and census below N in E1.**
 - Extinction: a population with no organism left before generation T is an exclusion, not a fit input, and counts
   toward the existing exclusion cap (20% of the cell, 8 of 40) together with early fixation; above the cap the cell is
-  an instrument failure. Basis: the owner's rule for the v1 pilot (v1 `DEVIATIONS.md` entry of 2026-11-28 on branch
-  `jr5/pilot-extinction-rule`), decided before any pilot output was seen; v2 applies it to every E1 cell, both N and
-  both m, and to the v2 realised-w pilot.
+  an instrument failure. Origin: the rule written for the v1 pilot (v1 `DEVIATIONS.md` entry of 2026-11-28, at
+  `55ba551` of `jr5/pilot-gate-package`, `docs/prereg/jr5/DEVIATIONS.md:96-104`). As the 2026-11-29 correction
+  (`:113-137`) records, it was chosen by the coordinating reviewer under the owner's general instruction, not by the
+  owner, and the v1 gate values and extinction status were readable from 22:38:05, before the rule. v2 adopts the rule
+  prospectively, before any v2 data exist, for every E1 cell (both N, both m) and for the v2 realised-w pilot; that is
+  what makes it independent of the data it applies to.
 - Census below N: the census keeps every offspring when fewer than N are born (no resampling up). The population stays
   in the fit, because the estimator already uses the asexual count out of the realised census (`PREREG.md:32`, a
   binomial GLM with per-generation totals). Each such generation is reported with the census, next to the estimate,
@@ -107,12 +134,12 @@ seeds, otherwise instrument failure).
   b = 6, so fewer than N births needs fewer than N/6 non-males, that is males above 5/6 of the census, against an
   expected male share of at most m (1 - p) <= 0.4 at m = 0.5.
 
-## 4. Arms, virulence and endpoints (closes gaps 3, 4, 6, 7, 8)
+## 4. Arms, virulence and endpoints (gaps 3, 4, 6, 7 and 8; closed with the provisional decisions of section 9)
 
-The parasite schedule below was decided before any pilot seed, in the review note `notes/NOTE.md` (RM-4 schedule,
-RM-5 and RM-6 rules, Task B decisions OD-B1 to OD-B3), and is carried into v2 unchanged. The note is outside the v1
-record; v2 pins it by hash. OWNER DECISION REQUIRED OD-V2-3 (section 9) asks the owner to confirm that these recorded
-decisions are the v2 values.
+The parasite schedule below was written before any pilot seed, in the pre-pilot review note `notes/NOTE.md` (RM-4
+schedule, RM-5 and RM-6 rules, Task B decisions OD-B1 to OD-B3; one commit, 2026-11-21 16:38 +0300), and is carried
+into v2 unchanged. The note is outside the v1 lock and was never enforced in code; v2 pins it by hash. OD-V2-3
+(section 9, provisional) confirms these recorded decisions as the v2 values, with four caveats.
 
 **Gap 3, virulence values.**
 - High: explicit lethal contact, kill probability s = 1 per matched host (`notes/NOTE.md:358`, OD-B2; engine opt-in
@@ -184,12 +211,22 @@ parasite per passage, one bit flip.
   except the mutation-load arms, which use their registered grid {0, 0.01, 0.05} as the bit-flip rate.
 - Basis: one generation clock for every JR5 host arm, so the E1 cost is in the same units as every maintenance
   statement (`notes/NOTE.md:66-68`); b = 6 was chosen for this schedule (`notes/NOTE.md:327`, OD-B1).
-- Census rule for E2 values when the whole host population dies before H: OWNER DECISION REQUIRED OD-V2-2.
+- Census rule for E2 values when the whole host population dies before H (OD-V2-2, provisional, section 9): the seed
+  is an exclusion from E2 and counts toward the cap of the E1 rule (20% of the cell, `gate_e1.exclusion_cap_fraction`;
+  12 of 60); above the cap the cell is an instrument failure (`gate_e1.on_exceed_exclusion_cap`). The paired E2
+  contrast uses the seeds that survived to H in both arms; the dropped pairs are listed. Every cell reports its
+  extinction count, the E5 contrast is reported next to E2, and a sensitivity pair scores every extinct seed 0 and
+  then 1. Effect on the estimand: E2 becomes the paired difference conditional on survival in both arms; the
+  sensitivity pair bounds what that conditioning can do. Code (v2 only; the v1 verdict is unchanged):
+  `src/codontrace/claimgate/jr5_v2_e2.py`.
 
 ## 5. Seeds
 
 v2 uses one fresh block, 14000 to 14999, with the same layout as v1. No v1 seed is reused, including the v1 blocks
-that never ran.
+that never ran. The whole block is reserved in code (`jr5_v2.V2_RESERVED_SEED_RANGE`, pinned to the table below by a
+test): smoke mode, pilot mode and the boot guard of every JR5 engine boot path (`check_smoke_seeds`,
+`check_pilot_seeds`, `_guard_boot`, hence `build_population` and every seed run) refuse it until the v2 lock and a
+reviewed v2 runner exist.
 
 | Block | Range | Use |
 |---|---|---|
@@ -223,7 +260,7 @@ run is re-run on the same seed and never replaced.
 - The value is written in `DEVIATIONS_V2.md` with the horizon-pilot outputs before any confirmatory seed. It is a
   measured value under a registered rule, not a choice; the horizon pilot never enters E2, E5 or a claim.
 
-## 7. Full grid and verdict (closes gap 9)
+## 7. Full grid and verdict (gap 9; closed with the provisional decision OD-V2-1 of section 9)
 
 - Unchanged: the verdict needs the full grid of 3,760 runs (`PREREG.md:85-92`); there is no partial verdict.
 - Added: before phase 5 starts, a reviewed runner exists for every grid cell: E1, E2 (8 parasite arms), E5, mutation
@@ -238,29 +275,72 @@ run is re-run on the same seed and never replaced.
   - Recombination off: `recombination_prob` = 0.0 in `SexualRecombinationConfig` with `diploid_meiosis` on, so each
     gamete is one whole homolog: segregation stays, crossover is off. Every other setting is the mixed-invasion arm's.
     Basis: the engine's existing crossover switch (`birth.py`, `recombination_prob` gates the meiotic crossover).
-  - Migration on: OWNER DECISION REQUIRED OD-V2-1.
+  - Migration on (OD-V2-1, provisional, section 9): host-side immigration only. Every generation, after the census
+    and before contact, the census keeps N - M recruits and M = 1 immigrant joins, at both N (constant Nm; 0.5% of
+    N = 200, 2% of N = 50). Immigrant k of generation g is drawn uniformly, with replacement, from the frozen founder
+    pool (the founders as booted: the v2 founder genome, their windows and the registered founder class mix, 0.2 N
+    asexual) by `RNGManager(seed, "jr5-migration").fork("g<g>/i<k>")`; it gets a new id `m<g>-<k>`, its sex by the
+    registered founding rule, runtime ATP `birth_atp` 48 credited from `source:jr5_migration` in the world ledger, and
+    one journal row; the step record carries the immigrant count and the journal digest, so replay covers it. An extinct
+    population receives no immigrant (census 0 stays absorbing for E5). Every other setting is the mixed-invasion arm's.
+    Code: `jr5_v2.apply_host_migration`, `PopulationDesign.migrants_per_generation` (default 0, off, left out of the
+    design record); values: `jr5_prereg_v2_constants.json`, `migration_on`; record check:
+    `jr5_v2_e2.check_migration_record`.
+    - Power at N = 200 is a design property: one immigrant in 200 is weak gene flow, and the arm may not differ
+      detectably from the no-migration arm; that is reported as such and not compensated by any change of M.
+    - Direction of bias: immigrants come from the founder mix, so they re-seed both classes at the founder frequency
+      0.2 every generation. This pulls the terminal uniparental frequency toward 0.2 in every arm, keeps either class
+      from staying fixed or lost, and so shrinks the copassaged-minus-fixed difference toward 0 in either direction
+      (toward the null, against a positive and against a negative result alike).
   - Sex ratio 0.25: the fixed-high and copassaged-high arms with m = 0.25, design of gap 8.
 
 ## 8. Freeze and order of work
 
-1. This draft is frozen now by its record (`PREREG_V2.record.json`), which hashes this file, v1 `PREREG.md`, the v1
-   constants, `RED_QUEEN_CLAIM_PATH.md`, `REFERENCES.md`, `notes/NOTE.md`, the two proposal files, the v1 power script,
-   `scripts/jr5_pilot_expected_w.py`, and the two diagnosis test files. A test pins the record digest and the sha256
-   of this file; any edit fails the test until a reviewed commit writes a new record.
-2. Tester review, owner review, owner decisions of section 9 filled in, new record: that commit is the v2 lock.
-3. Engine and runner work for the v2 founder, the v2 boot check and the v2 design records, default off, with no
-   regression of any v1 digest or sealed replay.
+1. This draft is frozen now by its record (`PREREG_V2.record.json`), which hashes this file, the v2 constants
+   (`jr5_prereg_v2_constants.json`), v1 `PREREG.md`, the v1 constants and their packaged runtime copy,
+   `RED_QUEEN_CLAIM_PATH.md`, `REFERENCES.md`, `notes/NOTE.md`, the two proposal files, the v1 power script,
+   `scripts/jr5_pilot_expected_w.py`, the two diagnosis test files and the registered fit (`tests/_jr5_e1_fit.py`),
+   and the JR5 code the v2 runs use: `jr5_v2.py`, `jr5_realised_w_pilot.py`, `jr5_e1_gate.py`,
+   `claimgate/jr5_verdict.py` and `claimgate/jr5_v2_e2.py`. The record digest is pinned in two files the record does
+   not hash (so no file hashes its own digest): `tests/test_jr5_prereg_v2.py` and
+   `src/codontrace/campaigns/jr5_v2_pin.py`. The test also pins the sha256 of this file; any edit fails until a
+   reviewed commit writes a new record. A v2 design boots only after the record re-hashes from disk to the pinned
+   digest (`jr5_v2.verify_v2_record`), so the check is on the run path, not in the tests only. At the lock the record
+   may also carry an external time-stamp (`python -m codontrace.preregistration stamp`) or a commitment anchor.
+2. Tester review, owner review and confirmation of the provisional section 9, new record: that commit is the v2 lock.
+3. Engine and runner work for the v2 founder, the v2 boot check, the run-time checks A1 to A3, host migration and the
+   v2 design records, default off, with no regression of any v1 digest or sealed replay. Done in code for the
+   founder, the boot check, the record check on the run path, A1 to A3, migration and the E2 exclusion path; the v2
+   design records and the v2 runners for every grid cell are still to be written.
 4. `DEVIATIONS_V2.md` pre-pilot entry naming the v2 design digests ("Pilot seeds run before this entry: none.").
 5. v2 realised-w pilot, then the horizon pilot, then E1, then phase 5. Nothing runs on a v2 seed before step 4.
 
-## 9. Owner decisions required
+## 9. Owner decisions (provisional; the owner sees them before the lock)
 
-- OWNER DECISION REQUIRED OD-V2-1: migration-on arm. No rate, source pool, timing or migrant genotype is registered in
-  v1, in the constants or in the review note, and none follows from the engine. Placeholder: `migration_rate` =
-  [OWNER], source = [OWNER], timing within the generation = [OWNER].
-- OWNER DECISION REQUIRED OD-V2-2: E2 value of a seed whose whole host population dies before H (terminal
-  uniparental frequency undefined). Placeholder: rule = [OWNER] (for example: exclude and count against a cap, or
-  score as a separate outcome). No rule is derived here because each choice changes the E2 estimand.
-- OWNER DECISION REQUIRED OD-V2-3: confirm that the recorded review-note decisions (OD1 exact matching, OD2 window
-  cycle, OD3 q = 0.25, OD-A, OD-B, OD-C, OD-B1 to OD-B3, k = 1, P = N, c = 1.0, parasite mutation 0.25) are the v2
-  values. They were recorded before any pilot seed and are used above unchanged.
+Made by the coordinating reviewer under the owner's delegation on 2026-12-05, from the evidence note of the same day
+(options, basis and recommendation for each). Provisional; owner sees before lock. Each one defaults to the v1 or
+review-note value wherever one exists, so none was chosen with the failed pilot in view.
+
+- OD-V2-1, migration-on arm (provisional): option A of the evidence note. Host side only; M = 1 host immigrant per
+  generation at both N (constant Nm); source the frozen founder pool (registered founder genome and founder class
+  mix); timing after the census and before contact. Full rule in section 7. v1 registers no rate, source or timing,
+  so no v1 value exists here; the basis is experimental and simulation practice (a count of migrants per generation
+  when N differs; migrants enter at the start of a selection round from a frozen source) and the engine. Default off
+  in code.
+- OD-V2-2, E2 when the whole host population dies before H (provisional): exclusion counted toward the v1 cap (20% of
+  the cell); above the cap the cell is an instrument failure; report the extinction counts, the E5 contrast and the
+  0/1 sensitivity pair. Full rule in section 4, gap 8. The cap and the failure action are the v1 values.
+- OD-V2-3, review-note decisions (provisional): all thirteen are confirmed unchanged as the v2 values: OD1 exact
+  matching (`notes/NOTE.md:158-160`), OD2 founder windows 1 bit apart (`:161-165`), OD3 low-virulence kill q = 0.25
+  (`:166-167`), OD-A within-class rank (`:250`), OD-B analytic E4 score (`:260`), OD-C per-infection matching
+  (`:267`), OD-B1 EC-1 to EC-3 with b = 6 (`:357`), OD-B2 high virulence an explicit kill (`:358`), OD-B3 global mate
+  search (`:359`), k = 1 (`:148`), P = N (`:149`), c = 1.0 (`:150`), parasite mutation 0.25 (`:154`). All were in the
+  repository in one commit of 2026-11-21 16:38 +0300, seven days before the v1 pilot (2026-11-28 22:34). Caveats,
+  disclosed here:
+  1. several sections of the note are restored from the work record and are not byte-identical copies of the lost
+     file (`notes/NOTE.md:3`, `:5`, `:13`, `:118`, `:182`);
+  2. "locked" in the note means relayed as decided through the coordinating reviewer; the file carries no direct
+     owner confirmation, and the note is outside the v1 lock;
+  3. c = 1.0 was provisional until Task B (`notes/NOTE.md:271`; tenable under EC-1 to EC-3 with b = 6, `:346`);
+  4. q = 0.25 was introduced as an example (`:166-167`) and later used as the value.
+  The commit date is the commit's own metadata; the remote push time is the stronger timing evidence.

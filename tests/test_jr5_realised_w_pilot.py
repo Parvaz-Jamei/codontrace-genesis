@@ -38,12 +38,13 @@ SMOKE_T = 3
 
 
 def _registered_or_sealed(seed: object) -> bool:
-    """Every seed of the registered blocks and sealed ranges, read from the constants."""
+    """Every seed of the registered blocks and sealed ranges, read from the constants, and the v2 block."""
 
     if isinstance(seed, bool) or not isinstance(seed, int):
         return False
     seeds = json.loads(CONSTANTS.read_text(encoding="utf-8"))["seeds"]
     blocks = [v for k, v in seeds.items() if k.endswith("_block")] + list(seeds["sealed_ranges"])
+    blocks.append([14000, 14999])  # PREREG v2 reserved block (no v2 seed runs before the v2 lock)
     return any(first <= seed <= last for first, last in blocks)
 
 
@@ -1182,12 +1183,19 @@ def _unchecked(design: P.PopulationDesign, name: str, value: Any) -> P.Populatio
 def test_design_digest_covers_every_field() -> None:
     """Basis: the digest is a canonical sha256 over every PopulationDesign field (label, generation
     model, the two max-age fields and the 14 harness fields); changing any one field changes it.
-    The three opt-in discrete-census fields (brood size, lifetime event cap, census re-endowment)
-    are left out at their defaults, so earlier designs keep their digests, and change it when set."""
+    The three opt-in discrete-census fields (brood size, lifetime event cap, census re-endowment) and
+    the two opt-in PREREG v2 fields (founder program, migrants per generation) are left out at their
+    defaults, so earlier designs keep their digests, and change it when set."""
 
     base = discrete_design()
     record = base.to_record()
-    opt_in = {"brood_size", "max_reproduction_events_per_lifetime", "census_reendowment"}
+    opt_in = {
+        "brood_size",
+        "max_reproduction_events_per_lifetime",
+        "census_reendowment",
+        "founder_program",
+        "migrants_per_generation",
+    }
     assert set(record) == {f.name for f in dataclasses.fields(P.PopulationDesign)} - opt_in and len(record) == 18
     assert (record["enable_max_age_death"], record["max_age_ticks"]) == (True, 2)
     changes: dict[str, Any] = {
@@ -1212,6 +1220,7 @@ def test_design_digest_covers_every_field() -> None:
     }
     assert set(changes) == set(record)
     changes.update({"brood_size": 2, "max_reproduction_events_per_lifetime": 1, "census_reendowment": True})
+    changes.update({"founder_program": "111111000000000", "migrants_per_generation": 1})
     for name, value in changes.items():
         assert _unchecked(base, name, value).digest() != base.digest(), name
 

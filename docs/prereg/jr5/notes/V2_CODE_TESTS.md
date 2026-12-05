@@ -1,0 +1,115 @@
+# JR5 v2 code round: scientific basis and post-run analysis of the new tests
+
+Phase: review of the v2 draft at 4c310fd (findings F1-F5, P1-P4, Lows L1-L8) and the provisional decisions
+OD-V2-1 to OD-V2-3. Written 2026-12-05 (Asia/Amman, UTC+3). This note is not hashed by the v2 record, so the
+post-run analysis can be added after the runs without moving the record. Each test docstring states its own basis
+and derived expected value; this note adds the background (prior practice and published work, in plain words) and
+what the result shows. Engine steps in these tests run only on seed 31411, outside every registered, sealed, v2,
+probe and engine-test range; no census series, asexual count or w is read.
+
+## Background, per test group
+
+**Reserved v2 seed block (F1; `test_every_jr5_boot_path_refuses_every_v2_block_seed`,
+`test_seeds_just_outside_the_v2_block_are_not_v2_seeds`,
+`test_reserved_range_constant_matches_the_prereg_v2_table_and_constants`).** Preregistration guidance for
+simulation studies asks that the random seeds of the confirmatory runs be fixed in advance and kept apart from any
+exploratory or pilot seed, so that no confirmatory seed can be looked at before the plan is locked. Recent work on
+preregistering computational studies treats a reservation that lives only in prose as weak, because nothing stops a
+helper script from using the seed; the v1 log records one such case. The tests therefore check the reservation at
+every boot path, at both ends of the range and at the first and last seed of every block (boundary testing), and pin
+the code constant to the table and the constants file so the three cannot drift apart.
+
+**Homozygous founder and its boot check (P1; `test_v2_boot_check_accepts_the_v2_founder_and_refuses_each_broken_condition`,
+`test_v1_designs_and_the_boot_default_are_unchanged`, `test_v2_design_boots_homozygous_founders_that_meet_ec3`).**
+Under Mendelian segregation a founder heterozygous at a locus whose recessive allele is sterile makes a quarter of
+its selfed zygotes sterile, and the sterile share then decays with the inbreeding coefficient of the line; that is
+the load that moved the v1 realised-w ratio away from the cost of males. Experimental evolution normally starts
+from one genetically uniform ancestor so that the treatment is the only difference between lines. The check refuses
+each way a founder could reintroduce the load (a heterozygous pair 0 or pair (2, 3), founders that differ, a prefix
+whose executed tokens hold no reproduction instruction), and the default-off test shows the v1 designs and digests
+are unchanged (no regression).
+
+**Record checked on the run path (P2; `test_v2_record_is_verified_on_the_run_path`, `test_v2_record_pin_in_code_equals_the_test_pin`).**
+Reproducible pipelines check the checksums of their inputs before they run, not only in a test suite; a frozen
+protocol is only binding if the code that runs refuses a changed protocol. The test changes one hashed file, removes
+the record, and changes the pin, and expects a refusal before any engine boot each time.
+
+**Brood of exactly six per mother (P3; `test_v2_founder_executes_copy_self_twice_and_every_mother_bears_exactly_six`).**
+The classic two-fold cost of males: when every female or hermaphrodite bears the same brood and males bear none, an
+all-female line grows faster by 1/(1 - m), where m is the male share. The cost is exact only if fecundity per mother
+is equal and every non-male pairs. The test checks those two premises on a real engine step.
+
+**Run-time auxiliary checks A1-A3 (P4; `test_auxiliary_check_counts_count_each_violation`,
+`test_v2_run_records_and_checks_a1_a3_every_generation`).** In the philosophy of testing, a failed prediction can be
+blamed on an auxiliary assumption rather than on the hypothesis; preregistration practice answers this with
+manipulation checks and outcome-neutral checks fixed in advance with exact thresholds. A1 (no sterile recruit), A2
+(equal fecundity) and A3 (pairing success 1) are those checks for E1; each threshold is exactly zero violations,
+derived from the design (global mate search, no mate cap), not set by judgement.
+
+**Host migration (OD-V2-1; `test_migration_is_off_by_default_and_needs_a_v2_design`,
+`test_migration_off_keeps_the_v1_step_record_keys`, `test_one_host_immigrant_per_generation_from_the_frozen_founder_pool`,
+`test_an_extinct_population_receives_no_immigrant`,
+`test_check_row_refuses_a_census_or_journal_that_does_not_match_the_immigrants`,
+`test_migration_constants_match_the_code_and_the_record_check`).** In the island model the genetic effect of
+migration depends on the number of migrants per generation (N m), so a fixed count keeps the effect equal across
+population sizes. Coevolution experiments with migration add immigrants from a frozen ancestral stock at the start of
+a selection round, and current forward simulation software adds migrants at a defined point of the life cycle with
+their own random stream. The tests check the count, the timing (after the census), the frozen source, the derived
+random draw, energy booked from a named source with a closed ledger, replay (same journal digest twice), no rescue
+of an extinct population (extinction stays absorbing for E5), and that the default is off.
+
+**E2 exclusion path (OD-V2-2; `test_exclusion_cap_is_the_v1_fraction_exactly`,
+`test_extinct_seeds_are_excluded_counted_and_capped`, `test_contrast_pairs_survivors_and_reports_the_0_1_sensitivity_pair`,
+`test_v2_e2_run_validation_and_the_v1_verdict_is_untouched`).** Replicate lines that go extinct have no terminal
+frequency; experimental-evolution reports exclude them and report how many, and preregistration guidance asks for a
+fixed exclusion cap and an instrument-failure action decided in advance. Best-case and worst-case imputation (score
+every missing value 0, then 1) is the standard bound for a missing outcome. The tests check the cap arithmetic at the
+boundary (12 of 60 allowed, 13 not), the paired contrast on survivors, the two sensitivity vectors and that the v1
+verdict does not use the v2 path.
+
+**Draft wording (F2, F4, F5; `test_v2_is_a_draft_with_provisional_owner_decisions`,
+`test_v2_states_who_chose_the_extinction_rule_and_what_prompted_the_founder_change`).** Transparency guidance for
+preregistration asks that a revision state what was known when each rule was written and who chose it; a rule chosen
+after the outcome was readable can only be adopted prospectively for new data. The tests pin those statements and,
+when the cited commit is present, check that the cited log lines carry the cited entries.
+
+## Post-run analysis
+
+Runs of 2026-12-05 (Asia/Amman), one worker, clean virtual environment with the package installed editable at
+the version of `pyproject.toml`. Full-suite counts are in the commit report; the analysis here is per test group.
+
+- Reserved seed block: every boot path refused all nine probe seeds (both ends of 14000-14999 and the ends of the
+  four blocks) and accepted 13999 and 15000 as non-v2 seeds. Removing the range check, opening its ends, or dropping
+  the smoke or pilot guard each made a test fail; dropping the extra first line of the boot guard did not, because
+  the boot guard then calls the smoke or pilot guard, which refuse the same seeds (an equivalent change, kept as
+  defence in depth). The reservation therefore holds on every path the runner has today.
+- Homozygous founder: the v2 founder passed; each of the four broken founders was refused with its own message;
+  50 booted v2 founders met the EC-3 check that all 50 v1 founders fail; the v1 design digest stayed bd493d5b...
+  Dropping any one condition of the check, or running the v1 check for a v2 design, made a test fail (the last one
+  only after the build-time test with a heterozygous v2 program was added; it showed that the v1 check alone lets a
+  heterozygous founder through, which is the v1 defect).
+- Record on the run path: the checkout verified to the pin; a changed file, a missing record and a wrong pin were
+  each refused, the last before any engine boot. The pin in code equals the pin in the test.
+- Brood of six: both executed tokens of every founder were COPY_SELF at 48 ATP; after one step every bearer bore
+  exactly 6, every non-male bore and no male bore, so both premises of the exact cost of males held on the engine.
+- A1-A3: the unit cases gave exactly the derived counts; a blinded three-generation run recorded all three checks
+  as passed in each generation after the founders, and recruits made to execute no COPY_SELF stopped the run with an
+  A1 error that withheld every count.
+- Migration: off by default (v1 step keys and design record unchanged); with M = 1 the census was exactly N, the
+  immigrant ids, genomes and asexual flags matched the derived random draws, the migration source held 2 x 48 ATP,
+  the ledger closed and a repeated run gave the same journal digests. An empty population received no immigrant.
+  Keeping the census at N instead of N - M, or allowing immigration into an extinct population, made a test fail.
+- E2 exclusion path: caps 8 of 40, 12 of 60, 11 of 59; 12 extinct of 60 kept the cell, 13 failed it; the paired
+  contrast, the dropped pairs and both sensitivity vectors equalled the hand-derived values. An off-by-one cap, a
+  rounded-up cap and a path that did not exclude extinct seeds each made a test fail. The v1 verdict does not
+  import the v2 path.
+- Draft wording: the provisional section 9, the prospective adoption of the extinction rule, the cited v1 log
+  lines (checked against the cited commit) and the post-pilot prompt sentence were all present; no owner-decision
+  marker was left.
+
+Every file a test writes is written as bytes (or copied byte for byte), so a checkout on any platform hashes
+and compares the same bytes; text-mode writes would add carriage returns on some platforms and change sizes and
+digests for a reason unrelated to the check.
+
+None of these results is an experimental result: they show that the instrument does what the v2 text says, which is
+the precondition for any v2 run. No seed of the v2 block, no registered seed and no sealed seed was run.

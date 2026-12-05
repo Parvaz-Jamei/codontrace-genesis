@@ -104,6 +104,17 @@ from codontrace.campaigns.jr5_e1_gate import (
     evaluate_e1_pilot_cell,
     load_e1_gate_spec,
 )
+from codontrace.campaigns.jr5_v2 import (
+    AUXILIARY_CHECK_KEYS,
+    MIGRATION_ROW_KIND,
+    apply_host_migration,
+    auxiliary_check_counts,
+    check_founder_homozygous_prefixes,
+    executed_actions,
+    frozen_founder_pool,
+    refuse_v2_reserved_seed,
+    verify_v2_record,
+)
 from codontrace.errors import ConfigurationError
 from codontrace.genesis.canonical import canonical_digest
 from codontrace.preregistration.jr5_locked_plan import (
@@ -425,6 +436,7 @@ def check_pilot_seeds(spec: RealisedWPilotSpec, seeds: Sequence[int]) -> tuple[i
     if not chosen:
         raise ConfigurationError("no pilot seeds given.")
     for s in chosen:
+        refuse_v2_reserved_seed(s, "pilot seed")
         if isinstance(s, bool) or not isinstance(s, int) or s not in spec.seeds:
             raise ConfigurationError(f"seed {s!r} is outside the realised-w pilot block {spec.seed_block}.")
     if len(set(chosen)) != len(chosen):
@@ -433,7 +445,7 @@ def check_pilot_seeds(spec: RealisedWPilotSpec, seeds: Sequence[int]) -> tuple[i
 
 
 def check_smoke_seeds(spec: RealisedWPilotSpec, seeds: Sequence[int]) -> tuple[int, ...]:
-    """Smoke mode: no seed may touch the pilot block, another registered block or a sealed range."""
+    """Smoke mode: no seed may touch the pilot block, another registered block, a sealed range or the v2 block."""
 
     chosen = tuple(seeds)
     if not chosen:
@@ -442,6 +454,7 @@ def check_smoke_seeds(spec: RealisedWPilotSpec, seeds: Sequence[int]) -> tuple[i
     for s in chosen:
         if isinstance(s, bool) or not isinstance(s, int) or s < 0:
             raise ConfigurationError(f"smoke seed {s!r} must be a non-negative integer.")
+        refuse_v2_reserved_seed(s, "smoke seed")
         for name, first, last in blocks:
             if first <= s <= last:
                 raise ConfigurationError(f"smoke seed {s} lies in the registered {name} block.")
@@ -524,6 +537,15 @@ class PopulationDesign:
     brood_size: int = 1
     max_reproduction_events_per_lifetime: int | None = None
     census_reendowment: bool = False
+    # PREREG v2 (opt-in; defaults are left out of to_record, so every v1
+    # design digest holds). founder_program: the coding prefix of every
+    # founder; when set, the design is a v2 design: it boots only after the
+    # v2 record verifies, uses the v2 homozygosity boot check and the run-time
+    # checks A1-A3. migrants_per_generation: M host immigrants per generation
+    # from the frozen founder pool after the census (migration-on arm; the
+    # census thins to N - M first).
+    founder_program: str | None = None
+    migrants_per_generation: int = 0
 
     def __post_init__(self) -> None:
         if not self.label or not self.founder_windows or self.world_size < 1:
@@ -568,6 +590,18 @@ class PopulationDesign:
             raise ConfigurationError(
                 f"brood_size, the lifetime event cap and census re-endowment are part of {DISCRETE_UNIFORM_CENSUS} only."
             )
+        program = self.founder_program
+        if program is not None and (
+            not isinstance(program, str) or len(program) != 15 or set(program) - {"0", "1"} or not self.discrete
+        ):
+            raise ConfigurationError(f"founder_program must be 15 bits of 0 and 1, in {DISCRETE_UNIFORM_CENSUS} only.")
+        mig = self.migrants_per_generation
+        if isinstance(mig, bool) or not isinstance(mig, int) or mig < 0:
+            raise ConfigurationError("migrants_per_generation must be a non-negative integer.")
+        if mig and (program is None or not self.census_reendowment):
+            raise ConfigurationError(
+                "migrants_per_generation needs a v2 design (founder_program) with census re-endowment."
+            )
         if b > 1 and self.soft_k_multiple < 1 + b:
             # (1 + b) N: N parents plus b offspring each, so the soft carrying
             # capacity never decides which offspring are born.
@@ -603,6 +637,8 @@ _DESIGN_OPT_IN_DEFAULTS: dict[str, Any] = {
     "brood_size": 1,
     "max_reproduction_events_per_lifetime": None,
     "census_reendowment": False,
+    "founder_program": None,
+    "migrants_per_generation": 0,
 }
 
 # The pilot population design, pinned by its digest in the pre-pilot
@@ -698,8 +734,13 @@ def verified_pilot_design_digest(root: str | Path | None = None) -> tuple[str, s
 
 
 def _guard_boot(spec: RealisedWPilotSpec, mode: str, seed: int) -> None:
-    """Second barrier, immediately before an engine boot: the seed must pass its mode's guard again."""
+    """Second barrier, immediately before an engine boot: the seed must pass its mode's guard again.
 
+    The v2 block 14000-14999 is refused first, in every mode, so no JR5 boot
+    path can run a v2 seed before the v2 lock and a reviewed v2 runner exist.
+    """
+
+    refuse_v2_reserved_seed(seed, "boot seed")
     if mode == MODE_SMOKE:
         check_smoke_seeds(spec, [seed])
     elif mode == MODE_PILOT:
@@ -719,6 +760,12 @@ def build_population(
 
     _guard_boot(spec, mode, seed)
     from codontrace.genesis.closed_loop_hp_arm01 import ARM_AVIRULENT, FOUNDER_PROGRAM, LifeLoopEcologyArm
+
+    if design.founder_program is not None:
+        # A v2 design runs only on the frozen v2 text and code.
+        verify_v2_record(Path(__file__).resolve().parents[3])
+    if design.migrants_per_generation >= host_n:
+        raise ConfigurationError("migrants_per_generation must be smaller than host N.")
     from codontrace.genesis.host_parasite_life_plugin import OUTCROSS_OUT_BITS, hp_life_config
 
     if design.generation_model not in _WIRED_GENERATION_MODELS:
@@ -771,6 +818,7 @@ def build_population(
         outcross_mates_per_generation_cap=design.outcross_mates_per_generation_cap,
         chamber_max_birth_wait_ticks=design.chamber_max_birth_wait_ticks,
         chamber_timeout_policy=design.chamber_timeout_policy,
+        founder_program=design.founder_program,
     )
     configs = arm.runner.configs
     sexual_cfg = replace(
@@ -819,7 +867,10 @@ def build_population(
         replace(org, asexual_lineage=(index % step == 0)) for index, org in enumerate(arm.runner.population.organisms)
     )
     arm.runner.population = replace(arm.runner.population, organisms=organisms)
-    check_founder_coding_prefixes(organisms, len(FOUNDER_PROGRAM))
+    if design.founder_program is None:
+        check_founder_coding_prefixes(organisms, len(FOUNDER_PROGRAM))
+    else:
+        check_founder_homozygous_prefixes(organisms, len(FOUNDER_PROGRAM))
     return arm
 
 
@@ -1043,6 +1094,10 @@ SMOKE_ROW_KEYS = (
     "parents_survived",
     "newborns_removed",
     "capacity_refusals",
+    # Migration-on designs only: the immigrant count (the fixed M) and the
+    # digest of the migration journal, never the immigrants' classes.
+    "immigrants",
+    "migration_digest",
 )
 
 
@@ -1103,11 +1158,25 @@ def check_row(
         if host_n is None:
             raise ConfigurationError("a discrete census row is checked against the host N.")
         births = int(row["births"])
+        immigrants = int(row.get("immigrants", 0))
+        kept = census - immigrants
         need(
             "census_is_thinned_offspring",
-            census == min(births, host_n) and row["thinned"] == births - census,
-            f"census {census}, offspring {births}, thinned {row['thinned']}, N {host_n}",
+            kept == min(births, host_n - immigrants) and row["thinned"] == births - kept,
+            f"census {census}, offspring {births}, thinned {row['thinned']}, N {host_n}, immigrants {immigrants}",
         )
+        if "migration" in row:
+            journal = row["migration"]
+            need(
+                "migration_journal",
+                isinstance(journal, list)
+                and len(journal) == immigrants
+                and all(isinstance(j, dict) and j.get("kind") == MIGRATION_ROW_KIND for j in journal),
+                f"{immigrants} immigrants, journal {journal!r}",
+            )
+    for key in AUXILIARY_CHECK_KEYS:
+        if key in row:
+            need(key, row[key] == 0, f"{row[key]} violations")
     if previous is None:
         need("founder_share", asexual == round(spec.founder_share * census) and census >= 1, f"{asexual} of {census}")
     else:
@@ -1119,8 +1188,11 @@ def check_row(
         )
         was_fixed = previous["asexual"] == previous["census"]
         was_lost = previous["asexual"] == 0
-        need("fixation_absorbing", not was_fixed or asexual == census, "asexual line lost fixation")
-        need("loss_absorbing", not was_lost or asexual == 0, "asexual line reappeared")
+        if "immigrants" not in row:
+            # Immigrants from the founder pool re-seed both classes, so
+            # fixation and loss are absorbing only without migration.
+            need("fixation_absorbing", not was_fixed or asexual == census, "asexual line lost fixation")
+            need("loss_absorbing", not was_lost or asexual == 0, "asexual line reappeared")
     return checked
 
 
@@ -1236,31 +1308,83 @@ def _git_head(root: Path) -> str | None:
         return None
 
 
+def _mating_types(arm: Any, seed: int) -> dict[str, str]:
+    """Mating type of every live organism, read as census_row reads it."""
+
+    from codontrace.genesis.population import mating_type_of
+
+    population = arm.runner.population
+    sexual = arm.runner.configs.effective_sexual_config
+    return {o.id: mating_type_of(population, o.id, seed=seed + 1, sexual=sexual) for o in population.organisms}
+
+
 def _discrete_step(
-    arm: Any, generation: int, host_n: int, seed: int, *, endowment_atp: float | None = None
-) -> dict[str, int]:
+    arm: Any,
+    generation: int,
+    host_n: int,
+    seed: int,
+    *,
+    endowment_atp: float | None = None,
+    design: PopulationDesign | None = None,
+    pool: Sequence[Any] | None = None,
+) -> dict[str, Any]:
     """One discrete generation: one engine step, then the census of its offspring at N.
 
     During the step the engine's max-age death removes every organism alive
     at its start; the step's offspring are then thinned to N (thin_to_census).
     Returns the pooled step record checked by check_row.
+
+    A v2 design (``design.founder_program`` set) adds the A1-A3 violation
+    counts (jr5_v2.auxiliary_check_counts). With ``migrants_per_generation``
+    M > 0 the census keeps N - M recruits and M immigrants from ``pool`` join
+    after it (jr5_v2.apply_host_migration); the step then carries the
+    immigrant count and one journal row per immigrant.
     """
 
     runner = arm.runner
+    v2 = design is not None and design.founder_program is not None
+    migrants = design.migrants_per_generation if design is not None else 0
+    start_types = _mating_types(arm, seed) if v2 else {}
     start = {o.id for o in runner.population.organisms}
     known = start | {r.organism_id for r in runner.population.lineage}
     arm.run_generations(1)
     runner = arm.runner
     alive = {o.id for o in runner.population.organisms}
-    born = {r.organism_id for r in runner.population.lineage} - known
+    records = [r for r in runner.population.lineage if r.organism_id not in known]
+    born = {r.organism_id for r in records}
     refusals = runner.capacity_refusals[-1] if runner.capacity_refusals else 0
-    step = {
+    step: dict[str, Any] = {
         "births": len(born),
         "parents_survived": len(start & alive),
         "newborns_removed": len(born - alive),
         "capacity_refusals": int(refusals),
     }
-    step["thinned"] = apply_census(arm, host_n, seed, generation, endowment_atp=endowment_atp) if alive else 0
+    step["thinned"] = (
+        apply_census(arm, host_n - migrants, seed, generation, endowment_atp=endowment_atp) if alive else 0
+    )
+    if v2 and design is not None:
+        per_mother: dict[str, int] = {}
+        for r in records:
+            if r.parent_id is not None:
+                per_mother[r.parent_id] = per_mother.get(r.parent_id, 0) + 1
+        recruit_types = _mating_types(arm, seed)
+        actions = {o.id: executed_actions(o) for o in arm.runner.population.organisms}
+        step.update(
+            auxiliary_check_counts(
+                start_types=start_types,
+                births_per_mother=per_mother,
+                recruit_types=recruit_types,
+                recruit_actions=actions,
+                brood_size=design.brood_size,
+            )
+        )
+    if migrants and design is not None:
+        if pool is None:
+            raise ConfigurationError("host migration needs the frozen founder pool.")
+        rows = apply_host_migration(arm, pool, migrants, seed, generation, birth_atp=design.birth_atp) if alive else []
+        step["immigrants"] = len(rows)
+        step["migration"] = rows
+        step["migration_digest"] = canonical_digest(json.loads(json.dumps(rows)), prefix="jr5_migration_journal")
     return step
 
 
@@ -1290,6 +1414,7 @@ def _run_seed(
     if len(lengths) != 1:
         raise PilotInvariantError("founders differ in genome length.")
     genome_length = lengths.pop()
+    pool = frozen_founder_pool(founders) if design.migrants_per_generation else None
     seen: set[str] = set()
     rows: list[dict[str, Any]] = []
     previous: dict[str, Any] | None = None
@@ -1298,7 +1423,17 @@ def _run_seed(
         step: dict[str, int] | None = None
         if generation > 0:
             if design.discrete:
-                if design.census_reendowment:
+                if design.founder_program is not None:
+                    step = _discrete_step(
+                        arm,
+                        generation,
+                        host_n,
+                        seed,
+                        endowment_atp=design.birth_atp if design.census_reendowment else None,
+                        design=design,
+                        pool=pool,
+                    )
+                elif design.census_reendowment:
                     step = _discrete_step(arm, generation, host_n, seed, endowment_atp=design.birth_atp)
                 else:
                     step = _discrete_step(arm, generation, host_n, seed)

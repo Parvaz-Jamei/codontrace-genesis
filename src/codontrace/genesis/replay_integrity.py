@@ -1458,8 +1458,10 @@ def _python_tree_fingerprint(root: Path) -> _TreeStamp:
     The stamp is the process-cache key for the AST scan and the package walk,
     so a file added, removed, or rewritten under an otherwise unchanged root
     or ``__path__`` entry is a cache miss, including a same-size rewrite
-    whose mtime does not change. ``FULL_RESTORE`` files are skipped,
-    matching ``public_digest_dataclass_paths``. A missing directory yields an
+    whose mtime does not change. The digest and length are taken from the
+    raw file bytes, so a given tree has the same stamp on every operating
+    system. ``FULL_RESTORE`` files are skipped, matching
+    ``public_digest_dataclass_paths``. A missing directory yields an
     empty stamp.
     """
 

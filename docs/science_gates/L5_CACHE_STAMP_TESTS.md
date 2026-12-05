@@ -202,6 +202,37 @@ mention `FULL_RESTORE`, and the scan still returns an empty set.
 Result. The test passed: the stamp was unchanged and the scan
 stayed empty.
 
+## Windows CI follow-up (2026-12-05 18:18 Asia/Amman)
+
+CI run 47532431692 on dc44cd3 failed only in the four Core smoke
+jobs on windows-latest (Python 3.11 to 3.14). In each job the
+isolated sweep had the same two failures:
+
+- `test_digest_scan_sees_a_same_size_rewrite_with_a_later_mtime`
+- `test_digest_scan_sees_a_same_size_rewrite_with_the_same_mtime`
+
+Both stopped at `assert target.stat().st_size == len(_DIGEST_V1.encode("utf-8"))`
+with `94 == 89`. The bodies have five newline characters and no
+carriage returns, so the UTF-8 length is 89. On Windows,
+`Path.write_text` opens the file in text mode and translates each
+`\n` into `\r\n`, which adds five bytes on disk (89 + 5 = 94).
+The production fingerprint already hashes raw bytes
+(`Path.read_bytes`). The tests now write with `Path.write_bytes`
+and the UTF-8 encoding of the same source text, with no newline
+translation. After the first write they record the on-disk size
+from `stat`, assert that it equals `len(text.encode("utf-8"))`,
+and after the rewrite they compare the new on-disk size to that
+recorded size (equal for a same-size rewrite, unequal for a
+longer body). A given tree then has the same on-disk bytes, and
+the same stamp, on every OS.
+
+Isolated science-gates command after this change: 27 passed.
+M2, M3 and M4 were re-run against the fixed tests and were all
+killed. Full suite under `/workspace/.pytest-suite.lock` with 7
+workers (2026-12-05 18:28 Asia/Amman): 4761 collected, 4746
+passed, 14 skipped, 1 xfailed, 0 failed. Log:
+`/workspace/coder-logs/sg-fix/full_suite_winfix.log`.
+
 ## Mutant summary
 
 Run against the content-hash implementation, then restored from

@@ -457,6 +457,18 @@ def test_audit_reports_unreadable_source_when_the_package_root_is_empty(
     assert not any(item.startswith("unregistered_digest_class:") for item in findings)
 
 
+def _write_utf8(path: Path, text: str) -> None:
+    """Write ``text`` as UTF-8 bytes with no newline translation.
+
+    ``Path.write_text`` in text mode turns ``\n`` into ``\r\n`` on
+    Windows, so an on-disk size would no longer match
+    ``len(text.encode("utf-8"))``. The production fingerprint hashes
+    raw bytes; tests must write the same bytes on every OS.
+    """
+
+    path.write_bytes(text.encode("utf-8"))
+
+
 def test_digest_scan_sees_a_new_dataclass_added_under_the_same_root(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -484,15 +496,15 @@ def test_digest_scan_sees_a_new_dataclass_added_under_the_same_root(
 
     root = tmp_path / "package_root"
     root.mkdir()
-    (root / "__init__.py").write_text("", encoding="utf-8")
+    _write_utf8(root / "__init__.py", "")
     assert public_digest_dataclass_paths(root) == set()
-    (root / "zz_newdigest.py").write_text(
+    _write_utf8(
+        root / "zz_newdigest.py",
         "from dataclasses import dataclass\n"
         "\n"
         "@dataclass(frozen=True)\n"
         "class ZzNew:\n"
         "    digest: str\n",
-        encoding="utf-8",
     )
     assert public_digest_dataclass_paths(root) == {"codontrace.zz_newdigest.ZzNew"}
     monkeypatch.setattr(replay_integrity, "codontrace_package_root", lambda: root)
@@ -521,7 +533,7 @@ def test_package_walk_reraises_after_a_cached_success_when_the_tree_changes(
 
     monkeypatch.setattr(codontrace, "__path__", [*codontrace.__path__, str(tmp_path)])
     assert import_codontrace_package() == ()
-    (tmp_path / "zz_probe.py").write_text("raise RuntimeError('boom')\n", encoding="utf-8")
+    _write_utf8(tmp_path / "zz_probe.py", "raise RuntimeError('boom')\n")
     stale = [name for name in sys.modules if name == _PROBE_NAME or name.startswith(_PROBE_NAME + ".")]
     for name in stale:
         monkeypatch.delitem(sys.modules, name)
@@ -569,15 +581,17 @@ def test_digest_scan_sees_a_same_size_rewrite_with_a_later_mtime(tmp_path: Path)
 
     root = tmp_path / "package_root"
     root.mkdir()
-    (root / "__init__.py").write_text("", encoding="utf-8")
+    _write_utf8(root / "__init__.py", "")
     target = root / "zz_same.py"
-    target.write_text(_DIGEST_V1, encoding="utf-8")
+    _write_utf8(target, _DIGEST_V1)
+    size_v1 = target.stat().st_size
+    assert size_v1 == len(_DIGEST_V1.encode("utf-8"))
     assert len(_DIGEST_V1.encode("utf-8")) == len(_DIGEST_V2_SAME_SIZE.encode("utf-8"))
     assert public_digest_dataclass_paths(root) == {"codontrace.zz_same.ZzSame"}
-    target.write_text(_DIGEST_V2_SAME_SIZE, encoding="utf-8")
+    _write_utf8(target, _DIGEST_V2_SAME_SIZE)
     later = target.stat().st_mtime_ns + 10**9
     os.utime(target, ns=(later, later))
-    assert target.stat().st_size == len(_DIGEST_V1.encode("utf-8"))
+    assert target.stat().st_size == size_v1
     assert public_digest_dataclass_paths(root) == set()
 
 
@@ -599,14 +613,16 @@ def test_digest_scan_sees_a_same_size_rewrite_with_the_same_mtime(tmp_path: Path
 
     root = tmp_path / "package_root"
     root.mkdir()
-    (root / "__init__.py").write_text("", encoding="utf-8")
+    _write_utf8(root / "__init__.py", "")
     target = root / "zz_same.py"
-    target.write_text(_DIGEST_V1, encoding="utf-8")
+    _write_utf8(target, _DIGEST_V1)
+    size_v1 = target.stat().st_size
+    assert size_v1 == len(_DIGEST_V1.encode("utf-8"))
     old_mtime = target.stat().st_mtime_ns
     assert public_digest_dataclass_paths(root) == {"codontrace.zz_same.ZzSame"}
-    target.write_text(_DIGEST_V2_SAME_SIZE, encoding="utf-8")
+    _write_utf8(target, _DIGEST_V2_SAME_SIZE)
     os.utime(target, ns=(old_mtime, old_mtime))
-    assert target.stat().st_size == len(_DIGEST_V1.encode("utf-8"))
+    assert target.stat().st_size == size_v1
     assert target.stat().st_mtime_ns == old_mtime
     assert public_digest_dataclass_paths(root) == set()
 
@@ -628,12 +644,14 @@ def test_digest_scan_sees_a_content_only_rewrite_of_different_size(tmp_path: Pat
 
     root = tmp_path / "package_root"
     root.mkdir()
-    (root / "__init__.py").write_text("", encoding="utf-8")
+    _write_utf8(root / "__init__.py", "")
     target = root / "zz_same.py"
-    target.write_text(_DIGEST_V1, encoding="utf-8")
+    _write_utf8(target, _DIGEST_V1)
+    size_v1 = target.stat().st_size
     assert public_digest_dataclass_paths(root) == {"codontrace.zz_same.ZzSame"}
-    target.write_text(_DIGEST_V3_LONGER, encoding="utf-8")
+    _write_utf8(target, _DIGEST_V3_LONGER)
     assert len(_DIGEST_V3_LONGER.encode("utf-8")) != len(_DIGEST_V1.encode("utf-8"))
+    assert target.stat().st_size != size_v1
     assert public_digest_dataclass_paths(root) == set()
 
 
@@ -655,12 +673,12 @@ def test_digest_scan_sees_a_dataclass_added_in_a_nested_package(tmp_path: Path) 
 
     root = tmp_path / "package_root"
     root.mkdir()
-    (root / "__init__.py").write_text("", encoding="utf-8")
+    _write_utf8(root / "__init__.py", "")
     assert public_digest_dataclass_paths(root) == set()
     nested = root / "subpkg"
     nested.mkdir()
-    (nested / "__init__.py").write_text("", encoding="utf-8")
-    (nested / "zz_nested.py").write_text(_DIGEST_V1, encoding="utf-8")
+    _write_utf8(nested / "__init__.py", "")
+    _write_utf8(nested / "zz_nested.py", _DIGEST_V1)
     assert public_digest_dataclass_paths(root) == {_NESTED_MODULE}
 
 
@@ -682,8 +700,8 @@ def test_digest_scan_reuses_a_cached_result_when_the_tree_is_unchanged(
 
     root = tmp_path / "package_root"
     root.mkdir()
-    (root / "__init__.py").write_text("", encoding="utf-8")
-    (root / "zz_same.py").write_text(_DIGEST_V1, encoding="utf-8")
+    _write_utf8(root / "__init__.py", "")
+    _write_utf8(root / "zz_same.py", _DIGEST_V1)
     calls = {"n": 0}
     real_parse = replay_integrity.ast.parse
 
@@ -732,7 +750,7 @@ def test_package_walk_calls_invalidate_caches_only_on_a_miss(
     after_first = calls["n"]
     assert import_codontrace_package() == ()
     assert calls["n"] == after_first
-    (tmp_path / "zz_probe.py").write_text("x = 1\n", encoding="utf-8")
+    _write_utf8(tmp_path / "zz_probe.py", "x = 1\n")
     stale = [name for name in sys.modules if name == _PROBE_NAME or name.startswith(_PROBE_NAME + ".")]
     for name in stale:
         monkeypatch.delitem(sys.modules, name)
@@ -771,11 +789,11 @@ def test_python_tree_fingerprint_skips_full_restore_files(tmp_path: Path) -> Non
 
     root = tmp_path / "package_root"
     root.mkdir()
-    (root / "__init__.py").write_text("", encoding="utf-8")
+    _write_utf8(root / "__init__.py", "")
     before = replay_integrity._python_tree_fingerprint(root)
     assert len(before) == 1
     assert before[0][0] == "__init__.py"
-    (root / "legacy_FULL_RESTORE.py").write_text(_DIGEST_V1, encoding="utf-8")
+    _write_utf8(root / "legacy_FULL_RESTORE.py", _DIGEST_V1)
     after = replay_integrity._python_tree_fingerprint(root)
     assert after == before
     assert all("FULL_RESTORE" not in item[0] for item in after)

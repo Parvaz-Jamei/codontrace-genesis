@@ -1,4 +1,4 @@
 # Reviewed launcher commit for scripts/resume-genesis-runs.sh and an installed
 # Desktop copy. This must be a full lowercase 40-hex sha, never a branch.
 # A later revision may update this file to name a newly reviewed sha.
-sha=3bf70f0f352e8810712d5e1bb16e893b948cd258
+sha=6103b7e0a3fc8c4eb5b38a2e5c37bcd4a94f6c5a

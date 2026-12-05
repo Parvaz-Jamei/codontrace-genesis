@@ -1,0 +1,57 @@
+{
+  "evidence": [],
+  "manifest": {
+    "digest": "68e49e0ce7fa53f6e25fe5fd7d94baa0b1444b87409a4b78f4333f7407a77ff1",
+    "files": [
+      [
+        "docs/prereg/jr5/PREREG.md",
+        "d2dd0eaf18f41ed0312ac94931cd224a516fab5284799d22549a271a2401ef71"
+      ],
+      [
+        "docs/prereg/jr5/PREREG_V2.md",
+        "66a528b78108e7abeb2f06b8575da70c2fac45812ebae22e7245e44bc33216c2"
+      ],
+      [
+        "docs/prereg/jr5/RED_QUEEN_CLAIM_PATH.md",
+        "1886fca4d04bc1c7f67118999a8c100532e3f0393b47fc9fdea29c11c7a960e8"
+      ],
+      [
+        "docs/prereg/jr5/REFERENCES.md",
+        "99fb9f4da5d42a3064bb2812476435757be5743f79376155c165c2a1959429db"
+      ],
+      [
+        "docs/prereg/jr5/jr5_prereg_constants.json",
+        "e27d3d9eae739097b6fa712ba6ae4f12f568c3479197c67db27bef7439fab026"
+      ],
+      [
+        "docs/prereg/jr5/notes/NOTE.md",
+        "5bdc287064a17f2866911bd3d3b3843f0966977dbfe8ed267ae975b8432ec1e6"
+      ],
+      [
+        "docs/prereg/jr5/proposals/EC3_HOMOZYGOUS_FOUNDER.md",
+        "e171a191210e30e790dcfc62c13074455d5f47d461f8515586fbf29e21a2c325"
+      ],
+      [
+        "docs/prereg/jr5/proposals/PREREG_GAPS.md",
+        "56e377b8c16d3129f3b7c59569eeb1fa2594fe379d260550e7739a6fc320cf83"
+      ],
+      [
+        "docs/prereg/jr5/scripts/e1_power_sim.py",
+        "e9b94a834b85d581f6cb22c23ea08c2e86ce4991ba18bb7f6c0c0e4a21a6b23c"
+      ],
+      [
+        "scripts/jr5_pilot_expected_w.py",
+        "05cfef386d43bb7ef7b3c8b9e7dd497fe2fb8634dbc65f95a29c6e64ac4223b6"
+      ],
+      [
+        "tests/test_jr5_ec3_homozygous_founder.py",
+        "8985efb64a8889e692d989df79e4fc93b5823ddd9cf5e8139c66ef13c7013b3e"
+      ],
+      [
+        "tests/test_jr5_pilot_diagnosis.py",
+        "1bd876fcbd24bec290524fc8228830c59c1c29f1025b8f76bb82163be1260450"
+      ]
+    ],
+    "title": "JR5 cost of sex prereg v2 draft"
+  }
+}

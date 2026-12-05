@@ -1,10 +1,10 @@
 # JR5 preregistration v2 (draft): corrected E1 founder design on fresh seeds
 
-Status: DRAFT v2-d2, frozen by sha256 in `PREREG_V2.record.json` (written by `python -m codontrace.preregistration hash`)
+Status: DRAFT v2-d3, frozen by sha256 in `PREREG_V2.record.json` (written by `python -m codontrace.preregistration hash`)
 and pinned by `tests/test_jr5_prereg_v2.py` and `src/codontrace/campaigns/jr5_v2_pin.py`. Not yet the lock. Section 9
-holds the provisional decisions OD-V2-1 to OD-V2-3 (made by the coordinating reviewer under the owner's delegation;
-provisional; the owner sees them before the lock). It becomes the lock only after the tester has reviewed it and the
-owner has seen and confirmed section 9, in a later reviewed commit that writes a new record. Nothing has been run for
+holds the decisions OD-V2-1 to OD-V2-3 (proposed by the coordinating reviewer under the owner's delegation; approved by
+the owner on 2026-12-05). It becomes the lock only after the tester has reviewed it, in a later reviewed commit that
+writes a new record. Nothing has been run for
 v2. No seed of the v2 block (section 5) runs before that lock, and the code refuses every seed of the block on every
 JR5 boot path (`src/codontrace/campaigns/jr5_v2.py`, `refuse_v2_reserved_seed`).
 
@@ -134,12 +134,12 @@ seeds, otherwise instrument failure).
   b = 6, so fewer than N births needs fewer than N/6 non-males, that is males above 5/6 of the census, against an
   expected male share of at most m (1 - p) <= 0.4 at m = 0.5.
 
-## 4. Arms, virulence and endpoints (gaps 3, 4, 6, 7 and 8; closed with the provisional decisions of section 9)
+## 4. Arms, virulence and endpoints (gaps 3, 4, 6, 7 and 8; closed with the owner-approved decisions of section 9)
 
 The parasite schedule below was written before any pilot seed, in the pre-pilot review note `notes/NOTE.md` (RM-4
 schedule, RM-5 and RM-6 rules, Task B decisions OD-B1 to OD-B3; one commit, 2026-11-21 16:38 +0300), and is carried
 into v2 unchanged. The note is outside the v1 lock and was never enforced in code; v2 pins it by hash. OD-V2-3
-(section 9, provisional) confirms these recorded decisions as the v2 values, with four caveats.
+(section 9, approved by the owner) confirms these recorded decisions as the v2 values, with four caveats.
 
 **Gap 3, virulence values.**
 - High: explicit lethal contact, kill probability s = 1 per matched host (`notes/NOTE.md:358`, OD-B2; engine opt-in
@@ -211,7 +211,7 @@ parasite per passage, one bit flip.
   except the mutation-load arms, which use their registered grid {0, 0.01, 0.05} as the bit-flip rate.
 - Basis: one generation clock for every JR5 host arm, so the E1 cost is in the same units as every maintenance
   statement (`notes/NOTE.md:66-68`); b = 6 was chosen for this schedule (`notes/NOTE.md:327`, OD-B1).
-- Census rule for E2 values when the whole host population dies before H (OD-V2-2, provisional, section 9): the seed
+- Census rule for E2 values when the whole host population dies before H (OD-V2-2, section 9): the seed
   is an exclusion from E2 and counts toward the cap of the E1 rule (20% of the cell, `gate_e1.exclusion_cap_fraction`;
   12 of 60); above the cap the cell is an instrument failure (`gate_e1.on_exceed_exclusion_cap`). The paired E2
   contrast uses the seeds that survived to H in both arms; the dropped pairs are listed. Every cell reports its
@@ -260,7 +260,7 @@ run is re-run on the same seed and never replaced.
 - The value is written in `DEVIATIONS_V2.md` with the horizon-pilot outputs before any confirmatory seed. It is a
   measured value under a registered rule, not a choice; the horizon pilot never enters E2, E5 or a claim.
 
-## 7. Full grid and verdict (gap 9; closed with the provisional decision OD-V2-1 of section 9)
+## 7. Full grid and verdict (gap 9; closed with the owner-approved decision OD-V2-1 of section 9)
 
 - Unchanged: the verdict needs the full grid of 3,760 runs (`PREREG.md:85-92`); there is no partial verdict.
 - Added: before phase 5 starts, a reviewed runner exists for every grid cell: E1, E2 (8 parasite arms), E5, mutation
@@ -275,7 +275,7 @@ run is re-run on the same seed and never replaced.
   - Recombination off: `recombination_prob` = 0.0 in `SexualRecombinationConfig` with `diploid_meiosis` on, so each
     gamete is one whole homolog: segregation stays, crossover is off. Every other setting is the mixed-invasion arm's.
     Basis: the engine's existing crossover switch (`birth.py`, `recombination_prob` gates the meiotic crossover).
-  - Migration on (OD-V2-1, provisional, section 9): host-side immigration only. Every generation, after the census
+  - Migration on (OD-V2-1, section 9): host-side immigration only. Every generation, after the census
     and before contact, the census keeps N - M recruits and M = 1 immigrant joins, at both N (constant Nm; 0.5% of
     N = 200, 2% of N = 50). Immigrant k of generation g is drawn uniformly, with replacement, from the frozen founder
     pool (the founders as booted: the v2 founder genome, their windows and the registered founder class mix, 0.2 N
@@ -307,7 +307,7 @@ run is re-run on the same seed and never replaced.
    reviewed commit writes a new record. A v2 design boots only after the record re-hashes from disk to the pinned
    digest (`jr5_v2.verify_v2_record`), so the check is on the run path, not in the tests only. At the lock the record
    may also carry an external time-stamp (`python -m codontrace.preregistration stamp`) or a commitment anchor.
-2. Tester review, owner review and confirmation of the provisional section 9, new record: that commit is the v2 lock.
+2. Tester review and a new record (section 9 was approved by the owner on 2026-12-05): that commit is the v2 lock.
 3. Engine and runner work for the v2 founder, the v2 boot check, the run-time checks A1 to A3, host migration and the
    v2 design records, default off, with no regression of any v1 digest or sealed replay. Done in code for the
    founder, the boot check, the record check on the run path, A1 to A3, migration and the E2 exclusion path; the v2
@@ -315,22 +315,22 @@ run is re-run on the same seed and never replaced.
 4. `DEVIATIONS_V2.md` pre-pilot entry naming the v2 design digests ("Pilot seeds run before this entry: none.").
 5. v2 realised-w pilot, then the horizon pilot, then E1, then phase 5. Nothing runs on a v2 seed before step 4.
 
-## 9. Owner decisions (provisional; the owner sees them before the lock)
+## 9. Owner decisions
 
 Made by the coordinating reviewer under the owner's delegation on 2026-12-05, from the evidence note of the same day
-(options, basis and recommendation for each). Provisional; owner sees before lock. Each one defaults to the v1 or
+(options, basis and recommendation for each). Approved by the owner on 2026-12-05. Each one defaults to the v1 or
 review-note value wherever one exists, so none was chosen with the failed pilot in view.
 
-- OD-V2-1, migration-on arm (provisional): option A of the evidence note. Host side only; M = 1 host immigrant per
+- OD-V2-1, migration-on arm: option A of the evidence note. Host side only; M = 1 host immigrant per
   generation at both N (constant Nm); source the frozen founder pool (registered founder genome and founder class
   mix); timing after the census and before contact. Full rule in section 7. v1 registers no rate, source or timing,
   so no v1 value exists here; the basis is experimental and simulation practice (a count of migrants per generation
   when N differs; migrants enter at the start of a selection round from a frozen source) and the engine. Default off
   in code.
-- OD-V2-2, E2 when the whole host population dies before H (provisional): exclusion counted toward the v1 cap (20% of
+- OD-V2-2, E2 when the whole host population dies before H: exclusion counted toward the v1 cap (20% of
   the cell); above the cap the cell is an instrument failure; report the extinction counts, the E5 contrast and the
   0/1 sensitivity pair. Full rule in section 4, gap 8. The cap and the failure action are the v1 values.
-- OD-V2-3, review-note decisions (provisional): all thirteen are confirmed unchanged as the v2 values: OD1 exact
+- OD-V2-3, review-note decisions: all thirteen are confirmed unchanged as the v2 values: OD1 exact
   matching (`notes/NOTE.md:158-160`), OD2 founder windows 1 bit apart (`:161-165`), OD3 low-virulence kill q = 0.25
   (`:166-167`), OD-A within-class rank (`:250`), OD-B analytic E4 score (`:260`), OD-C per-infection matching
   (`:267`), OD-B1 EC-1 to EC-3 with b = 6 (`:357`), OD-B2 high virulence an explicit kill (`:358`), OD-B3 global mate

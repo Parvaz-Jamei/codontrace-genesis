@@ -1,7 +1,7 @@
 {
   "evidence": [],
   "manifest": {
-    "digest": "c81bbaca9f5d20272277380aa75f4c6224abc581121efe2cd649be725186f5d5",
+    "digest": "c52c5e7e4015e999891e62dcf45cd8e61cf732b99ff70509a7ba0017fbb82b3f",
     "files": [
       [
         "docs/prereg/jr5/PREREG.md",
@@ -9,7 +9,7 @@
       ],
       [
         "docs/prereg/jr5/PREREG_V2.md",
-        "226ea1e5fb20c6743dd5219ebf108a2c76c1e6fda4f322a6aacf40caf892f6fa"
+        "5efafe63e1e92800abc81f99e9984092305bb0c364cdfb07a19d7ef8e6d29338"
       ],
       [
         "docs/prereg/jr5/RED_QUEEN_CLAIM_PATH.md",

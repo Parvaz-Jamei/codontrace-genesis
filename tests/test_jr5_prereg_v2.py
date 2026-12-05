@@ -30,9 +30,9 @@ PREREG_DIR = ROOT / "docs" / "prereg" / "jr5"
 V2 = PREREG_DIR / "PREREG_V2.md"
 V2_RECORD = PREREG_DIR / "PREREG_V2.record.json"
 
-# Freeze of draft v2-d2. Any edit to a hashed file fails until a reviewed commit writes a new record.
-V2_RECORD_DIGEST = "c81bbaca9f5d20272277380aa75f4c6224abc581121efe2cd649be725186f5d5"
-V2_TEXT_SHA256 = "226ea1e5fb20c6743dd5219ebf108a2c76c1e6fda4f322a6aacf40caf892f6fa"
+# Freeze of draft v2-d3. Any edit to a hashed file fails until a reviewed commit writes a new record.
+V2_RECORD_DIGEST = "c52c5e7e4015e999891e62dcf45cd8e61cf732b99ff70509a7ba0017fbb82b3f"
+V2_TEXT_SHA256 = "5efafe63e1e92800abc81f99e9984092305bb0c364cdfb07a19d7ef8e6d29338"
 V1_PLAN_DIGEST = "577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382"
 V1_CONSTANTS_SHA256 = "e27d3d9eae739097b6fa712ba6ae4f12f568c3479197c67db27bef7439fab026"
 
@@ -71,7 +71,7 @@ def test_v2_record_matches_fresh_file_hashes_and_the_pinned_digest() -> None:
     """Basis: v1 freezes its plan with a manifest of (path, sha256) pairs and a canonical digest over
     them (record.json, ``python -m codontrace.preregistration hash``). v2 uses the same record format.
     Expected: re-hashing every listed file from disk gives the recorded manifest exactly, and its digest
-    is the pinned v2-d2 value, so no hashed file has changed since the freeze. Evidence entries (an external
+    is the pinned v2-d3 value, so no hashed file has changed since the freeze. Evidence entries (an external
     time-stamp may be added at the lock, PREREG_V2.md section 8 item 1) must attest this same digest."""
 
     record = PreregistrationRecord.from_json(V2_RECORD.read_text(encoding="utf-8"))
@@ -310,23 +310,27 @@ def test_tenability_figures_stated_for_the_virulence_levels() -> None:
     assert "1 - 0.25 (1 - e^-1) = 0.842" in text
 
 
-def test_v2_is_a_draft_with_provisional_owner_decisions() -> None:
-    """Basis: review of 4c310fd, F5: section 9 holds the provisional decisions OD-V2-1 to OD-V2-3, marked
-    "provisional; owner sees before lock", and the draft must not claim every gap was closed while they
-    were open. Expected: the status line says draft v2-d2 and not the lock; no OWNER DECISION REQUIRED
-    marker or [OWNER] placeholder is left; section 9 is headed provisional, carries the marker sentence,
-    defines each OD once as provisional, lists the thirteen review-note decisions and the four caveats."""
+def test_v2_is_a_draft_with_owner_approved_decisions() -> None:
+    """Basis: review of 4c310fd, F5, and the owner's approval of section 9 on 2026-12-05 (relayed by the
+    coordinating reviewer): section 9 holds OD-V2-1 to OD-V2-3 as approved decisions, and the draft is not
+    yet the lock (the tester reviews first). Background: preregistration guidance asks that each decision
+    name who made it and when. Expected: status draft v2-d3, not the lock; no owner-decision marker, no
+    [OWNER] placeholder, no "provisional" label on any OD; section 9 states the approval date once, defines
+    each OD once, lists the thirteen review-note decisions and the four caveats. Post-run analysis:
+    docs/prereg/jr5/notes/V2_CODE_TESTS.md."""
 
     text = _v2_text()
     assert text.startswith("# JR5 preregistration v2 (draft)")
-    assert "Status: DRAFT v2-d2" in text and "Not yet the lock" in text
+    assert "Status: DRAFT v2-d3" in text and "Not yet the lock" in text
     assert "OWNER DECISION REQUIRED" not in text and "[OWNER]" not in text
     assert "all 10" not in text.lower()
-    section9 = text.split("## 9. Owner decisions (provisional; the owner sees them before the lock)", 1)[1]
-    assert "Provisional; owner sees before lock." in section9
+    assert [line for line in text.splitlines() if "provisional" in line.lower()] == [
+        line for line in text.splitlines() if "c = 1.0 was provisional until Task B" in line
+    ]
+    section9 = text.split("## 9. Owner decisions\n", 1)[1]
+    assert section9.count("Approved by the owner on 2026-12-05.") == 1
     for od in ("OD-V2-1", "OD-V2-2", "OD-V2-3"):
         assert section9.count(f"- {od}, ") == 1
-        assert re.search(rf"- {od}, [^:]*\(provisional\):", section9)
     assert "all thirteen are confirmed" in section9
     for name in ("OD1 ", "OD2 ", "OD3 ", "OD-A ", "OD-B ", "OD-C ", "OD-B1 ", "OD-B2 ", "OD-B3 ", "k = 1", "P = N"):
         assert name in section9

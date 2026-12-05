@@ -67,7 +67,7 @@ every missing value 0, then 1) is the standard bound for a missing outcome. The 
 boundary (12 of 60 allowed, 13 not), the paired contrast on survivors, the two sensitivity vectors and that the v1
 verdict does not use the v2 path.
 
-**Draft wording (F2, F4, F5; `test_v2_is_a_draft_with_provisional_owner_decisions`,
+**Draft wording (F2, F4, F5; `test_v2_is_a_draft_with_owner_approved_decisions`,
 `test_v2_states_who_chose_the_extinction_rule_and_what_prompted_the_founder_change`).** Transparency guidance for
 preregistration asks that a revision state what was known when each rule was written and who chose it; a rule chosen
 after the outcome was readable can only be adopted prospectively for new data. The tests pin those statements and,
@@ -113,3 +113,6 @@ digests for a reason unrelated to the check.
 
 None of these results is an experimental result: they show that the instrument does what the v2 text says, which is
 the precondition for any v2 run. No seed of the v2 block, no registered seed and no sealed seed was run.
+
+Update 2026-12-05 (Asia/Amman): the owner approved section 9 the same day. The section-9 test now checks the
+approval statement and that no decision is labelled provisional; it passed on the re-recorded draft v2-d3.

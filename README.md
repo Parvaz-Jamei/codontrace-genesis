@@ -205,6 +205,14 @@ python -m pip install -e ".[dev,research,causal,qd]"
 python -c "import codontrace; print(codontrace.__version__)"
 ```
 
+A PyPI install contains the library only. The pre-registered experiments
+(HARD_EXPERIMENT_01 to 03), their committed result files, the print-only
+scripts in `examples/`, and the test suite read files from `docs/`,
+`examples/` and `tests/`, so they need a clone of this repository, and
+commands that use them should be run from the repository root. For example,
+`python examples/genesis_hard_experiment_01.py` fails with "missing
+preregistration file" in a wheel-only environment.
+
 Do not treat the version tuple as a phase fence, and do not tag or publish from a red or queued CI.
 
 ---
@@ -306,6 +314,16 @@ report = audit_bundle(bundle_from_hard_experiment_01())
 print(report.achieved_level, report.public_name, report.missing_for_next)
 ```
 
+This first example reads the committed result files under
+`docs/hard_experiment_01/`, so it runs from a clone of this repository (or a
+source distribution), not from a wheel installed from PyPI. The same audit
+can be run on any bundle file from the command line (from the repository
+root, for this fixture):
+
+```bash
+python -m codontrace.claimgate audit tests/fixtures/claimgate/level2_difference.json
+```
+
 ```python
 from codontrace.claimgate import audit_bundle
 from codontrace.claimgate.adapters.biomedical import bundle_from_device_model_cou
@@ -367,6 +385,18 @@ python -m pytest tests -q
 ```
 
 These are broader suites; passing a focused patch suite does not imply that every repository test was run. The current CI workflow defines its required gates. Tiers: [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md).
+
+---
+
+## Community and support
+
+- Questions, bug reports and feature requests: the
+  [issue tracker](https://github.com/Parvaz-Jamei/codontrace-genesis/issues)
+  (templates are provided).
+- Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Conduct:
+  [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+- Security reports: [`SECURITY.md`](SECURITY.md).
+- Release notes: [`CHANGELOG.md`](CHANGELOG.md).
 
 ---
 

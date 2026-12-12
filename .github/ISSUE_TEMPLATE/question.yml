@@ -1,0 +1,21 @@
+name: Question or support request
+description: Ask how to use CodonTrace Genesis
+labels: ["question"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What are you trying to do, and where are you stuck? Please link the documentation page you were following.
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you have tried
+      render: shell
+  - type: input
+    id: environment
+    attributes:
+      label: Version, Python and operating system
+      placeholder: "0.3.0b31, Python 3.12, Ubuntu 24.04"

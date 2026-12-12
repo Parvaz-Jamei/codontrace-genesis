@@ -121,6 +121,9 @@ from codontrace.campaigns.jr5_seed_guard import refuse_jr5_low_sealed_seeds
 from codontrace.campaigns.jr5_v2 import (
     AUXILIARY_CHECK_KEYS,
     MIGRATION_ROW_KIND,
+    V2_FOUNDER_PROGRAM,
+    V2_RECORD_RELPATH,
+    V2_SEED_BLOCKS,
     apply_host_migration,
     auxiliary_check_counts,
     check_founder_homozygous_prefixes,
@@ -129,6 +132,7 @@ from codontrace.campaigns.jr5_v2 import (
     refuse_v2_reserved_seed,
     verify_v2_record,
 )
+from codontrace.campaigns.jr5_v2_lock import V2Lock, active_v2_lock, check_v2_block_seeds
 from codontrace.errors import ConfigurationError
 from codontrace.genesis.canonical import canonical_digest
 from codontrace.preregistration.jr5_locked_plan import (
@@ -505,6 +509,9 @@ def spec_from_constants(gate: E1GateSpec, constants: Mapping[str, Any]) -> Reali
 def check_pilot_seeds(spec: RealisedWPilotSpec, seeds: Sequence[int]) -> tuple[int, ...]:
     """Pilot mode: every seed lies in the registered block, each once."""
 
+    if spec.seed_block == V2_PILOT_BLOCK:
+        # The v2 block runs only under a verified lock; without one this refuses.
+        return check_v2_block_seeds(seeds, "realised_w_pilot", v2_pilot_lock(spec), root=PINNED_CHECKOUT_ROOT)
     chosen = tuple(seeds)
     if not chosen:
         raise ConfigurationError("no pilot seeds given.")
@@ -757,6 +764,75 @@ PILOT_POPULATION_DESIGN: PopulationDesign | None = PopulationDesign(
     census_reendowment=True,
 )
 
+# The v2 realised-w pilot design (PREREG_V2 gap 1, N = 200, m = 0.5): the v1
+# pilot design with one change, the v2 homozygous founder program. Pinned by
+# its digest in the pre-pilot entry of DEVIATIONS_V2.md, which the v2 record
+# hashes.
+V2_PILOT_POPULATION_DESIGN: PopulationDesign | None = (
+    None
+    if PILOT_POPULATION_DESIGN is None
+    else replace(
+        PILOT_POPULATION_DESIGN, label="jr5-v2-e1-pilot-discrete-census-b6", founder_program=V2_FOUNDER_PROGRAM
+    )
+)
+V2_DEVIATIONS_RELPATH = "docs/prereg/jr5/DEVIATIONS_V2.md"
+V2_PILOT_BLOCK = V2_SEED_BLOCKS["realised_w_pilot"]
+
+
+def v2_pilot_lock(spec: RealisedWPilotSpec) -> V2Lock | None:
+    """The active v2 lock when ``spec`` is the v2 realised-w pilot specification, else None."""
+
+    lock = active_v2_lock()
+    if lock is None or spec.seed_block != V2_PILOT_BLOCK:
+        return None
+    return lock
+
+
+def v2_realised_w_pilot_spec(spec: RealisedWPilotSpec) -> RealisedWPilotSpec:
+    """The v2 pilot: the v1 specification on the v2 block, with the v1 pilot block added to the refused blocks.
+
+    Every analysis number (N, T, bounds, CI level, estimator, cap) is the
+    v1 one (PREREG_V2 gap 1 and section 3); only the seed block moves.
+    """
+
+    if spec.seed_block == V2_PILOT_BLOCK:
+        return spec
+    others = (*spec.other_blocks, ("v1_realised_w_pilot", *spec.seed_block))
+    return replace(spec, seed_block=V2_PILOT_BLOCK, other_blocks=others)
+
+
+def pilot_design() -> PopulationDesign | None:
+    """The official pilot design: the v2 one inside a v2 lock scope, else the v1 one."""
+
+    return V2_PILOT_POPULATION_DESIGN if active_v2_lock() is not None else PILOT_POPULATION_DESIGN
+
+
+def verified_v2_pilot_design_digest(root: str | Path | None = None) -> tuple[str, str]:
+    """(design digest, entry heading) from the pre-pilot entry of DEVIATIONS_V2.md, hashed by the v2 record."""
+
+    from codontrace.preregistration import PreregistrationRecord
+
+    base = Path(root) if root is not None else PINNED_CHECKOUT_ROOT
+    verify_v2_record(base)
+    record = PreregistrationRecord.from_json((base / V2_RECORD_RELPATH).read_text(encoding="utf-8"))
+    listed = dict(record.manifest.files).get(V2_DEVIATIONS_RELPATH)
+    raw = (base / V2_DEVIATIONS_RELPATH).read_bytes()
+    if listed is None or listed != _sha256_bytes(raw):
+        raise ConfigurationError("DEVIATIONS_V2.md is not the file the v2 record hashes.")
+    named: list[tuple[str, str]] = []
+    for entry in deviations_log_entries(raw.decode("utf-8")):
+        found = DESIGN_DIGEST_LINE.findall(entry)
+        claimed = [line for line in entry.splitlines() if _claims_design(line)]
+        if len(claimed) != len(found) or len(found) > 1:
+            raise ConfigurationError("a DEVIATIONS_V2.md design line is malformed or repeated.")
+        if found:
+            if PRE_PILOT_LINE not in entry.splitlines():
+                raise ConfigurationError("the DEVIATIONS_V2.md design entry does not state that no pilot seed ran.")
+            named.append((found[0], entry.splitlines()[0]))
+    if not named:
+        raise ConfigurationError("no DEVIATIONS_V2.md entry names the v2 pilot population design.")
+    return named[-1]
+
 
 def _claims_design(line: str) -> bool:
     """True for a line that names or opens a design line, strict or not."""
@@ -815,6 +891,9 @@ def _guard_boot(spec: RealisedWPilotSpec, mode: str, seed: int) -> None:
     path can run a v2 seed before the v2 lock and a reviewed v2 runner exist.
     """
 
+    if mode == MODE_PILOT and spec.seed_block == V2_PILOT_BLOCK:
+        check_pilot_seeds(spec, [seed])
+        return
     refuse_v2_reserved_seed(seed, "boot seed")
     refuse_jr5_low_sealed_seeds([seed], context="JR5 engine boot")
     if mode == MODE_SMOKE:
@@ -895,6 +974,7 @@ def build_population(
         chamber_max_birth_wait_ticks=design.chamber_max_birth_wait_ticks,
         chamber_timeout_policy=design.chamber_timeout_policy,
         founder_program=design.founder_program,
+        jr5_v2_lock_checked=mode == MODE_PILOT and v2_pilot_lock(spec) is not None,
     )
     configs = arm.runner.configs
     sexual_cfg = replace(
@@ -1898,8 +1978,15 @@ def write_withheld_commitment(
     return body
 
 
+def official_block() -> tuple[int, int]:
+    """The official pilot block: the v2 one inside a v2 lock scope, else 13201-13240."""
+
+    return V2_PILOT_BLOCK if active_v2_lock() is not None else OFFICIAL_PILOT_BLOCK
+
+
 def official_seed_set() -> set[int]:
-    return set(range(OFFICIAL_PILOT_BLOCK[0], OFFICIAL_PILOT_BLOCK[1] + 1))
+    first, last = official_block()
+    return set(range(first, last + 1))
 
 
 def official_overlap(seeds: Sequence[object]) -> list[int]:
@@ -1924,9 +2011,10 @@ def check_run_against_constants(run_info: Mapping[str, Any], spec: RealisedWPilo
     seeds = run_info.get("seeds")
     if not isinstance(seeds, Sequence) or not official_overlap(list(seeds)):
         return
-    if PILOT_POPULATION_DESIGN is None:
+    official_design = pilot_design()
+    if official_design is None:
         raise ConfigurationError("the official pilot design is not decided.")
-    if run_info.get("design_digest") != PILOT_POPULATION_DESIGN.digest():
+    if run_info.get("design_digest") != official_design.digest():
         raise ConfigurationError("run design digest does not match PILOT_POPULATION_DESIGN.")
     if run_info.get("fit_sha256") != FIT_IMPLEMENTATION_SHA256:
         raise ConfigurationError("run fit sha does not match FIT_IMPLEMENTATION_SHA256.")
@@ -2076,7 +2164,7 @@ def official_engine_defect_entry(root: str | Path | None, test_id: str) -> dict[
 def commitments_block(run_info: Mapping[str, Any], spec: RealisedWPilotSpec) -> tuple[int, int]:
     seeds = list(run_info.get("seeds") or spec.seeds)
     if official_overlap(seeds):
-        return OFFICIAL_PILOT_BLOCK
+        return official_block()
     return (int(min(seeds)), int(max(seeds)))
 
 
@@ -2313,7 +2401,8 @@ def is_precommitment_pilot_run(out_dir: str | Path) -> bool:
 def load_pinned_realised_w_pilot_spec() -> RealisedWPilotSpec:
     """Load the analysis specification from this checkout, never from a caller --root."""
 
-    return load_realised_w_pilot_spec(PINNED_CHECKOUT_ROOT)
+    spec = load_realised_w_pilot_spec(PINNED_CHECKOUT_ROOT)
+    return v2_realised_w_pilot_spec(spec) if active_v2_lock() is not None else spec
 
 
 def write_pilot_gate(
@@ -2652,6 +2741,11 @@ def require_official_pilot_attempt(
 
     if not official_overlap(list(seeds)):
         return
+    if active_v2_lock() is not None:
+        # The v2 pilot has one attempt; a rerun needs its own reviewed v2 rule.
+        if rerun_after_fix or tester_approval:
+            raise ConfigurationError("the v2 realised-w pilot has no rerun path; a second attempt is refused.")
+        return
     if e1_instrument_failure_recorded(root):
         raise ConfigurationError(
             "E1 is recorded as an instrument failure (DEVIATIONS 2026-12-05); "
@@ -2716,12 +2810,18 @@ def run_pilot(
     if mode == MODE_PILOT:
         if design is not None or host_n is not None or horizon is not None:
             raise ConfigurationError("pilot mode takes no design, host N or horizon override.")
-        if PILOT_POPULATION_DESIGN is None:
+        if active_v2_lock() is not None:
+            pilot_spec = v2_realised_w_pilot_spec(pilot_spec)
+        chosen_design = pilot_design()
+        if chosen_design is None:
             raise ConfigurationError(
                 "the pilot population design is not decided (PILOT_POPULATION_DESIGN is None); no pilot seed runs."
             )
-        run_design = PILOT_POPULATION_DESIGN
-        pinned, _heading = verified_pilot_design_digest(base)
+        run_design = chosen_design
+        if v2_pilot_lock(pilot_spec) is not None:
+            pinned, _heading = verified_v2_pilot_design_digest(base)
+        else:
+            pinned, _heading = verified_pilot_design_digest(base)
         if pinned != run_design.digest():
             raise ConfigurationError("the pilot population design is not the one the DEVIATIONS.md entry pins.")
         run_seeds = check_pilot_seeds(pilot_spec, list(pilot_spec.seeds) if seeds is None else seeds)
@@ -2759,7 +2859,11 @@ def run_pilot(
         "git_head": _git_head(base),
         "python": platform.python_version(),
         "numpy": str(np.__version__),
-        "attempt": (official_pilot_run_count(base) + 1) if official_overlap(list(run_seeds)) else 1,
+        "attempt": (
+            (official_pilot_run_count(base) + 1)
+            if official_overlap(list(run_seeds)) and v2_pilot_lock(pilot_spec) is None
+            else 1
+        ),
         "pinned_code_sha": pinned_code_sha or _git_head(base),
     }
     if mode == MODE_PILOT and rerun_after_fix:

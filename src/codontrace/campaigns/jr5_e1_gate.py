@@ -149,9 +149,7 @@ class E1GateSpec:
             raise ConfigurationError("constants_sha256 is not the code-pinned constants sha256.")
 
     @classmethod
-    def from_prereg_constants(
-        cls, raw: bytes, *, record_raw: bytes, deviations_text: str | None = None
-    ) -> E1GateSpec:
+    def from_prereg_constants(cls, raw: bytes, *, record_raw: bytes, deviations_text: str | None = None) -> E1GateSpec:
         """Verify the locked plan digest and hash the exact constants bytes parsed.
 
         A mapping and a caller-supplied digest cannot establish provenance.

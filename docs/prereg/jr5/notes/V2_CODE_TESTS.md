@@ -167,3 +167,25 @@ Update 2026-12-05 (Asia/Amman), review of ae35fc0, N1-N7:
 - Review N3: the record now also hashes the engine files the v2 founder relies on (closed_loop_hp_arm01.py, birth.py,
   population.py) and tests/test_jr5_v2_code.py; tests/test_jr5_prereg_v2.py holds the record digest and cannot be
   hashed by it, so official runs bind the reviewed checkout commit in their run record.
+
+## Run package (stages 2-7 of the 2026-12-12 brief)
+
+Background, shared by the tests of `tests/test_jr5_v2_runs.py` and `tests/test_jr5_v2_chain.py`: pilot progression
+criteria are fixed before the pilot and applied as written, and with several criteria the run proceeds only if every
+one passes; a preregistered stopping rule names the sample and the decision points in advance and never stops on an
+outcome; and a commitment pushed to an append-only place before the data exist lets an outside reader confirm the
+order. The tests check that the code enforces those rules: no v2 seed without the lock (verified record, locked
+status, add-only anchor naming that record and a commit the checkout contains), no seed of a v1 or sealed range, the
+stages in the section 8 order, and nothing after a failed or missing gate.
+
+Post-run analysis, stage 2 (v2 lock and realised-w adapter):
+- The checked-in draft was refused for its status before any remote was read; with a locked status and a matching
+  anchor on a local bare remote the lock was accepted and named the lock commit. A missing anchor, an anchor for
+  another record digest, a draft status, a record edited after the lock commit and a lock commit on a side branch
+  were each refused with their own reason, so each leg of the lock is load-bearing.
+- Without a lock no v2 seed passed. Under a lock 14201-14240 passed once; 13201 and 13240 (the v1 rerun block),
+  13001, 0, 149, 12001, 14200, 14241 and 14001 were refused with the reason that names their range.
+- The adapter admitted 14201 only inside a lock scope and only for the v2 pilot spec; the v1 spec and the smoke path
+  kept refusing every v2 seed inside the scope. run_pilot on the v2 spec without a lock refused before creating any
+  output. The v2 design equals the v1 pilot design except the label and the founder program, and its digest is the
+  one the DEVIATIONS_V2.md pre-pilot entry names.

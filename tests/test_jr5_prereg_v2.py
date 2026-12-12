@@ -31,7 +31,7 @@ V2 = PREREG_DIR / "PREREG_V2.md"
 V2_RECORD = PREREG_DIR / "PREREG_V2.record.json"
 
 # Freeze of draft v2-d3. Any edit to a hashed file fails until a reviewed commit writes a new record.
-V2_RECORD_DIGEST = "552a6a17a8284e863b73701b9dd56675bda754406bc1a1c3248480aebb994d73"
+V2_RECORD_DIGEST = "845dc9cccf68c9a87afb8b1681948349ff1e99849f78a8fe5ea78b9afb718bda"
 V2_TEXT_SHA256 = "b4723fd37c6ee18b6d22edc9f7d481467954d6d948d058d6c469896d6450389d"
 V1_PLAN_DIGEST = "577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382"
 V1_CONSTANTS_SHA256 = "e27d3d9eae739097b6fa712ba6ae4f12f568c3479197c67db27bef7439fab026"
@@ -102,7 +102,7 @@ def test_v2_record_hashes_the_draft_v1_and_the_cited_evidence() -> None:
     L6) the v2 constants, the packaged runtime copy of the v1 constants, the registered fit and the JR5
     code the v2 runs use, and (review of ae35fc0, N3 and N8) the engine files the v2 founder relies on, the v2 code
     tests and their basis and analysis note. tests/test_jr5_prereg_v2.py itself holds the digest, so it cannot be
-    hashed; every official run binds the checkout commit instead. Expected: exactly those 25 paths, and the draft
+    hashed; every official run binds the checkout commit instead. Expected: exactly those 27 paths, and the draft
     text has the pinned sha256."""
 
     record = PreregistrationRecord.from_json(V2_RECORD.read_text(encoding="utf-8"))
@@ -132,6 +132,8 @@ def test_v2_record_hashes_the_draft_v1_and_the_cited_evidence() -> None:
         "src/codontrace/genesis/population.py",
         "tests/test_jr5_v2_code.py",
         "docs/prereg/jr5/notes/V2_CODE_TESTS.md",
+        "docs/prereg/jr5/DEVIATIONS_V2.md",
+        "src/codontrace/campaigns/jr5_v2_lock.py",
     }
     assert hashlib.sha256(V2.read_bytes()).hexdigest() == V2_TEXT_SHA256
 

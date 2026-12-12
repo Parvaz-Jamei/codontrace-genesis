@@ -130,6 +130,8 @@ def test_lock_passes_on_the_locked_checkout_once_anchored(tmp_path: Path, monkey
     bare = tmp_path / "remote.git"
     subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
     subprocess.run(["git", "clone", "-q", "--no-hardlinks", str(ROOT), str(work)], check=True, capture_output=True)
+    _git(work, "config", "user.email", "t@example.invalid")
+    _git(work, "config", "user.name", "t")
     _git(work, "remote", "set-url", "origin", str(bare))
     monkeypatch.setattr(jr5_commitments, "CANONICAL_REMOTE_URL", str(bare))
     with pytest.raises(ConfigurationError, match="no official commitment anchors"):

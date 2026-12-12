@@ -379,6 +379,7 @@ def test_v2_states_who_chose_the_extinction_rule_and_what_prompted_the_founder_c
     assert all(
         '"locked" in the note means' in line
         or line == "# JR5 preregistration v2 (locked): corrected E1 founder design on fresh seeds"
+        or line.startswith("Status: LOCKED, the lock commit of v2-d3")
         for line in locked
     )
     show = subprocess.run(

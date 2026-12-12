@@ -1,7 +1,7 @@
 {
   "evidence": [],
   "manifest": {
-    "digest": "5d75e20e9e0c9d0a686608c6b5a937372548f4857b50518ec7200a2116025094",
+    "digest": "0b97cbbb03422a405fb93a45ebdf29b0d87e57ebb3f864319a9f5c0ed8904494",
     "files": [
       [
         "docs/prereg/jr5/DEVIATIONS_V2.md",
@@ -113,7 +113,7 @@
       ],
       [
         "src/codontrace/genesis/population.py",
-        "0ca582e87481d4bf3227a9544cd455090eb40e7c9800771609186eea35c91561"
+        "2e346cdb75861cda2a273071a818a1c170a93abcc34bda474a19164a3ffac162"
       ],
       [
         "tests/_jr5_e1_fit.py",

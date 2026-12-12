@@ -4354,7 +4354,6 @@ def step_population(
             placements=birth_placements,
         )
 
-
     reproduction_capacity = configs.reproduction.max_population
     effective_capacity = reproduction_capacity
     if configs.evolution is not None and configs.evolution.max_population is not None:

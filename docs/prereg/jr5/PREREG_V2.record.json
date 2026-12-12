@@ -1,11 +1,11 @@
 {
   "evidence": [],
   "manifest": {
-    "digest": "b6a3915319f3493e1e60dcf96d84050d494e97e9cfd5acbe0bc3f75fc99ac336",
+    "digest": "5d75e20e9e0c9d0a686608c6b5a937372548f4857b50518ec7200a2116025094",
     "files": [
       [
         "docs/prereg/jr5/DEVIATIONS_V2.md",
-        "b650229dd5d33d7884b98814fdf67cfa4a9351d6381475f02b62674dd761098b"
+        "5faad4ba57e5c9c8b06ba0694d36afb3682bd65fff8794416e2bccd22f6df14d"
       ],
       [
         "docs/prereg/jr5/PREREG.md",
@@ -57,7 +57,7 @@
       ],
       [
         "scripts/jr5_v2_chain.py",
-        "12faf0b0b42e5ed6cd2e62bc4c65d9164f9b80f9378bfb048554b2181258e199"
+        "740513edf6ce22fda109d5267c6a26675b73699cb13c282bac7ed49d1b17f161"
       ],
       [
         "src/codontrace/campaigns/jr5_commitments.py",
@@ -69,7 +69,7 @@
       ],
       [
         "src/codontrace/campaigns/jr5_realised_w_pilot.py",
-        "84866a2c0f9ceb954e012c8a7dc090e23347c9dd998127832a9f7648e072f81f"
+        "478d0521fa607ce1649f0dd5d4c3a30d1f11e24001b344f93f12c63b70d9834c"
       ],
       [
         "src/codontrace/campaigns/jr5_v2.py",
@@ -85,7 +85,7 @@
       ],
       [
         "src/codontrace/campaigns/jr5_v2_lock.py",
-        "1c84a74ee7a0d2e70c092f1395caf2434e7686827703355b85b506230d7c57ab"
+        "a56089ee7b1f535b8680354ae43bb58ec462096063c0316cab859c2c9257f0bd"
       ],
       [
         "src/codontrace/campaigns/jr5_v2_runners.py",
@@ -105,7 +105,7 @@
       ],
       [
         "src/codontrace/genesis/birth.py",
-        "6f1dad9fe2551f259214b477da401db546f1a55edaf29824870f164b5cd0eb24"
+        "54a0df1f3dfe9743a9816f7e0c3b6720513ff778c6890e26c55fd3da669447a6"
       ],
       [
         "src/codontrace/genesis/closed_loop_hp_arm01.py",
@@ -113,7 +113,7 @@
       ],
       [
         "src/codontrace/genesis/population.py",
-        "9c2f5cd5b22267e7f9c794da55b6bb6df78a674e681a1bc2b8c37722a2049af5"
+        "0ca582e87481d4bf3227a9544cd455090eb40e7c9800771609186eea35c91561"
       ],
       [
         "tests/_jr5_e1_fit.py",

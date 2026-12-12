@@ -69,3 +69,46 @@ both pins.
 - No parameter, design or analysis changes. The lock holds only once this commit is merged to main and the lock
   anchor for block 14000-14999 is on `jr5/commitments`.
 - No v2 seed has run.
+
+## 2026-12-13: realised-w pilot stopped on A3; engine defect in the birth chamber fixed; one re-run on the same seeds
+
+- Scope: the v2 realised-w pilot (14201-14240) and every later v2 stage. PREREG_V2 section 3 (A1-A3) and the
+  realised-w pilot rule of `PREREG.md:132` that PREREG_V2 keeps unchanged.
+- What happened: the chain started the realised-w pilot at ecbc688 on 2026-12-13 00:51 (UTC+3) and stopped 23 s
+  later: A3 (`a3_unpaired_eligible`) was non-zero at generation 3 of seed 14204. 14 of 40 seeds had finished. The
+  run was blind: the error withheld its details, and no w, fit, census or births value of the attempt was read or
+  logged. The diagnosis below used only unregistered seeds; seed 14204 was not run again.
+- Environment ruled out: the traceback names `/workspace/jr5-v2-main/src` (a checkout of ecbc688 with no source
+  difference), not the older tree the virtual environment installs.
+- Cause (engine defect): the birth chamber pairs slots first come, first served, and each organism enters it once per
+  reproduction event (one per lifetime in the design). When the last sexual arrival of a step is a mother and every
+  male has already paired, she finds no partner in her own generation, although no mate cap applies. At the end of
+  the step her slot either timed out under policy `fail` (A3 = 1) or stayed in the chamber and paired with the next
+  generation's first arrival, so a parent that had died at its max age bore in a later generation (the next step's
+  A2 = 1). A male slot kept the same way let a dead male sire in a later generation, which no check counted. Both
+  break the design's non-overlapping generations. On unregistered seeds at N = 200 the pilot design stopped on A3 in
+  22 of 120 seeds over T = 5; at N = 50, A3 or A2 failed in 16 of 58.
+- Fix: engine option `close_chamber_at_step_end` (default off; written to the config only when on). At the end of
+  each step, before the wait timeout, each waiting mother draws a sire uniformly, from one RNGManager fork per mother
+  slot, among the compatible males that entered the chamber in that step, within the mate search radius and only when
+  no mate cap applies; that male sires again and bears nothing. Every slot left is then removed, so the chamber is
+  empty at each generation boundary. The runner turns it on for every v2 discrete design and nowhere else, so v1
+  runs and every other engine payload are unchanged. The design record and its digest are unchanged; no parameter
+  changes. The close adds no births beyond the b offspring per mother that A2 and A3 already assume, and runs the
+  same way in every arm.
+- Engine defect test: tests/test_jr5_v2_chamber_close.py::test_every_eligible_mother_bears_within_its_generation
+- Pre-fix: fails at ecbc688260ff239df54312aeb856c74b207d9d7f (step 2 of seed 31412 at N = 50 has A3 = 1). Post-fix:
+  passes at the commit that adds this entry. After the fix, 120 of 120 unregistered seeds at N = 200 and 58 of 58 at
+  N = 50 pass every invariant with an empty chamber after every step.
+- Restart path: the record and both pins are regenerated (this entry and the engine, runner and lock files are
+  hashed). The lock anchor of attempt 1 names the old record digest, so the fixed record is locked as block
+  14000-14999 attempt 2 (`jr5_v2_lock.V2_LOCK_ATTEMPT`); attempt 1 stays on the commitments branch. The
+  realised-w pilot is then re-run once on the same 40 seeds, 14201-14240, under `PREREG.md:132` (one logged
+  engine-defect fix, one re-run on the same seeds); the block is not replaced. The 14 seeds that finished under the
+  defect do not count and are not read: they ran on the old engine and the re-run covers the whole block. No
+  realised-w anchor was pushed for the failed attempt. If the re-run fails, E1 is an instrument failure with no
+  further fix-and-rerun.
+- v1: the v1 discrete design used the same chamber handling; v1 E1 is already recorded as an instrument failure for
+  another cause, and v1 code paths are not changed.
+- Pilot seeds run before this entry: in the failed attempt of 2026-12-13, 14201-14203 and 14205-14215 finished and
+  14204 stopped at generation 3; none is used.

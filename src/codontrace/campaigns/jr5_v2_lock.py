@@ -9,7 +9,7 @@ the checkout and the remote, never from a caller's word:
    section 8: the tester-approved final commit, merged to main, with a new
    record) is the one that writes this value; every draft says otherwise.
 3. The commitments branch on the canonical remote holds the add-only lock
-   anchor for the reserved block, attempt 1, whose digest is
+   anchor for the reserved block, attempt V2_LOCK_ATTEMPT, whose digest is
    ``prereg_v2_record:<record digest>``. The coordinator writes it with
    ``scripts/jr5_record_commitment.py`` after the tester approves; the run
    code only reads it. ``recorded_tip`` is the anchor commit that the record
@@ -65,7 +65,10 @@ V1_CONSTANTS_RELPATH = "docs/prereg/jr5/jr5_prereg_constants.json"
 V2_CONSTANTS_RELPATH = "docs/prereg/jr5/jr5_prereg_v2_constants.json"
 V2_LOCKED_STATUS = "locked"
 V2_LOCK_BLOCK: tuple[int, int] = V2_RESERVED_SEED_RANGE
-V2_LOCK_ATTEMPT = 1
+# Attempt 1 anchored the record before the A3 chamber fix (DEVIATIONS_V2,
+# 2026-12-13); the fixed record is locked under attempt 2. An anchor key is
+# add-only, so attempt 1 stays on the commitments branch as history.
+V2_LOCK_ATTEMPT = 2
 V2_LOCK_DIGEST_PREFIX = "prereg_v2_record:"
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
 

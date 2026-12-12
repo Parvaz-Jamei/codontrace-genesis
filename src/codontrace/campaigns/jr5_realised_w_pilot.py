@@ -1025,6 +1025,9 @@ def build_population(
         recombination_prob=(
             configs.sexual_recombination.recombination_prob if recombination_prob is None else float(recombination_prob)
         ),
+        # A v2 discrete design has non-overlapping generations: the chamber
+        # closes at the end of each step (DEVIATIONS_V2, A3 entry).
+        close_chamber_at_step_end=design.discrete and design.founder_program is not None,
     )
     life_cfg = replace(
         hp_life_config(configs.closed_loop_hp_life),

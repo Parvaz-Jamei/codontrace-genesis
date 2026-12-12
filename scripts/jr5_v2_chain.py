@@ -6,7 +6,7 @@ lock commit:
     python scripts/jr5_v2_chain.py --lock-anchor-commit <40-hex anchor commit>
 
 The anchor commit is the one ``scripts/jr5_record_commitment.py`` printed when
-the coordinator anchored the v2 record (block 14000-14999, attempt 1, digest
+the coordinator anchored the v2 record (block 14000-14999, attempt 2, digest
 ``prereg_v2_record:<record digest>``). This script never writes that anchor.
 
 Refused before any stage: a checkout HEAD that ``origin/main`` does not

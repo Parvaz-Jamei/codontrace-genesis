@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security reports
+    url: https://github.com/Parvaz-Jamei/codontrace-genesis/blob/main/SECURITY.md
+    about: Please do not describe suspected vulnerabilities in a public issue. See SECURITY.md for how to report one.
+  - name: Documentation and README
+    url: https://github.com/Parvaz-Jamei/codontrace-genesis#readme
+    about: Installation, quick start and the documentation index.

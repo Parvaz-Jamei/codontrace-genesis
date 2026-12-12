@@ -143,8 +143,13 @@ def main() -> None:
         ),
     )
     validated = GenesisEngine.from_spec(validated_spec).run_ticks()
-    assert validated.manifest.claim_level == "intervention_supported"
-    assert validated.manifest.claim_gate_allowed is True
+    # The intervention above has only three paired observations, which is below
+    # the evidence floor of the claim gate, so the gate refuses the requested
+    # claim and the run stays at the lowest level. The example shows that
+    # refusal; it does not show an allowed claim.
+    assert validated.manifest.claim_level == "event_association_only"
+    assert validated.manifest.claim_gate_allowed is False
+    assert validated.manifest.claim_gate_decision == "insufficient_evidence"
 
     print(
         {
@@ -156,7 +161,7 @@ def main() -> None:
             "oee": oee_report.digest[:12],
             "translation": profile.digest[:12],
             "metadata_only_claim": metadata_only.manifest.claim_level,
-            "validated_claim": validated.manifest.claim_level,
+            "claim_with_three_pairs": validated.manifest.claim_level,
         }
     )
 

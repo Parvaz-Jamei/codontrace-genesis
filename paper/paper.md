@@ -39,8 +39,8 @@ replacement. The package also includes a statistical protocol written in plain P
 without third-party dependencies: paired effect sizes, bootstrap confidence
 intervals (bias-corrected and accelerated by default, with an optional
 studentized percentile-t variant), sign-flip permutation tests (exhaustive for
-n ≤ 20 and Monte Carlo otherwise, with an
-opt-in exact meet-in-the-middle count for n ≤ 40), and Holm correction. A deterministic
+n at most 20 and Monte Carlo otherwise, with an
+opt-in exact meet-in-the-middle count for n at most 40), and Holm correction. A deterministic
 digest and replay system lets a recorded claim be traced to the configuration,
 seed set, and code version that produced it.
 
@@ -131,7 +131,7 @@ whether a Red Queen dynamic appears in the model, is documented in the
 repository with its negative and inconclusive records; the paper makes no
 claim about its outcome. No external users, citing publications, or non-author
 contributions are documented yet. Readiness signals are limited to what the
-repository can show: tagged releases on PyPI and GitHub (`0.3.0b32`), a Zenodo
+repository can show: tagged releases on PyPI and GitHub (`0.3.0b33`), a Zenodo
 archive (DOI `10.5281/zenodo.20337435`), a test suite run in continuous
 integration on Python 3.11 to 3.14 (with smoke tests on Windows and macOS),
 and a written claim-ladder protocol in the spirit of reporting standards such

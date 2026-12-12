@@ -154,6 +154,7 @@ def test_the_horizon_gate_excludes_extinct_seeds_counts_them_and_fails_closed_ab
     assert ok["passed"] is True and ok["horizon"] == 100 and ok["per_n"]["50"]["fitness_delay"] == 3.0
     assert [e["seed"] for e in ok["per_n"]["50"]["extinct"]] == list(range(6))
     assert ok["per_n"]["50"]["extinct"][0]["extinct_at"] == {"pressured": 9}
+    assert len(ok["per_n"]["50"]["delays"]) == 24 and len(ok["per_n"]["200"]["delays"]) == 30
     over = runners.horizon_decision({200: block(0, 5), 50: block(7, 3)}, 30)
     assert over["passed"] is False and over["per_n"]["50"]["cap_exceeded"] is True
     long = runners.horizon_decision({200: block(0, 250, 300), 50: block(0, 3)}, 30)

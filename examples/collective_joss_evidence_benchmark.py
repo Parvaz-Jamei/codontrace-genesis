@@ -703,6 +703,27 @@ def write_html_report(path: Path, payload: dict[str, Any]) -> None:
     path.write_text(html_text, encoding="utf-8")
 
 
+
+def _jr5_warn_sealed_seed_range(seed_start: int, seed_count: int) -> None:
+    """Warn if the planned seeds intersect the sealed JR5 range 0-149.
+
+    Whether this restriction is mandatory for a non-JR5 benchmark is an
+    owner decision. Until then this function only warns. Use --seed-start 40001.
+    """
+
+    last = seed_start + seed_count - 1
+    if last < 0 or seed_start > 149:
+        return
+    overlap_first = max(seed_start, 0)
+    overlap_last = min(last, 149)
+    if overlap_first > overlap_last:
+        return
+    sys.stderr.write(
+        "warning: --seed-start/--seed-count intersects the sealed JR5 range 0-149 "
+        f"({overlap_first}-{overlap_last}). Use --seed-start 40001, which lies outside "
+        "every sealed range and registered block.\n"
+    )
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="JOSS-safe evidence benchmark runner for CodonTrace Genesis")
     ap.add_argument("--out", required=True, help="Output directory")
@@ -734,6 +755,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args.workers = max(1, int(args.workers))
     args.seed_count = max(1, int(args.seed_count))
     args.seed_start = int(args.seed_start)
+    _jr5_warn_sealed_seed_range(args.seed_start, int(args.seed_count))
     args.repeat_per_scenario = max(1, int(args.repeat_per_scenario))
 
     effective_src_dir = args.src_dir or ("src" if Path("src").exists() else None)

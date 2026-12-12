@@ -250,20 +250,26 @@ python -m pytest tests/examples/test_collective_joss_evidence_benchmark_smoke.py
 
 ```bash
 python -m pytest tests -q --durations=25
-PYTHONPATH=src python examples/collective_joss_evidence_benchmark.py   --out outputs/joss_evidence_quick   --profile quick   --seed-count 3   --ticks 10   --population 8   --workers 1
+PYTHONPATH=src python examples/collective_joss_evidence_benchmark.py   --out outputs/joss_evidence_quick   --profile quick   --seed-count 3   --seed-start 40001   --ticks 10   --population 8   --workers 1
 ```
+
+Warning: the default `--seed-start` of this benchmark is 1, which lies in the sealed JR5 range 0-149. The command above sets `--seed-start 40001` (40001-40024 is outside every sealed range and registered block). The runner also prints this warning if a planned range still intersects 0-149. Whether the restriction is mandatory for a non-JR5 benchmark is an owner decision.
 
 ### Tier 3 — extended research validation
 
 ```bash
-PYTHONPATH=src python examples/collective_joss_evidence_benchmark.py   --out outputs/joss_evidence_standard   --profile strong   --seed-count 12   --generations 40   --population 16   --workers 2   --continue-on-error
+PYTHONPATH=src python examples/collective_joss_evidence_benchmark.py   --out outputs/joss_evidence_standard   --profile strong   --seed-count 12   --seed-start 40001   --generations 40   --population 16   --workers 2   --continue-on-error
 ```
+
+Warning: without `--seed-start 40001` this command would boot seeds 1-12, which lie in the sealed JR5 range 0-149. Using 40001 is a documented deviation from the earlier recipe for that reason. This repository's JR5 heavy-run queue does not include Tier 3 or Tier 4.
 
 ### Tier 4 — publication campaign
 
 ```bash
-PYTHONPATH=src python examples/collective_joss_evidence_benchmark.py   --out outputs/joss_evidence_publication   --profile marathon   --seed-count 24   --generations 80   --population 24   --workers 2   --per-run-timeout 240   --continue-on-error
+PYTHONPATH=src python examples/collective_joss_evidence_benchmark.py   --out outputs/joss_evidence_publication   --profile marathon   --seed-count 24   --seed-start 40001   --generations 80   --population 24   --workers 2   --per-run-timeout 240   --continue-on-error
 ```
+
+Warning: without `--seed-start 40001` this command would boot seeds 1-24, which lie in the sealed JR5 range 0-149. See the Tier 3 note.
 
 Tier 4 is not required for ordinary CI or JOSS software review. It is for paper-grade empirical claims.
 

@@ -1,7 +1,7 @@
 {
   "evidence": [],
   "manifest": {
-    "digest": "c52c5e7e4015e999891e62dcf45cd8e61cf732b99ff70509a7ba0017fbb82b3f",
+    "digest": "6a45a63c531d265fb11c54370aedc058ba9d14913a056739ae07843354635a8d",
     "files": [
       [
         "docs/prereg/jr5/PREREG.md",
@@ -9,7 +9,7 @@
       ],
       [
         "docs/prereg/jr5/PREREG_V2.md",
-        "5efafe63e1e92800abc81f99e9984092305bb0c364cdfb07a19d7ef8e6d29338"
+        "a84c4a4cb3bf65f0895da6b5406a23223fcfb7ad23b23e8cf75e43c2a5f6d2de"
       ],
       [
         "docs/prereg/jr5/RED_QUEEN_CLAIM_PATH.md",
@@ -49,11 +49,11 @@
       ],
       [
         "src/codontrace/campaigns/jr5_e1_gate.py",
-        "1e83a9bd91ffd3a515304b4ceafc1cf004687b1279f768687694179905bf1f65"
+        "7d44b44d8560cea6b97a88b6bc6043385a2432bd832b734f9ddc5421115b5236"
       ],
       [
         "src/codontrace/campaigns/jr5_realised_w_pilot.py",
-        "aa731d0e9362a31015dbf3bcb5ce1f340506e0d8e466d369c8a6578ad4caa7f3"
+        "445e65564cfe4a6b0b821d01684163e5aebafc41ed7418accaf984addce28b66"
       ],
       [
         "src/codontrace/campaigns/jr5_v2.py",
@@ -65,11 +65,11 @@
       ],
       [
         "src/codontrace/claimgate/jr5_v2_e2.py",
-        "231734298a2fc36bc6f5158a537f30f78501d07e65b85b8404f853dfa2817071"
+        "f763b65a905bf051cf2e66698ca163ffaf10bb9d0e0aa7485862a7d5b0d9b7db"
       ],
       [
         "src/codontrace/claimgate/jr5_verdict.py",
-        "d4227748c416a208bf49d39b04da3eb2495ac06007885577e43bdc972dcdbda4"
+        "7f09fde2c93b2adf93d837336251e09d540bad191d9b011a30ec6541b02e553c"
       ],
       [
         "tests/_jr5_e1_fit.py",

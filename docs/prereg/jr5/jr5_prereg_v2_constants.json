@@ -1,6 +1,6 @@
 {
   "schema": "jr5_prereg_v2_constants_draft",
-  "status": "draft_not_locked",
+  "status": "locked",
   "inherits": "docs/prereg/jr5/jr5_prereg_constants.json",
   "seeds": {
     "reserved_range": [14000, 14999],

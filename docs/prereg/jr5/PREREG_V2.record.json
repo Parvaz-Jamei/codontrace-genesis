@@ -1,11 +1,11 @@
 {
   "evidence": [],
   "manifest": {
-    "digest": "35286f398e6d4bb22d8ab09ebd14ba97caf19a679a654803db4561f8b017b334",
+    "digest": "7ff547355ba7cd1a65827766a1304fe473df27a4267543e3d1cfbbd57406d85d",
     "files": [
       [
         "docs/prereg/jr5/DEVIATIONS_V2.md",
-        "9599c5afe86df855466844586a976416585190ee50534a354f5f2bc9324fb8e0"
+        "b650229dd5d33d7884b98814fdf67cfa4a9351d6381475f02b62674dd761098b"
       ],
       [
         "docs/prereg/jr5/PREREG.md",
@@ -13,7 +13,7 @@
       ],
       [
         "docs/prereg/jr5/PREREG_V2.md",
-        "9d52f413d619866a1f2c95a9d92710ae8a1136836a862f23826ad9ddac081190"
+        "d5e7b384e182756a94ac1c968682b5e51c434a92a31dff10686e5389c4dd4d3e"
       ],
       [
         "docs/prereg/jr5/RED_QUEEN_CLAIM_PATH.md",
@@ -29,7 +29,7 @@
       ],
       [
         "docs/prereg/jr5/jr5_prereg_v2_constants.json",
-        "a2103b0e93faee778754367b8907f5baaf4f70c41545050180374a95727cc199"
+        "202f5fd43b135875d2d492054aaf2efaf3236b8e2c6fc4c92225a6e9d2eab2b6"
       ],
       [
         "docs/prereg/jr5/notes/NOTE.md",

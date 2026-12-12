@@ -7,4 +7,4 @@ value and the pin in tests/test_jr5_prereg_v2.py together.
 
 from __future__ import annotations
 
-V2_RECORD_DIGEST = "4b9f0ceb313b5b2d6c30801c9890669e8b2b3499a2f6bfff2cc8b7f17130469b"
+V2_RECORD_DIGEST = "384e30dae33d35772f8c05ba1a5b39d2bc1f82d0f3e9be05987a8d5dcd25d63f"

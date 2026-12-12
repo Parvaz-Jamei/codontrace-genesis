@@ -19,7 +19,6 @@ runs its registered v2 block. Re-running the same command resumes.
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
 import subprocess
 import sys
@@ -54,6 +53,11 @@ def main(argv: list[str] | None = None) -> int:
     from codontrace.campaigns.jr5_v2_chain import ChainContext, default_stages, lock_checker, run_chain
     from codontrace.errors import ConfigurationError
 
+    try:
+        import fcntl
+    except ImportError:
+        sys.stderr.write("refused: the run chain needs POSIX file locks (Linux or macOS).\n")
+        return 2
     args.home.mkdir(parents=True, exist_ok=True)
     lock_fh = (args.home / "chain.lock").open("a")
     try:

@@ -255,3 +255,26 @@ def test_the_command_has_no_seed_option_and_refuses_a_checkout_off_main(tmp_path
     )
     assert done.returncode == 2 and done.stderr.startswith("refused:")
     assert not (tmp_path / "home" / "state").exists()
+
+
+def test_main_rechecks_the_lock_and_refuses_if_it_changed(env: dict[str, Any]) -> None:
+    """Expected: main refuses when the lock check right before it returns another lock than the one the chain
+    started with (for example a new anchor or record mid-run); the three earlier stages ran, main did not."""
+
+    tip = _anchor(env)
+    ctx = _ctx(env, tip)
+    real = ctx.lock_check
+    calls = {"n": 0}
+
+    def changing() -> jr5_v2_lock.V2Lock:
+        calls["n"] += 1
+        lock = real()
+        if calls["n"] == 1:
+            return lock
+        return jr5_v2_lock.V2Lock(record_digest="e" * 64, anchor_commit=lock.anchor_commit, pinned_code_sha="f" * 40)
+
+    ctx.lock_check = changing
+    fake = Fake({})
+    with pytest.raises(ConfigurationError, match="lock changed"):
+        chain.run_chain(ctx, fake.stages())
+    assert fake.calls == ["realised_w_pilot", "horizon_pilot", "e1"]

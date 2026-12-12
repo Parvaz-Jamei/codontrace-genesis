@@ -1,7 +1,7 @@
 {
   "evidence": [],
   "manifest": {
-    "digest": "4b9f0ceb313b5b2d6c30801c9890669e8b2b3499a2f6bfff2cc8b7f17130469b",
+    "digest": "384e30dae33d35772f8c05ba1a5b39d2bc1f82d0f3e9be05987a8d5dcd25d63f",
     "files": [
       [
         "docs/prereg/jr5/DEVIATIONS_V2.md",
@@ -57,7 +57,7 @@
       ],
       [
         "scripts/jr5_v2_chain.py",
-        "ced789653edf27f1ea45523c456d3fe7fce3b8c8e50bbe670f2014ef0fb9aa02"
+        "1ae5a033ae5bacaec968dad436afdae44d46a86ba7e5a85a0fb0316cb23d7b9e"
       ],
       [
         "src/codontrace/campaigns/jr5_e1_gate.py",

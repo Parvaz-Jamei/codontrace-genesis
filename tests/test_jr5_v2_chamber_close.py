@@ -123,6 +123,7 @@ def test_every_eligible_mother_bears_within_its_generation(spec: P.RealisedWPilo
     again, _ = _steps(spec, close=True)
     assert again == steps
 
+
 def test_the_fixed_record_is_locked_under_attempt_2() -> None:
     """Basis: commitment anchors are add-only per (block, attempt), and attempt 1 of block 14000-14999 names
     the record digest from before this fix, so the fixed record needs its own key. Expected: the lock check

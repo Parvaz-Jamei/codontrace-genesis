@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+## [0.3.0b33] — 2026-12-13
+
+Research-beta cut. Does not recut `0.3.0b4` through `0.3.0b32`.
+
+- JR5 PREREG v2 lock: the v2 constants status is `locked`, and the v2 record
+  and pins are re-derived for that status. The one-command v2 chain runner
+  (`scripts/jr5_v2_chain.py`) runs the realised-w stage, then the horizon
+  pilot, then E1, then the confirmatory stage, checks the lock anchor before
+  each stage, and stops when a gate fails. The final E2 extinction rule scores
+  survivor pairs with the registered t-test, BCa interval and Holm correction,
+  and requires both worst-case bounds to reject in the same direction; Holm
+  uses the largest of the three p-values. Seeds extinct in both cells are left
+  out of the bounds and still count toward the 20% cap. No v2 seed is run by
+  this cut.
+
+- JOSS submission docs: paper metadata (version, date 13 December 2026, ORCID
+  and affiliation), the code of conduct contact, SECURITY private
+  vulnerability reporting with the email fallback, and the reproducibility
+  guide's note on the current version. In `paper/paper.md` the sign-flip
+  limits `n <= 20` and `n <= 40` are written as "at most", because the PDF
+  build drops the inequality sign.
+
+- Version identity raised from `0.3.0b32` to `0.3.0b33`.
+
 - JR5 PREREG v2 draft (not locked; no v2 seed run): the v2 seed block 14000-14999 is refused on every JR5
   boot path; opt-in `PopulationDesign.founder_program` (homozygous founder 111 111 000 000 000) with a v2
   boot check, the v2 record verified from disk before a v2 design boots, run-time checks A1-A3, opt-in host

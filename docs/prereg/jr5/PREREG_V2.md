@@ -215,19 +215,53 @@ parasite per passage, one bit flip.
   is an exclusion from E2 and counts toward the cap of the E1 rule (20% of the cell, `gate_e1.exclusion_cap_fraction`;
   12 of 60); above the cap the cell is an instrument failure (`gate_e1.on_exceed_exclusion_cap`). The paired E2
   contrast uses the seeds that survived to H in both arms; the dropped pairs are listed. Every cell reports its
-  extinction count, the E5 contrast is reported next to E2, and a sensitivity pair scores every extinct seed 0 and
-  then 1. Effect on the estimand: E2 becomes the paired difference conditional on survival in both arms, and
+  extinction count, the E5 contrast is reported next to E2, and the bounds and reports of the decision rule below
+  apply. Effect on the estimand: E2 becomes the paired difference conditional on survival in both arms, and
   extinction need not be independent of the outcome (a population whose asexual class spread and then crashed drops
   out of one arm), so survivor pairing alone can move the difference in either direction.
-- Decision rule (review of ae35fc0, N1; awaiting the owner's confirmation): the registered E2 test of `PREREG.md`
-  (unchanged) is applied three times, to the survivor pairs and to the full cell under each scoring (every extinct seed
-  0, then 1). A directional E2 result, in either direction, counts only when all three reject in the same direction;
-  when none rejects the contrast is not significant; any other combination is inconclusive and supports no claim. The
-  20% cap applies to each cell and also to the pairs a contrast drops (the union of the extinct seeds of both cells:
-  at most 12 of 60); above either cap the contrast is an instrument failure. Basis: sensitivity analysis for outcome
-  data missing not at random, with the extreme scorings as worst-case bounds (a conclusion is kept only if it holds
-  at both bounds). Code (v2 only; the v1 verdict is unchanged):
-  `src/codontrace/claimgate/jr5_v2_e2.py`.
+- Decision rule (review of ae35fc0, N1, final 2026-12-12; estimand framework for intercurrent events, the
+  intercurrent event being whole-host extinction at g <= H). Each E2 contrast is treatment minus control on the
+  confirmatory vector, paired by seed. Both cells of a contrast run on the same seed, so survival to H is observed for
+  every seed in both cells, and each seed belongs to one of four observed strata: S11 (survived in both), S01 (extinct
+  in the treatment cell only), S10 (extinct in the control cell only), S00 (extinct in both).
+  - Primary estimand (principal-stratum strategy): the mean paired difference in terminal uniparental frequency over
+    S11, the survivor average causal effect of the seeds that survive under both conditions. Analysis: the registered
+    E2 test of `PREREG.md`, unchanged, on the S11 differences.
+  - Bounds (hypothetical strategy, assumption-free bounds for an outcome in [0, 1]): over S11, S01 and S10, every
+    missing terminal frequency is set to an end of [0, 1]. `bound_low` scores extinct treatment seeds 0 and extinct
+    control seeds 1; `bound_high` scores extinct treatment seeds 1 and extinct control seeds 0. S00 seeds have no
+    outcome in either cell and enter neither bound. With S01 and S10 empty, both bounds are the primary analysis.
+  - Decision (intersection-union): a directional E2 result, in either direction, counts only when the primary
+    analysis, `bound_low` and `bound_high` all reject in that direction with the registered test; when none rejects
+    the contrast is not significant; any other combination is inconclusive and supports no claim. In the Holm
+    step-down of `PREREG.md` each contrast enters with p equal to the largest of the three two-sided t-test p-values,
+    and at each step all three analyses use that step's alpha and BCa level.
+  - Cap (OD-V2-2, unchanged): at most floor(0.2 x 60) = 12 extinct seeds in each cell and at most 12 seeds in S01,
+    S10 and S00 together for each contrast; above either cap the contrast is an instrument failure.
+  - Frozen replay: a `frozen_replay_*` seed whose copassaged source run went extinct at g < H has no contact pool
+    after g. It is a structural exclusion of the frozen-replay cell (record field `replay_source_extinct_at`), counted
+    toward that cell's cap and placed in S01, S10 or S00 by the same logic in every contrast that uses the frozen arm.
+    The last pool is never held fixed, since that would invent a parasite schedule the copassaged run never had.
+  - Run records: every E2 and E5 run record carries `extinct`, `extinction_generation` and, for an extinct run, its
+    last census with a positive count (generation, census size, uniparental frequency). All cells of a contrast use
+    the identical seed vector.
+  - Reported, not decisional: per contrast the sizes of S11, S01, S10 and S00, with the exact two-sided McNemar test
+    of S01 against S10 (does the treatment change survival); the same-score pair (every extinct seed 0 in both cells,
+    then 1; the analysis of the 2026-12-05 draft); a tipping-point grid that scores extinct treatment seeds v_T and
+    extinct control seeds v_C over {0, 0.25, 0.5, 0.75, 1}^2 and marks where the registered test rejects in each
+    direction; the last census of every extinct run; the E5 contrast.
+  - Horizon pilot: it records `extinct` and `extinction_generation` and reports the count; that count never sets or
+    adjusts a cap, a bound or this rule.
+  - Basis: the paired seed design makes the principal strata observed, so the survivor effect is identified without
+    monotonicity or other untestable assumptions; extinction is an intercurrent event that may depend on the
+    treatment, so a conclusion about the full vector is kept only if it holds at the sharp worst-case bounds of the
+    missing outcomes (best-worst and worst-best case completions); a claim that needs several tests to reject
+    together is an intersection-union test whose p-value is the largest of its parts. A same-score pair is not a
+    worst-case bound when both cells lose seeds, and is reported only. Effect on the estimand: E2 is the survivor
+    average causal effect, and a directional E2 result is in addition robust to any value the extinct seeds could
+    have had. The rule is antisymmetric in treatment and control, so it favours neither direction; its cost is power,
+    and it turns a result that depends on the extinct seeds into `inconclusive` in either direction. No seed, N, H,
+    alpha or cap changes. Code (v2 only; the v1 verdict is unchanged): `src/codontrace/claimgate/jr5_v2_e2.py`.
 
 ## 5. Seeds
 

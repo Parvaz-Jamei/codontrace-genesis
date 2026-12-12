@@ -448,7 +448,9 @@ def test_exclusion_cap_is_the_v1_fraction_exactly() -> None:
 
 
 def _cell(n: int, extinct: set[int], freq: float, horizon: int = 100) -> E2.V2E2Cell:
-    runs = [E2.V2E2Run(s, None, 50) if s in extinct else E2.V2E2Run(s, freq) for s in range(14001, 14001 + n)]
+    runs = [
+        E2.V2E2Run(s, None, 50, 49, 10, 0.5) if s in extinct else E2.V2E2Run(s, freq) for s in range(14001, 14001 + n)
+    ]
     return E2.v2_e2_cell(runs, horizon=horizon, cap_fraction=0.2)
 
 
@@ -475,8 +477,10 @@ def test_contrast_pairs_survivors_and_reports_the_0_1_sensitivity_pair() -> None
     out = E2.v2_e2_contrast(t, c)
     assert out["paired"] == pytest.approx({14003: 0.4, 14004: 0.4})
     assert out["pairs_dropped"] == [14001, 14002]
-    assert out["sensitivity"]["extinct_as_0"] == pytest.approx({14001: -0.2, 14002: 0.6, 14003: 0.4, 14004: 0.4})
-    assert out["sensitivity"]["extinct_as_1"] == pytest.approx({14001: 0.8, 14002: -0.4, 14003: 0.4, 14004: 0.4})
+    assert out["report_same_score"]["extinct_as_0"] == pytest.approx({14001: -0.2, 14002: 0.6, 14003: 0.4, 14004: 0.4})
+    assert out["report_same_score"]["extinct_as_1"] == pytest.approx({14001: 0.8, 14002: -0.4, 14003: 0.4, 14004: 0.4})
+    assert out["bounds"]["bound_low"] == pytest.approx({14001: -0.2, 14002: -0.4, 14003: 0.4, 14004: 0.4})
+    assert out["bounds"]["bound_high"] == pytest.approx({14001: 0.8, 14002: 0.6, 14003: 0.4, 14004: 0.4})
     assert out["status"] == "ok"
     assert _cell(10, {14001, 14002, 14003}, 0.5).status == E2.STATUS_INSTRUMENT_FAIL  # 3 > floor(2.0)
     e5 = E2.e5_extinction_contrast(_cell(10, {14001, 14002}, 0.5), _cell(10, {14001}, 0.5))
@@ -493,7 +497,7 @@ def test_v2_e2_run_validation_and_the_v1_verdict_is_untouched() -> None:
         with pytest.raises(ConfigurationError):
             E2.V2E2Run(14001, *bad)
     with pytest.raises(ConfigurationError, match="after H"):
-        E2.v2_e2_cell([E2.V2E2Run(14001, None, 101)], horizon=100, cap_fraction=0.2)
+        E2.v2_e2_cell([E2.V2E2Run(14001, None, 101, 100, 7, 0.5)], horizon=100, cap_fraction=0.2)
     source = (ROOT / "src/codontrace/claimgate/jr5_verdict.py").read_text(encoding="utf-8")
     assert "jr5_v2" not in source
 
@@ -506,12 +510,16 @@ def _mean_call(diffs: Any) -> int:
 
     values = list(diffs.values())
     mean = sum(values) / len(values)
-    return 0 if abs(mean) <= 0.1 else (1 if mean > 0 else -1)
+    # 1e-12 absorbs float summation error, so a mean of exactly -0.1 by hand stays a non-rejection.
+    return 0 if abs(mean) <= 0.1 + 1e-12 else (1 if mean > 0 else -1)
 
 
 def _cells(n: int, t_extinct: set[int], c_extinct: set[int], t_freq: float, c_freq: float) -> Any:
     def cell(extinct: set[int], freq: float) -> E2.V2E2Cell:
-        runs = [E2.V2E2Run(s, None, 50) if s in extinct else E2.V2E2Run(s, freq) for s in range(14001, 14001 + n)]
+        runs = [
+            E2.V2E2Run(s, None, 50, 49, 10, 0.5) if s in extinct else E2.V2E2Run(s, freq)
+            for s in range(14001, 14001 + n)
+        ]
         return E2.v2_e2_cell(runs, horizon=100, cap_fraction=0.2)
 
     return cell(t_extinct, t_freq), cell(c_extinct, c_freq)
@@ -533,9 +541,10 @@ def test_contrast_cap_applies_to_the_pairs_a_contrast_drops() -> None:
     assert E2.v2_e2_decision(E2.v2_e2_contrast(t, c), _mean_call, cap_fraction=0.2)["outcome"] == "directional"
 
 
-def test_directional_result_needs_survivor_pairs_and_both_scorings_to_agree() -> None:
-    """Basis: N1 rule (PREREG_V2 section 4, gap 8): a directional E2 result counts only when the survivor pairs and
-    both extreme scorings of the extinct seeds reject in the same direction. Background: sensitivity analysis for
+def test_directional_result_needs_survivor_pairs_and_both_bounds_to_agree() -> None:
+    """Basis: decision rule of PREREG_V2 section 4, gap 8: a directional E2 result counts only when the survivor
+    pairs and both worst-case bounds reject in the same direction. With extinctions in one cell only, the bounds
+    equal the same-score pair of the 2026-12-05 draft, so the numbers below are unchanged. Background: sensitivity analysis for
     outcomes missing not at random keeps a conclusion only if it survives the worst-case bounds (score the missing
     outcomes at each extreme). Expected, with a test double that rejects when |mean difference| > 0.1:
     agreeing case, treatment 0.6, control 0.2, 3 treatment seeds extinct of 60: paired +0.4, extinct-as-0 mean
@@ -547,11 +556,11 @@ def test_directional_result_needs_survivor_pairs_and_both_scorings_to_agree() ->
 
     t, c = _cells(60, {14001, 14002, 14003}, set(), 0.6, 0.2)
     agree = E2.v2_e2_decision(E2.v2_e2_contrast(t, c), _mean_call, cap_fraction=0.2)
-    assert agree["calls"] == {"paired": 1, "extinct_as_0": 1, "extinct_as_1": 1}
+    assert agree["calls"] == {"paired": 1, "bound_low": 1, "bound_high": 1}
     assert (agree["outcome"], agree["direction"]) == (E2.OUTCOME_DIRECTIONAL, 1)
     t, c = _cells(60, set(range(14001, 14011)), set(), 0.35, 0.2)
     split = E2.v2_e2_decision(E2.v2_e2_contrast(t, c), _mean_call, cap_fraction=0.2)
-    assert split["calls"] == {"paired": 1, "extinct_as_0": 0, "extinct_as_1": 1}
+    assert split["calls"] == {"paired": 1, "bound_low": 0, "bound_high": 1}
     assert (split["outcome"], split["direction"]) == (E2.OUTCOME_INCONCLUSIVE, 0)
     t, c = _cells(60, set(), {14001, 14002, 14003}, 0.2, 0.6)
     mirror = E2.v2_e2_decision(E2.v2_e2_contrast(t, c), _mean_call, cap_fraction=0.2)
@@ -640,3 +649,208 @@ def test_default_engine_path_digests_on_an_unsealed_seed_are_pinned() -> None:
     arm.run_generations(3)
     assert arm.runner.atp_ledger is not None
     assert arm.runner.atp_ledger.head == "518dfff0ae12adc6cefe666fafbb128a4ffd5a6368d89f3c3d846864627be2e4"
+
+
+# ------------------------------------------- E2 rule: strata, worst-case bounds, intersection-union Holm
+# Background shared by the tests below: each seed runs in both cells of a contrast, so survival to H is observed in
+# both and each seed sits in one observed stratum (S11, S01, S10, S00). The survivor effect over S11 is then
+# identified without extra assumptions. A conclusion about the whole seed vector is kept only if it holds at the
+# sharp worst-case completions of the missing outcomes of a bounded variable (each missing value at the end of
+# [0, 1] least favourable to the claimed direction), and a claim that needs several tests to reject together is an
+# intersection-union test whose p-value is the largest of its parts. Post-run analysis: notes/V2_CODE_TESTS.md.
+
+
+def _run(seed: int, state: Any) -> E2.V2E2Run:
+    if state == "x":
+        return E2.V2E2Run(seed, None, 40, 39, 7, 0.5)
+    if state == "r":
+        return E2.V2E2Run(seed, None, replay_source_extinct_at=30)
+    return E2.V2E2Run(seed, float(state))
+
+
+def _pair(t: dict[int, Any], c: dict[int, Any]) -> Any:
+    tc = E2.v2_e2_cell([_run(s, v) for s, v in sorted(t.items())], horizon=100, cap_fraction=0.2)
+    cc = E2.v2_e2_cell([_run(s, v) for s, v in sorted(c.items())], horizon=100, cap_fraction=0.2)
+    return tc, cc
+
+
+def _mean(diffs: Any) -> float:
+    return sum(diffs.values()) / len(diffs)
+
+
+def test_same_score_pair_is_not_a_worst_case_bound_when_both_cells_lose_seeds() -> None:
+    """Basis: sharp worst-case bounds of a bounded outcome; this pins the defect of the 2026-12-05 rule. Data: 60
+    seeds, 50 survivor pairs at 0.2 (treatment) and 0.4 (control), 5 seeds extinct in the treatment only, 5 in the
+    control only. Expected: same-score pair -0.183 and -0.183 (both reject with the |mean| > 0.1 double, so the old
+    rule called -1), bound_low -0.267, bound_high -0.100 (no rejection), outcome inconclusive."""
+
+    t = {s: 0.2 for s in range(14001, 14061)}
+    c = {s: 0.4 for s in range(14001, 14061)}
+    for s in range(14051, 14056):
+        t[s] = "x"
+    for s in range(14056, 14061):
+        c[s] = "x"
+    out = E2.v2_e2_contrast(*_pair(t, c))
+    same = out["report_same_score"]
+    assert _mean(same["extinct_as_0"]) == pytest.approx(-11 / 60)
+    assert _mean(same["extinct_as_1"]) == pytest.approx(-11 / 60)
+    assert _mean(out["bounds"]["bound_low"]) == pytest.approx(-16 / 60)
+    assert _mean(out["bounds"]["bound_high"]) == pytest.approx(-0.1)
+    d = E2.v2_e2_decision(out, _mean_call, cap_fraction=0.2)
+    assert d["calls"] == {"paired": -1, "bound_low": -1, "bound_high": 0}
+    assert (d["outcome"], d["direction"]) == (E2.OUTCOME_INCONCLUSIVE, 0)
+
+
+def test_bounds_equal_the_primary_analysis_without_discordant_extinction() -> None:
+    """Basis: with no differential survival the identification region collapses to the point estimand, and S00
+    seeds have no outcome in either cell. Data: 60 seeds, 11 extinct in both cells, none discordant. Expected:
+    bound_low = bound_high = paired as maps over 49 seeds; the 11 are in pairs_dropped; the contrast cap is
+    floor(0.2 x 60) = 12 from the full seed count (not floor(0.2 x 49) = 9), so the contrast is not a failure."""
+
+    t = {s: (0.6 if s > 14011 else "x") for s in range(14001, 14061)}
+    c = {s: (0.2 if s > 14011 else "x") for s in range(14001, 14061)}
+    out = E2.v2_e2_contrast(*_pair(t, c))
+    assert out["bounds"]["bound_low"] == out["bounds"]["bound_high"] == out["paired"]
+    assert len(out["paired"]) == 49 and out["pairs_dropped"] == list(range(14001, 14012))
+    d = E2.v2_e2_decision(out, _mean_call, cap_fraction=0.2)
+    assert (d["contrast_cap"], d["pairs_dropped"], d["outcome"]) == (12, 11, E2.OUTCOME_DIRECTIONAL)
+
+
+def test_rule_is_antisymmetric_in_treatment_and_control() -> None:
+    """Basis: a rule that cannot favour either direction must be equivariant under relabelling. Data: hand-built
+    cells with all four strata and a replay exclusion, over several frequency pairs. Expected: swapping the cells
+    negates every difference, swaps bound_low and bound_high, and flips the direction of every outcome."""
+
+    for tv, cv in ((0.7, 0.2), (0.3, 0.5), (0.45, 0.4)):
+        t = {s: tv for s in range(14001, 14061)}
+        c = {s: cv for s in range(14001, 14061)}
+        t.update({14001: "x", 14002: "x", 14003: "r"})
+        c.update({14004: "x", 14005: "x", 14003: "x"})
+        tc, cc = _pair(t, c)
+        fwd, rev = E2.v2_e2_contrast(tc, cc), E2.v2_e2_contrast(cc, tc)
+        assert rev["paired"] == {s: -v for s, v in fwd["paired"].items()}
+        assert rev["bounds"]["bound_low"] == {s: -v for s, v in fwd["bounds"]["bound_high"].items()}
+        assert rev["bounds"]["bound_high"] == {s: -v for s, v in fwd["bounds"]["bound_low"].items()}
+        a = E2.v2_e2_decision(fwd, _mean_call, cap_fraction=0.2)
+        z = E2.v2_e2_decision(rev, _mean_call, cap_fraction=0.2)
+        assert a["outcome"] == z["outcome"] and a["direction"] == -z["direction"]
+
+
+def test_strata_partition_the_seed_vector() -> None:
+    """Basis: principal strata partition the units. Data: seeds in every stratum, with a frozen-replay exclusion
+    counted as missing in its cell. Expected: S11, S01, S10, S00 disjoint, their union the seed vector, and
+    pairs_dropped = S01 + S10 + S00; the replay seed sits in S01 and is listed as a replay exclusion."""
+
+    t = {s: 0.5 for s in range(14001, 14011)}
+    c = {s: 0.5 for s in range(14001, 14011)}
+    t.update({14001: "x", 14002: "r", 14004: "x"})
+    c.update({14003: "x", 14004: "x"})
+    out = E2.v2_e2_contrast(*_pair(t, c))
+    st = out["strata"]
+    assert st == {"s11": list(range(14005, 14011)), "s01": [14001, 14002], "s10": [14003], "s00": [14004]}
+    allseeds = [s for k in ("s11", "s01", "s10", "s00") for s in st[k]]
+    assert sorted(allseeds) == list(range(14001, 14011)) and len(set(allseeds)) == len(allseeds)
+    assert out["pairs_dropped"] == sorted(st["s01"] + st["s10"] + st["s00"])
+    assert out["replay_excluded"] == {"treatment": [14002], "control": []}
+
+
+def test_holm_orders_contrasts_by_the_intersection_union_p() -> None:
+    """Basis: the intersection-union p is the largest of its parts, and the Holm step-down stops at the first
+    contrast that is not rejected. Data (p double: (1 - 10 |mean|) / 100; call double: rejects in the sign of the
+    mean when p < alpha): B all means 0.07; A primary 0.09, bounds 0.03; C primary 0.095, bounds -0.025; D all 0.02.
+    Primary-p order C, A, B, D; intersection-union order B, A, C, D. Expected: steps follow B, A, C, D with alpha
+    0.05/4, 0.05/3, 0.05/2; B and A directional, C inconclusive (signs disagree), so D is not significant although
+    it would reject at 0.05 if tested."""
+
+    def contrast(primary: float, bound: float) -> dict[str, Any]:
+        seeds = list(range(14001, 14011))
+        return {
+            "status": "ok",
+            "strata": {"s11": seeds, "s01": [], "s10": [], "s00": []},
+            "pairs_dropped": [],
+            "paired": {s: primary for s in seeds},
+            "bounds": {"bound_low": {s: bound for s in seeds}, "bound_high": {s: bound for s in seeds}},
+        }
+
+    def p_fn(d: Any) -> float:
+        return max(0.0, 1 - 10 * abs(_mean(d))) / 100
+
+    def call(d: Any, alpha: float, level: float) -> int:
+        m = _mean(d)
+        return (1 if m > 0 else -1 if m < 0 else 0) if p_fn(d) < alpha else 0
+
+    fam = {
+        "A": contrast(0.09, 0.03),
+        "B": contrast(0.07, 0.07),
+        "C": contrast(0.095, -0.025),
+        "D": contrast(0.02, 0.02),
+    }
+    out = E2.v2_e2_holm(
+        fam, p_fn=p_fn, call_at_level=call, family_alpha=0.05, levels=[0.9875, 0.983, 0.975, 0.95], cap_fraction=0.2
+    )
+    assert out["order"] == ["B", "A", "C", "D"]
+    r = out["contrasts"]
+    assert r["B"]["outcome"] == r["A"]["outcome"] == E2.OUTCOME_DIRECTIONAL
+    assert r["A"]["alpha"] == pytest.approx(0.05 / 3)
+    assert r["C"]["outcome"] == E2.OUTCOME_INCONCLUSIVE
+    assert r["D"]["outcome"] == E2.OUTCOME_NOT_SIGNIFICANT and "calls" not in r["D"]
+    assert out["family_status"] == "ok"
+
+
+def test_extinction_discordance_exact_mcnemar() -> None:
+    """Basis: the exact conditional test of paired binary outcomes, two-sided. Expected: (S01, S10) = (6, 0) gives
+    p = 2 x 0.5^6 = 0.03125; (3, 3) gives 1.0; none discordant gives 1.0."""
+
+    def d(n01: int, n10: int) -> float:
+        st = {"s11": [], "s01": list(range(n01)), "s10": list(range(n10)), "s00": []}
+        return float(E2.extinction_discordance({"strata": st})["p"])
+
+    assert d(6, 0) == pytest.approx(0.03125) and d(0, 6) == pytest.approx(0.03125)
+    assert d(3, 3) == 1.0 and d(0, 0) == 1.0
+
+
+def test_tipping_point_grid_contains_both_bounds_and_the_same_score_pair() -> None:
+    """Basis: tipping-point displays report where a conclusion changes over the possible missing values. Data: the
+    counter-example of the first test (no S00). Expected: 25 grid cells; corners (0, 1) and (1, 0) equal the
+    bound_low and bound_high calls, and (0, 0) and (1, 1) equal the same-score calls."""
+
+    t = {s: 0.2 for s in range(14001, 14061)}
+    c = {s: 0.4 for s in range(14001, 14061)}
+    for s in range(14051, 14056):
+        t[s] = "x"
+    for s in range(14056, 14061):
+        c[s] = "x"
+    out = E2.v2_e2_contrast(*_pair(t, c))
+    grid = E2.tipping_point_grid(out, _mean_call)
+    assert len(grid) == 25
+    assert grid[(0.0, 1.0)] == _mean_call(out["bounds"]["bound_low"])
+    assert grid[(1.0, 0.0)] == _mean_call(out["bounds"]["bound_high"])
+    assert grid[(0.0, 0.0)] == _mean_call(out["report_same_score"]["extinct_as_0"])
+    assert grid[(1.0, 1.0)] == _mean_call(out["report_same_score"]["extinct_as_1"])
+
+
+def test_v2_e2_run_last_census_validation() -> None:
+    """Basis: while-alive values are recorded for interpretation only, and the record check keeps them well formed;
+    the frozen-replay rule makes a replay seed without its source a structural exclusion. Expected: last-census
+    fields required exactly for extinct runs, generation in [0, extinction generation), size >= 1, frequency in
+    [0, 1]; a replay exclusion has no frequency, no extinction and no census, counts toward the cell cap, and a
+    source extinction after H is refused."""
+
+    E2.V2E2Run(14001, None, 40, 39, 7, 0.5)
+    for bad in (
+        (None, 40),
+        (None, 40, 40, 7, 0.5),
+        (None, 40, 39, 0, 0.5),
+        (None, 40, 39, 7, 1.5),
+        (0.5, None, 3, 7, 0.5),
+    ):
+        with pytest.raises(ConfigurationError):
+            E2.V2E2Run(14001, *bad)
+    with pytest.raises(ConfigurationError):
+        E2.V2E2Run(14001, 0.5, replay_source_extinct_at=30)
+    runs = [E2.V2E2Run(s, None, replay_source_extinct_at=30) for s in range(14001, 14014)]
+    runs += [E2.V2E2Run(s, 0.4) for s in range(14014, 14061)]
+    cell = E2.v2_e2_cell(runs, horizon=100, cap_fraction=0.2)
+    assert cell.status == E2.STATUS_INSTRUMENT_FAIL and len(cell.replay_excluded_seeds) == 13
+    with pytest.raises(ConfigurationError, match="after H"):
+        E2.v2_e2_cell([E2.V2E2Run(14001, None, replay_source_extinct_at=101)], horizon=100, cap_fraction=0.2)

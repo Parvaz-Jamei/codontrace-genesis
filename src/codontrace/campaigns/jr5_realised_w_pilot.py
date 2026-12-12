@@ -132,7 +132,7 @@ from codontrace.campaigns.jr5_v2 import (
     refuse_v2_reserved_seed,
     verify_v2_record,
 )
-from codontrace.campaigns.jr5_v2_lock import V2Lock, active_v2_lock, check_v2_block_seeds
+from codontrace.campaigns.jr5_v2_lock import V2Lock, active_v2_block, active_v2_lock, check_v2_block_seeds
 from codontrace.errors import ConfigurationError
 from codontrace.genesis.canonical import canonical_digest
 from codontrace.preregistration.jr5_locked_plan import (
@@ -230,6 +230,8 @@ READABLE_GATE_KEYS = frozenset(
 )
 MODE_PILOT = "pilot"
 MODE_SMOKE = "smoke"
+# A v2 run inside v2_run_scope (lock verified, one named v2 block): E1 cells and the H runs.
+MODE_V2_RUN = "v2_run"
 # sha256 of tests/_jr5_e1_fit.py, the fit the prereg names
 # (gate_e1.fit.implementation). A changed file is refused: the pilot rule
 # says the estimator is never changed.
@@ -894,6 +896,12 @@ def _guard_boot(spec: RealisedWPilotSpec, mode: str, seed: int) -> None:
     if mode == MODE_PILOT and spec.seed_block == V2_PILOT_BLOCK:
         check_pilot_seeds(spec, [seed])
         return
+    if mode == MODE_V2_RUN:
+        block = active_v2_block()
+        if block is None:
+            raise ConfigurationError("a v2 run needs a v2 run scope (verified lock and one v2 block).")
+        check_v2_block_seeds([seed], block, active_v2_lock(), root=PINNED_CHECKOUT_ROOT)
+        return
     refuse_v2_reserved_seed(seed, "boot seed")
     refuse_jr5_low_sealed_seeds([seed], context="JR5 engine boot")
     if mode == MODE_SMOKE:
@@ -905,12 +913,28 @@ def _guard_boot(spec: RealisedWPilotSpec, mode: str, seed: int) -> None:
 
 
 def build_population(
-    spec: RealisedWPilotSpec, design: PopulationDesign, seed: int, host_n: int, *, mode: str = MODE_SMOKE
+    spec: RealisedWPilotSpec,
+    design: PopulationDesign,
+    seed: int,
+    host_n: int,
+    *,
+    mode: str = MODE_SMOKE,
+    host_mating: str = "obligate_outcross",
+    uniparental: bool = True,
+    host_mutation: float = 0.0,
+    recombination_prob: float | None = None,
 ) -> Any:
     """One E1 population: founders, asexual share, section-4 engine config, no parasite.
 
     The seed passes its mode's guard here too (smoke by default), so a direct
     caller cannot boot the engine on a registered or sealed seed.
+
+    The keyword options serve the v2 H runs and default to the E1 setup:
+    ``host_mating`` ``obligate_self`` boots selfing founders (locus 000) with
+    the hermaphrodite-only type set; ``uniparental`` False boots no asexual
+    founder (the pure E5 and mutation-load arms); ``host_mutation`` sets the
+    host bit-flip rate (0 unless a mutation-load arm); ``recombination_prob``
+    0.0 turns meiotic crossover off (the recombination-off arm).
     """
 
     _guard_boot(spec, mode, seed)
@@ -947,8 +971,14 @@ def build_population(
             f"{DISCRETE_UNIFORM_CENSUS} needs world_size >= ceil(sqrt(max(3, 1 + brood_size) * host_n)) "
             "so every parent and offspring has room."
         )
+    if host_mating not in ("obligate_outcross", "obligate_self"):
+        raise ConfigurationError("host_mating must be obligate_outcross or obligate_self.")
+    if host_mating == "obligate_self" and uniparental:
+        raise ConfigurationError("a self arm has no uniparental mutant.")
+    if not 0.0 <= float(host_mutation) <= 1.0:
+        raise ConfigurationError("host_mutation must lie in [0, 1].")
     asexual_n = spec.founder_share * host_n
-    if asexual_n != int(asexual_n) or int(asexual_n) < 1:
+    if uniparental and (asexual_n != int(asexual_n) or int(asexual_n) < 1):
         raise ConfigurationError("founder share times host N must be a positive integer.")
     stride = 1.0 / spec.founder_share
     if stride != int(stride):
@@ -958,7 +988,10 @@ def build_population(
         arm=ARM_AVIRULENT,
         seed=seed,
         birth_atp=design.birth_atp,
-        founders=[("outcross", windows[i % len(windows)]) for i in range(host_n)],
+        founders=[
+            ("selfing" if host_mating == "obligate_self" else "outcross", windows[i % len(windows)])
+            for i in range(host_n)
+        ],
         world_size=design.world_size,
         soft_carrying_capacity=design.soft_k(host_n),
         basal_runtime_atp_cost=design.basal_runtime_atp_cost,
@@ -974,7 +1007,8 @@ def build_population(
         chamber_max_birth_wait_ticks=design.chamber_max_birth_wait_ticks,
         chamber_timeout_policy=design.chamber_timeout_policy,
         founder_program=design.founder_program,
-        jr5_v2_lock_checked=mode == MODE_PILOT and v2_pilot_lock(spec) is not None,
+        jr5_v2_lock_checked=(mode == MODE_PILOT and v2_pilot_lock(spec) is not None)
+        or (mode == MODE_V2_RUN and active_v2_lock() is not None),
     )
     configs = arm.runner.configs
     sexual_cfg = replace(
@@ -986,8 +1020,9 @@ def build_population(
         two_fold_cost_sex=sexual.get("two_fold_cost_sex") is True,
         hermaphrodite_selfing=sexual.get("hermaphrodite_selfing") is True,
         diploid_meiosis=sexual.get("diploid_meiosis") is True,
-        mating_type_set=tuple(str(t) for t in types.get("obligate_outcross", ())),
+        mating_type_set=tuple(str(t) for t in types.get(host_mating, ())),
         sex_ratio=spec.sex_ratio,
+        **({} if recombination_prob is None else {"recombination_prob": float(recombination_prob)}),
     )
     life_cfg = replace(
         hp_life_config(configs.closed_loop_hp_life),
@@ -996,6 +1031,9 @@ def build_population(
         outcross_runtime_atp=_number(life.get("outcross_runtime_atp"), "outcross_runtime_atp"),
     )
     arm.runner.configs = replace(configs, sexual_recombination=sexual_cfg, closed_loop_hp_life=life_cfg)
+    if host_mutation:
+        mutation = replace(arm.runner.configs.mutation, bit_flip_rate=float(host_mutation))
+        arm.runner.configs = replace(arm.runner.configs, mutation=mutation)
     if design.discrete:
         # Set after boot (the harness has no boot argument for it); replace()
         # re-runs PopulationConfigs.__post_init__, which carries both fields
@@ -1020,7 +1058,8 @@ def build_population(
         )
     step = int(stride)
     organisms = tuple(
-        replace(org, asexual_lineage=(index % step == 0)) for index, org in enumerate(arm.runner.population.organisms)
+        replace(org, asexual_lineage=uniparental and (index % step == 0))
+        for index, org in enumerate(arm.runner.population.organisms)
     )
     arm.runner.population = replace(arm.runner.population, organisms=organisms)
     if design.founder_program is None:
@@ -1493,6 +1532,7 @@ def _discrete_step(
     endowment_atp: float | None = None,
     design: PopulationDesign | None = None,
     pool: Sequence[Any] | None = None,
+    per_mother_out: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     """One discrete generation: one engine step, then the census of its offspring at N.
 
@@ -1505,6 +1545,10 @@ def _discrete_step(
     M > 0 the census keeps N - M recruits and M immigrants from ``pool`` join
     after it (jr5_v2.apply_host_migration); the step then carries the
     immigrant count and one journal row per immigrant.
+
+    ``per_mother_out``, when given, is filled with the step's offspring count
+    per mother id (before thinning); the v2 H runs read their birth-rank
+    signal from it. It does not change the returned step.
     """
 
     runner = arm.runner
@@ -1518,6 +1562,10 @@ def _discrete_step(
     alive = {o.id for o in runner.population.organisms}
     records = [r for r in runner.population.lineage if r.organism_id not in known]
     born = {r.organism_id for r in records}
+    if per_mother_out is not None:
+        for r in records:
+            if r.parent_id is not None:
+                per_mother_out[r.parent_id] = per_mother_out.get(r.parent_id, 0) + 1
     refusals = runner.capacity_refusals[-1] if runner.capacity_refusals else 0
     step: dict[str, Any] = {
         "births": len(born),
@@ -1645,7 +1693,7 @@ def _fit_row(
         log_w, fixed, lost, converged = fit_population(fit_module, spec, rows)
     else:
         log_w, fixed, lost, converged = None, None, None, False
-    if mode != MODE_PILOT:
+    if mode not in (MODE_PILOT, MODE_V2_RUN):
         # No convergence flag either: an early stop can signal asexual fixation.
         return {
             "kind": "fit",

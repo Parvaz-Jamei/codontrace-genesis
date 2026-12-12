@@ -51,12 +51,14 @@ __all__ = [
     "V2_LOCK_BLOCK",
     "V2_LOCK_DIGEST_PREFIX",
     "V2Lock",
+    "active_v2_block",
     "active_v2_lock",
     "check_v2_block_seeds",
     "check_v2_lock",
     "lock_anchor_digest",
     "v1_refused_ranges",
     "v2_lock_scope",
+    "v2_run_scope",
 ]
 
 V1_CONSTANTS_RELPATH = "docs/prereg/jr5/jr5_prereg_constants.json"
@@ -78,6 +80,7 @@ class V2Lock:
 
 
 _ACTIVE: contextvars.ContextVar[V2Lock | None] = contextvars.ContextVar("jr5_v2_lock", default=None)
+_BLOCK: contextvars.ContextVar[str | None] = contextvars.ContextVar("jr5_v2_block", default=None)
 
 
 def lock_anchor_digest(record_digest: str) -> str:
@@ -153,6 +156,26 @@ def v2_lock_scope(lock: V2Lock) -> Iterator[V2Lock]:
         yield lock
     finally:
         _ACTIVE.reset(token)
+
+
+@contextlib.contextmanager
+def v2_run_scope(lock: V2Lock, block_name: str) -> Iterator[V2Lock]:
+    """A lock scope that also names the one v2 seed block the enclosed runs may boot."""
+
+    if block_name not in V2_SEED_BLOCKS:
+        raise ConfigurationError(f"{block_name!r} is not a v2 seed block.")
+    with v2_lock_scope(lock):
+        token = _BLOCK.set(block_name)
+        try:
+            yield lock
+        finally:
+            _BLOCK.reset(token)
+
+
+def active_v2_block() -> str | None:
+    """The v2 block of the enclosing ``v2_run_scope``, or None."""
+
+    return _BLOCK.get() if _ACTIVE.get() is not None else None
 
 
 def active_v2_lock() -> V2Lock | None:

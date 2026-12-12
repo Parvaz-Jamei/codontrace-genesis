@@ -291,7 +291,27 @@ def apply_host_migration(
     runner.configs = replace(runner.configs, closed_loop_hp_life=life)
     if isinstance(getattr(arm, "roles", None), dict):
         arm.roles.update({o.id: ROLE_PRIMARY for o in added})
-    runner.population = replace(runner.population, organisms=(*organisms, *added))
+    # Each immigrant gets a lineage record born now, as a recruit has, so the
+    # max-age death of the discrete model removes it at the next step like
+    # every other member; without one its birth tick is unknown and the
+    # max-age rule never applies to it.
+    from codontrace.genesis.population import LineageRecord
+
+    population = runner.population
+    births = tuple(
+        LineageRecord(
+            organism_id=o.id,
+            parent_id=None,
+            generation=int(population.generation),
+            genome_digest=o.genome.digest(),
+            mutation_count=0,
+            birth_tick=int(population.tick),
+            death_tick=None,
+            reproduction_event_id=None,
+        )
+        for o in added
+    )
+    runner.population = replace(population, organisms=(*organisms, *added), lineage=(*population.lineage, *births))
     ledger = runner.atp_ledger
     if ledger is not None:
         mirrors = ledger.sync_accounts(

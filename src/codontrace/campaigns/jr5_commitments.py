@@ -102,11 +102,23 @@ def check_canonical_remote(repo: str | Path, remote: str) -> str:
     return CANONICAL_REMOTE_URL
 
 
-def anchor_rel(block: tuple[int, int], attempt: int) -> str:
+# A cell suffix is one path segment that cannot read as an attempt file, so
+# (block, attempt, cell) maps to distinct paths and a cell key never shadows
+# the block's own attempt keys.
+_CELL_RE = re.compile(r"^(?!attempt-)[a-z0-9][a-z0-9_.=-]{0,95}$")
+
+
+def anchor_rel(block: tuple[int, int], attempt: int, cell: str | None = None) -> str:
+    """Path of the one anchor for ``(block, attempt)``, or for one cell of the block when ``cell`` is set."""
+
     first, last = int(block[0]), int(block[1])
     if attempt < 1 or first < 0 or last < first:
         raise ConfigurationError(f"invalid commitment key block={block!r} attempt={attempt!r}.")
-    return f"anchors/{first}-{last}/attempt-{attempt}.json"
+    if cell is None:
+        return f"anchors/{first}-{last}/attempt-{attempt}.json"
+    if not isinstance(cell, str) or not _CELL_RE.match(cell) or ".." in cell:
+        raise ConfigurationError(f"invalid commitment cell key {cell!r}.")
+    return f"anchors/{first}-{last}/{cell}/attempt-{attempt}.json"
 
 
 def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -174,6 +186,7 @@ def record_and_push(
     remote: str,
     branch: str = DEFAULT_BRANCH,
     extra: dict[str, Any] | None = None,
+    cell: str | None = None,
 ) -> dict[str, Any]:
     """Write the one anchor for ``(block, attempt)`` and fast-forward-push it.
 
@@ -187,7 +200,7 @@ def record_and_push(
         raise ConfigurationError("pinned code sha must be a full lowercase 40-hex commit.")
     repo_p = Path(repo).resolve()
     check_canonical_remote(repo_p, remote)
-    rel = anchor_rel(block, attempt)
+    rel = anchor_rel(block, attempt, cell)
     payload: dict[str, Any] = {
         "schema": ANCHOR_SCHEMA,
         "block": [int(block[0]), int(block[1])],
@@ -197,6 +210,8 @@ def record_and_push(
     }
     if extra:
         payload.update(extra)
+    if cell is not None:
+        payload["cell"] = cell
     remote_tip = _fetch(repo_p, remote, branch)
     tmp = Path(tempfile.mkdtemp(prefix="jr5-commitments-"))
     old_tip = ""
@@ -283,6 +298,7 @@ def verify_remote_anchor(
     remote: str,
     recorded_tip: str,
     branch: str = DEFAULT_BRANCH,
+    cell: str | None = None,
 ) -> dict[str, Any]:
     """Fetch the canonical remote branch and require the one add-only anchor for ``(block, attempt)``.
 
@@ -293,7 +309,7 @@ def verify_remote_anchor(
 
     repo_p = Path(repo).resolve()
     check_canonical_remote(repo_p, remote)
-    rel = anchor_rel(block, attempt)
+    rel = anchor_rel(block, attempt, cell)
     if not isinstance(recorded_tip, str) or not SHA_RE.match(recorded_tip):
         raise ConfigurationError("the recorded commitments tip is missing or not a 40-hex sha; the gate fails.")
     tip = _fetch(repo_p, remote, branch)
@@ -317,6 +333,8 @@ def verify_remote_anchor(
         raise ConfigurationError("remote commitment anchor has the wrong attempt number.")
     if stored.get("block") != [int(block[0]), int(block[1])]:
         raise ConfigurationError("remote commitment anchor has the wrong seed block.")
+    if stored.get("cell") != cell:
+        raise ConfigurationError("remote commitment anchor has the wrong cell key.")
     return {"digest": digest, "rel": rel, "commit": tip, "recorded_tip": recorded_tip, "added_by": adding}
 
 

@@ -300,8 +300,20 @@ run is re-run on the same seed and never replaced.
   invariant). Parasite replacement is the parasite census over parasite births per host generation (1 with k = 1).
   Fitness delay is the RQ-v2 phase 6 rule on copassaged-high probes of 200 host generations at both N. The lag is 1
   and the E4 window is (H - 1, H) (`notes/NOTE.md:70-76`).
-- The value is written in `DEVIATIONS_V2.md` with the horizon-pilot outputs before any confirmatory seed. It is a
-  measured value under a registered rule, not a choice; the horizon pilot never enters E2, E5 or a claim.
+- Probes, per seed and N: the E2 `copassaged_high` arm (pressured) and the E2 `none` arm (absent), 200 generations
+  each, same seed. The birth-rank sign of a generation is the sign of (offspring per uniparental mother - offspring per
+  other mother) over the mothers alive when the step began, missing when either class has no member; the per-seed
+  delay is the first generation whose pressured sign differs from the absent sign, missing values skipped
+  (`rq_mechanism_v2_phase6.fitness_response_delay`). The fitness delay of N is the median of the measurable per-seed
+  delays at that N; H takes the larger N value.
+- Extinction in the horizon pilot, fixed before the pilot and with no imputation: a seed whose probe population (either
+  probe) reaches census 0 is recorded with its extinction generation, left out of the delay and counted toward a cap of
+  floor(0.2 x 30) = 6 seeds per N. Above the cap the horizon gate fails closed and the chain stops. Extinctions are
+  reported only; they never tune H, the cap or any rule.
+- The horizon stage anchors its run records and decision on the commitments branch (block 14901-14930, attempt 1)
+  before any confirmatory seed; the main stage reads H only from that verified anchor and refuses without it. The value
+  and the horizon-pilot outputs are copied into `DEVIATIONS_V2.md` in the report. It is a measured value under a
+  registered rule, not a choice; the horizon pilot never enters E2, E5 or a claim.
 
 ## 7. Full grid and verdict (gap 9; closed with the owner-approved decision OD-V2-1 of section 9)
 
@@ -310,7 +322,26 @@ run is re-run on the same seed and never replaced.
   load, uniform tax, recombination off, migration on and sex ratio 0.25. Each runner reads its design record and
   founder program from the v2 pins and checks their digests; none hard-codes a seed range or genome.
 - Run records: E5 records carry `extinct` and `extinction_generation` (gap 7). The verdict checks that every E5 run is
-  present and well formed, and does not use E5 in any typed outcome.
+  present and well formed, and does not use E5 in any typed outcome. Every H run record (`jr5_v2_hp`) carries
+  `extinct`, `extinction_generation`, the last census with a positive count (generation, size, uniparental frequency;
+  extinct runs only), `replay_source_extinct_at` (frozen replay only), the contact, infection, kill and immigrant
+  totals, the largest ledger residual and a journal digest, and is content-addressed. All cells use the one
+  confirmatory seed vector 14001-14060. The copassaged runs finish before the frozen replays that read their pools.
+- Mutation-load endpoint: `log_terminal_fitness` is the log of the offspring per adult in generation H (births of the
+  last step over the census before it), the realised per-capita output; missing for an extinct run.
+- Run-time checks in the H runs: every parent is replaced each step, a killed host keeps no ATP and leaves the census,
+  the census never exceeds N, and the world ledger closes within the registered residual; any break stops the run.
+  The E1 auxiliary checks A1-A3 are counted and reported in the H runs, not used as stops (kills and parasites change
+  who bears).
+- Parasite passage stream: `RNGManager(seed, "jr5-passage").fork("g<g>")`, shared by both virulence levels, so low and
+  high differ only in s. The engine's own contact pairs parasites round-robin, so the schedule of gap 4 is applied by
+  the campaign layer on a host population booted with no engine parasite.
+- E1 commitments: each (m, N) cell has its own key (block 14101-14180 plus the cell suffix); all four plan anchors
+  (design digest, seeds, T) are pushed before the first E1 seed, and each cell's withheld fits get their own anchor
+  before the gate reads them.
+- E2 family: after the confirmatory records are anchored, the four E2 contrasts (copassaged minus fixed at each N and
+  virulence) are computed on the decision rule of section 4 with the registered paired t test and paired BCa interval
+  of `PREREG.md`, unchanged.
 - Alternative arms:
   - Uniform tax: the RM-5 rule (`notes/NOTE.md:225-232`): the shared contact lottery selects hosts, each selected host is
     killed with probability s (1 high, 0.25 low) with the shared kill draw, genotype-blind, no passage; matched per
@@ -318,6 +349,8 @@ run is re-run on the same seed and never replaced.
   - Recombination off: `recombination_prob` = 0.0 in `SexualRecombinationConfig` with `diploid_meiosis` on, so each
     gamete is one whole homolog: segregation stays, crossover is off. Every other setting is the mixed-invasion arm's.
     Basis: the engine's existing crossover switch (`birth.py`, `recombination_prob` gates the meiotic crossover).
+    Parasite arm of the recombination-off and migration-on cells: `copassaged` at the cell's virulence, the treatment
+    arm of E2; the constants give these cells only a virulence level.
   - Migration on (OD-V2-1, section 9): host-side immigration only. Every generation, after the census
     and before contact, the census keeps N - M recruits and M = 1 immigrant joins, at both N (constant Nm; 0.5% of
     N = 200, 2% of N = 50). Immigrant k of generation g is drawn uniformly, with replacement, from the frozen founder
@@ -326,6 +359,8 @@ run is re-run on the same seed and never replaced.
     registered founding rule, runtime ATP `birth_atp` 48 credited from `source:jr5_migration` in the world ledger, and
     one journal row; the step record carries the immigrant count and the journal digest, so replay covers it. An extinct
     population receives no immigrant (census 0 stays absorbing for E5). Every other setting is the mixed-invasion arm's.
+    Each immigrant gets a birth record at the tick it joins, as a recruit has, so the max-age rule of the discrete model
+    removes it at the next step like every other member (without one its birth tick was unknown and it never aged out).
     Code: `jr5_v2.apply_host_migration`, `PopulationDesign.migrants_per_generation` (default 0, off, left out of the
     design record); values: `jr5_prereg_v2_constants.json`, `migration_on`; record check:
     `jr5_v2_e2.check_migration_record`.

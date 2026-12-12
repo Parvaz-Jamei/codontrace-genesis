@@ -1,11 +1,11 @@
 {
   "evidence": [],
   "manifest": {
-    "digest": "7a0ebf40a7d52b12b939a0297623a549767f079315ee86dc4cac68056870dd67",
+    "digest": "8cc7c60fb702deb0ff09f37a870254fb64431159107eeca471117be73e673bb7",
     "files": [
       [
         "docs/prereg/jr5/DEVIATIONS_V2.md",
-        "3cb2e64f9fbb91d13594825f725f3e00d94180b8c76a9da6cbbd87e644821d36"
+        "bd3be769dea8f0610b3e8c8c44a14bad2d87d2b0bbaa9f604177835fc8b3280b"
       ],
       [
         "docs/prereg/jr5/PREREG.md",
@@ -13,7 +13,7 @@
       ],
       [
         "docs/prereg/jr5/PREREG_V2.md",
-        "38bfdc7759eae4bef5c68733ef8ee3e7230155fb198bfd96e535103a12db637f"
+        "e7f333dd4b0907115d434609d8facdaa0d842cfa8aa4b96298d2bfbffb6794a7"
       ],
       [
         "docs/prereg/jr5/RED_QUEEN_CLAIM_PATH.md",
@@ -37,7 +37,7 @@
       ],
       [
         "docs/prereg/jr5/notes/V2_CODE_TESTS.md",
-        "98f89a83d76104db28b584c23a6591eff307b039d9df0650b27cbb2496097663"
+        "b3005d02abbad527634a4303eb08b409be1797660a65a5ac3a1384b570afff04"
       ],
       [
         "docs/prereg/jr5/proposals/EC3_HOMOZYGOUS_FOUNDER.md",

@@ -83,15 +83,23 @@ a reviewer's ability to rerun a diagnosis (reproducibility guidance asks that ev
 found). A probe seed is useful only if it cannot collide with a registered or sealed seed, so the test reads the
 ranges from the constants instead of trusting a comment.
 
-**E2 decision rule (review N1 and N4; `test_contrast_cap_applies_to_the_pairs_a_contrast_drops`,
-`test_directional_result_needs_survivor_pairs_and_both_scorings_to_agree`,
-`test_instrument_failure_in_the_control_cell_only_fails_the_contrast`).** When outcomes go missing for reasons that may
-depend on the outcome (a line that crashed after its asexual class spread), an analysis of the survivors alone can be
-biased in either direction. Sensitivity analysis for data missing not at random keeps a conclusion only if it holds
-across the plausible range of the missing values; for a frequency in [0, 1] the two extreme scorings bound that range,
-and regulatory guidance on tipping-point analysis asks that a conclusion survive the assumptions in both arms. A cap
-fixed in advance must bound what the contrast loses, not only what each arm loses, because the paired analysis drops
-the union of both arms' missing seeds.
+**E2 decision rule (review N1 and N4, final rule; `test_contrast_cap_applies_to_the_pairs_a_contrast_drops`,
+`test_directional_result_needs_survivor_pairs_and_both_bounds_to_agree`,
+`test_instrument_failure_in_the_control_cell_only_fails_the_contrast` and the eight final-rule tests from
+`test_same_score_pair_is_not_a_worst_case_bound_when_both_cells_lose_seeds` to `test_v2_e2_run_last_census_validation`).**
+When outcomes go missing for reasons that may depend on the outcome (a line that crashed after its asexual class
+spread), an analysis of the survivors alone can be biased in either direction. Principal-strata reasoning splits the
+seeds by which arms kept a value (both, treatment only, control only, neither) and keeps the comparison inside the
+stratum where both are observed. For a bounded outcome the sharp worst-case bounds score the missing values at
+opposite extremes in the two arms (missing treatment 0 and missing control 1, then the reverse); a conclusion held at
+both bounds holds whatever the missing values were, while scoring both arms the same extreme is not a bound once both
+arms lose seeds (the first final-rule test shows the counter-example). An intersection-union test rejects only when
+each component rejects, so its p-value is the largest component p, and Holm orders contrasts by that p. The exact
+McNemar test is the standard paired test of discordant binary outcomes, here extinction in one arm only, and a
+tipping-point grid shows which scorings of the missing seeds would change the call, as regulatory guidance on
+missing-data sensitivity asks. A cap fixed in advance must bound what the contrast loses, not only what each arm
+loses, because the paired analysis drops the union of both arms' missing seeds; the cap is taken from the full seed
+count.
 
 **Engine-level seed reservation and default-path pin (review N2 and N7;
 `test_engine_boot_refuses_a_v2_seed_with_a_non_default_founder_unless_the_lock_was_checked`,
@@ -232,3 +240,50 @@ Post-run analysis, final E2 rule (tests in `tests/test_jr5_v2_code.py`, `_mean_c
   bounds and the two same-score calls. Last-census fields were required exactly for extinct runs and range-checked;
   13 replay exclusions of 60 failed the cell; a source extinction after H was refused.
 - The existing abf2714 tests kept their numbers with one-cell extinctions, where the bounds equal the old scorings.
+
+**H runners, chain resume and review Lows L1-L6 (`tests/test_jr5_v2_runners.py`; in `tests/test_jr5_v2_chain.py`
+`test_a_forged_done_marker_is_not_trusted_on_resume`, `test_the_real_stages_run_end_to_end_on_a_fake_engine_and_resume`
+and `test_main_gate_refuses_another_lock_anchor_or_a_missing_gate`).** Background. In host-parasite experiments the
+parasite treatment is defined by the contact process and the passage rule: a shared random lottery gives every arm the
+same contacts (common random numbers, so arms differ only in the manipulated factor); exact genotype matching and a
+one-seat rule fix who is infected; the passage rule is the treatment (coevolving, reset to the ancestor, or a replay of
+the coevolving run's contemporary pools, the logic of time-shift designs that separate contemporary from replayed
+parasites). Hard selection lets the census fall, so extinction is an outcome and must be recorded and excluded by a
+rule fixed before the data, never imputed. Withheld results are committed before they are read, one key per analysis
+unit, and keys must never collide. A resumed staged run must re-derive each gate from committed records: a local flag
+is a cache, not evidence. The registered E2 call is a paired t test together with a paired BCa interval that must
+agree in direction. Each test checks one of these properties with pure functions, with a fake engine, or with short
+engine runs on unreserved smoke seeds (41001 and up).
+
+Post-run analysis (12 tests in `tests/test_jr5_v2_runners.py`, 3 new or replaced in `tests/test_jr5_v2_chain.py`):
+- Contact lottery: with 20 hosts (half matching) and 20 parasites, reordering the host list gave the same seats (hosts
+  are sorted first); heat-killed seated none; uniform tax seated each distinct drawn host once, and the infecting arm
+  seated exactly the matching subset of those hosts; another generation gave other draws.
+- Passage: 4000 draws from one infecting window gave only 0- or 1-bit changes, with a mutated share inside the
+  binomial 99.9 percent band around 0.25; with no infection the source was the current pool.
+- Grid: 60 cells, 3600 runs at 60 seeds, every experiment's count equal to the constants grid; every frozen replay
+  ordered after its copassaged source. A tampered contact archive was refused.
+- Engine runs (N = 50, H = 3, seed 41001): the copassaged run archived 3 pools; its replay contacted 150 times with
+  those pools and recorded their digest; a source extinct at generation 2 gave `replay_source_extinct_at = 2` and no
+  run; migration-on and self arms finished with every parent replaced each step. Before the birth-record fix the
+  migration-on run stopped at generation 3 on the host-replacement check, because an immigrant never aged out.
+- A v2 run outside a run scope, and a v2 seed in smoke mode, were refused before boot.
+- Horizon gate: 6 extinct seeds of 30 passed and were listed with their generations; 7 failed the gate closed; delays
+  of 3 and 5 gave H = 100; a delay of 250 gave no H and a failed gate (refused, not shortened).
+- Keys: the four E1 plan keys, the four fits keys and the five block keys gave 13 distinct paths; names that read as
+  an attempt file, climb a directory or nest one were refused.
+- The E1 gate refused the v1 spec with the v2 flag and the v2 spec without it.
+- Registered calls: a clear positive shift was +1 at the first Holm level and a zero-centred sample 0; the p-value
+  equalled the verdict's own paired t p-value.
+- L4: with 60 seeds, 7 + 6 discordant extinctions (13 > 12) made that contrast and the family an instrument failure
+  while each cell stayed under its own cap; the clean contrast was still called directional.
+- L6: a hand-built V2Lock whose record digest the checkout does not re-derive admitted no seed.
+- L1: a forged marker pointing outside `home/stages/<stage>` stopped the chain before any stage; a marker inside whose
+  re-verified gate disagreed stopped it; a stage without a verifier could not be kept.
+- End to end (fake engine, local bare remote): horizon H = 100 with seeds 14901 and 14902 excluded at N = 50; four
+  E1 plan anchors on the remote before the first E1 job and four fits anchors after; E1 gate passed on the v2 split;
+  main wrote 3600 records on 14001-14060, anchored them and called all four E2 contrasts directional; a restart
+  re-verified every kept gate and ran no job; a tampered kept E1 record stopped the restart.
+- L2: the realised-w stage stays serial (one journal and manifest per run, about 4 minutes); the horizon, E1 and main
+  stages use the chain's workers (up to 7, spawn pool).
+- L3: the chain command now refuses untracked files as well as uncommitted ones.

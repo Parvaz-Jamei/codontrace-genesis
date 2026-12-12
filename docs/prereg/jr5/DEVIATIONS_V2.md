@@ -28,3 +28,26 @@ both pins.
   tipping-point grid, the last census of each extinct run, and E5.
 - Unchanged: seeds, N, H, alpha, the Holm family, the registered E2 test and the 20% caps per cell and per contrast.
 - Pilot seeds run before this entry: none. No v2 seed has run.
+
+## 2026-12-12: H runners, horizon-pilot extinction rule and run records (before the horizon pilot)
+
+- Scope: the horizon pilot (14901-14930), E1 (14101-14180) and the confirmatory runs (14001-14060), PREREG_V2
+  sections 6 and 7. Recorded before any horizon-pilot, E1 or confirmatory seed.
+- Horizon pilot, no imputation: a seed whose probe population (pressured or absent) dies out is recorded with its
+  extinction generation, left out of the fitness delay and counted toward floor(0.2 x 30) = 6 seeds per N; above that
+  the horizon gate fails closed and the chain stops. Extinctions are reported only and tune neither H, the cap nor any
+  rule. The fitness delay of N is the median of the measurable per-seed delays (first generation whose pressured
+  birth-rank sign differs from the absent one); H takes the larger N value. H is anchored on `jr5/commitments`
+  (block 14901-14930) and the main stage reads it only from that verified anchor.
+- E1: one commitment key per (m, N) cell (block plus cell suffix); all four plan anchors before the first seed, one
+  withheld-fits anchor per cell before the gate; the gate runs on the v2 seed split (m = 0.5 on 14101-14140, m = 0.25 on
+  14141-14180), every other number the v1 one.
+- Confirmatory: one seed vector for every cell; copassaged before frozen replay; recombination-off and migration-on
+  cells carry the copassaged arm at their virulence; run records carry extinction, last-census and replay-source
+  fields; the mutation-load endpoint is the log offspring per adult in generation H; A1-A3 are reported, not stops;
+  the E2 family uses the final rule with the registered paired t test and BCa interval after the records are anchored.
+- Parasite schedule applied by the campaign layer (the engine contact is round-robin), passage stream `jr5-passage`.
+- Fix found while wiring migration: immigrants had no birth record, so the max-age death never removed them and a
+  parent survived a step. Each immigrant now gets a birth record at the tick it joins. No run used migration before.
+- The chain re-derives every kept gate from its records and remote anchors on resume; a marker alone is not trusted.
+- Pilot seeds run before this entry: none. No v2 seed has run.

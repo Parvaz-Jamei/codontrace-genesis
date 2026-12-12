@@ -31,7 +31,7 @@ V2 = PREREG_DIR / "PREREG_V2.md"
 V2_RECORD = PREREG_DIR / "PREREG_V2.record.json"
 
 # Freeze of draft v2-d3. Any edit to a hashed file fails until a reviewed commit writes a new record.
-V2_RECORD_DIGEST = "8cc7c60fb702deb0ff09f37a870254fb64431159107eeca471117be73e673bb7"
+V2_RECORD_DIGEST = "a1510836a05015dbde32ef36a132ea921291864abade4fa4111320387378081f"
 V2_TEXT_SHA256 = "e7f333dd4b0907115d434609d8facdaa0d842cfa8aa4b96298d2bfbffb6794a7"
 V1_PLAN_DIGEST = "577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382"
 V1_CONSTANTS_SHA256 = "e27d3d9eae739097b6fa712ba6ae4f12f568c3479197c67db27bef7439fab026"

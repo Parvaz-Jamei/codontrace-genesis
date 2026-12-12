@@ -23,7 +23,10 @@ then evaluated by ``evaluate_e1_pilot_cell``, the E1 cell rule with the
 pilot's seed block, so exclusion, cap, TOST and the 95% check are E1's own
 code. The pilot passes exactly when that cell passes (the 90% interval
 inside the registered bounds with the exclusion cap respected; inside those
-bounds the 95% interval always excludes 1).
+bounds the 95% interval always excludes 1). The runner itself does not write
+that readable decision: it writes a SHA-256 commitment of the withheld per-seed
+fit records. ``write_pilot_gate`` is the only function that verifies the
+commitment and then writes ``result.json``.
 
 The demography that turns an engine step into a generation at census N is
 not fixed by the prereg. It is a ``PopulationDesign`` (generation model and
@@ -33,7 +36,9 @@ the harness settings), recorded with its digest in every output. Under the
 every organism alive at its start; the step's offspring are then thinned to
 N uniformly without replacement (RNGManager fork ``jr5/e1/census/<g>``), all
 kept when there are N or fewer; a step with no offspring ends the population,
-which is then not a fit input. Any birth refused at the soft carrying
+which is then not a fit input: extinction before the horizon is an exclusion
+that counts toward the exclusion cap (DEVIATIONS.md, 2026-11-28 entry on
+extinction before T). Any birth refused at the soft carrying
 capacity stops the run. Mate search under that model is locked
 (``DISCRETE_CENSUS_MATE_SEARCH``: global search, no mate cap, chamber
 wait 2, timeout 'fail'). ``PILOT_POPULATION_DESIGN`` is the decided design
@@ -53,11 +58,17 @@ births series gives the asexual share.
 Outputs, all under one output directory that may not lie in the prereg
 folder or the packaged constants: ``run.json`` (configuration, fixed at
 the first start, checked on every resume), ``progress.log`` (append-only
-JSON lines: per-seed start and end, rows written, invariant results, ETA,
-any traceback), ``seeds/seed-<s>.jsonl`` (one row per generation and a
-final fit row), ``populations.csv``, ``result.json`` (pilot mode, all seeds
-done) and ``manifest.json`` (sha256 and size of every file). Files are
-written to a temporary name, synced and renamed into place. The scientific
+JSON lines: per-seed start and end, rows written, invariant names, ETA;
+never a per-seed estimate or generation series in pilot mode), a private
+log for full failure text, public ``seeds/seed-<s>.jsonl`` (blinded in
+pilot mode), ``withheld/seed-<s>.jsonl`` (the full rows, not printed),
+``populations.csv`` (no estimates in pilot mode), ``commitment.json``
+(pilot mode: SHA-256 of the withheld records, the run record, the
+generation series and the analysis specification) and ``manifest.json``
+(sha256 and size of every file). ``result.json`` is written only by the
+later gate step, after the commitment is checked against an external
+anchor. Files are written to a temporary name, synced and renamed into
+place. The scientific
 files hold no timestamps, so a one-shot and a resumed run write the same
 bytes. A seed whose final file exists is kept only if its sha256 matches the
 previous manifest and, in pilot mode, its rows pass the invariants again
@@ -83,17 +94,19 @@ import math
 import os
 import platform
 import re
+import subprocess
 import sys
 import time
 import traceback
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 from codontrace._types import JsonValue
+from codontrace.campaigns.jr5_commitments import record_and_push, remote_attempts, verify_remote_anchor
 from codontrace.campaigns.jr5_e1_gate import (
     CONSTANTS_RELPATH,
     LOCKED_PREREG_MANIFEST_DIGEST,
@@ -104,6 +117,22 @@ from codontrace.campaigns.jr5_e1_gate import (
     evaluate_e1_pilot_cell,
     load_e1_gate_spec,
 )
+from codontrace.campaigns.jr5_seed_guard import refuse_jr5_low_sealed_seeds
+from codontrace.campaigns.jr5_v2 import (
+    AUXILIARY_CHECK_KEYS,
+    MIGRATION_ROW_KIND,
+    V2_FOUNDER_PROGRAM,
+    V2_RECORD_RELPATH,
+    V2_SEED_BLOCKS,
+    apply_host_migration,
+    auxiliary_check_counts,
+    check_founder_homozygous_prefixes,
+    executed_actions,
+    frozen_founder_pool,
+    refuse_v2_reserved_seed,
+    verify_v2_record,
+)
+from codontrace.campaigns.jr5_v2_lock import V2Lock, active_v2_block, active_v2_lock, check_v2_block_seeds
 from codontrace.errors import ConfigurationError
 from codontrace.genesis.canonical import canonical_digest
 from codontrace.preregistration.jr5_locked_plan import (
@@ -134,14 +163,75 @@ __all__ = [
     "main",
     "pilot_decision",
     "run_pilot",
+    "write_pilot_gate",
+    "write_commitment_anchor",
+    "verify_withheld_commitment",
+    "adopt_recorded_precommitment_gate",
+    "verify_gate_result",
+    "official_pilot_run_count",
+    "require_official_pilot_attempt",
     "spec_from_constants",
     "verified_pilot_design_digest",
 ]
 
 RUN_SCHEMA = "jr5_realised_w_pilot_run_v1"
 RESULT_SCHEMA = "jr5_realised_w_pilot_result_v1"
+COMMITMENT_SCHEMA = "jr5_realised_w_pilot_commitment_v2"
+# Official first pilot date (DEVIATIONS / recorded FAIL at d5c1a3a). A
+# one-rerun defect entry must be dated after this day.
+OFFICIAL_PILOT_DATE = date(2026, 11, 28)
+ENGINE_DEFECT_TEST_LINE = re.compile(r"^- Engine defect test: (\S+)$")
+ENGINE_DEFECT_PRE_LINE = re.compile(r"^- Pre-fix: fail at ([0-9a-f]{40})$")
+ENGINE_DEFECT_POST_LINE = re.compile(r"^- Post-fix: pass at ([0-9a-f]{40})$")
+ENGINE_DEFECT_HEADING = re.compile(r"^## (\d{4}-\d{2}-\d{2}):")
+# The owner's 2026-12-05 decision: E1 on 13201-13240 is an instrument failure.
+# Once such an entry exists, no further official attempt on that block runs.
+E1_INSTRUMENT_FAILURE_HEADING = re.compile(
+    r"^## (\d{4}-\d{2}-\d{2}): realised-w pilot recorded as an E1 instrument failure\b"
+)
+MAX_OFFICIAL_PILOT_ATTEMPTS = 2
+TESTER_RECORD_DIR = "docs/reviews/jr5/"
+TESTER_TEST_LINE = re.compile(r"^- Approved engine defect test: (\S+)$")
+TESTER_ENTRY_LINE = re.compile(r"^- Defect entry sha256: ([0-9a-f]{64})$")
+COMMITMENTS_REMOTE_DEFAULT = "origin"
+COMMITMENTS_BRANCH = "jr5/commitments"
+COMMITMENT_PREFIX = "jr5_realised_w_pilot_withheld"
+ANCHOR_SCHEMA = "jr5_withheld_commitment_anchor_v1"
+WITHHELD_DIRNAME = "withheld"
+PRIVATE_LOG_NAME = "private.log"
+WITHHELD_FIT_KEYS = ("seed", "log_w", "fixed_generation", "lost_generation", "population_lost_generation")
+# Written by the gate step, never by the run; excluded from the run manifest.
+GATE_OUTPUT_NAMES = frozenset({"result.json", "gate-manifest.json"})
+# The first official pilot (d5c1a3a) has no commitment. Its gate was computed
+# at 17c246a and recorded in the 868ec96 DEVIATIONS entry (digest below).
+PRECOMMITMENT_PILOT_HEAD = "d5c1a3a626549c0a9f131849a26f1e439c78f5e2"
+PRECOMMITMENT_GATE_DIGEST = (
+    "jr5_realised_w_pilot_gate_recompute:b4c4b16aea5922b9e97ad7bae4df1e5658c3da5d9368e021b94602b17cf1fe19"
+)
+OFFICIAL_PILOT_BLOCK = (13201, 13240)
+PINNED_CHECKOUT_ROOT = Path(__file__).resolve().parents[3]
+READABLE_GATE_KEYS = frozenset(
+    {
+        "pilot_passed",
+        "ratio_ci90",
+        "ratio_ci",
+        "ratio_ci95",
+        "equivalent",
+        "excludes_null",
+        "exclusion_interval",
+        "exclusion_interval_log",
+        "tost",
+        "cap_exceeded",
+        "excluded",
+        "exclusion_cap_exceeded",
+        "n_used",
+        "passed",
+    }
+)
 MODE_PILOT = "pilot"
 MODE_SMOKE = "smoke"
+# A v2 run inside v2_run_scope (lock verified, one named v2 block): E1 cells and the H runs.
+MODE_V2_RUN = "v2_run"
 # sha256 of tests/_jr5_e1_fit.py, the fit the prereg names
 # (gate_e1.fit.implementation). A changed file is refused: the pilot rule
 # says the estimator is never changed.
@@ -421,10 +511,15 @@ def spec_from_constants(gate: E1GateSpec, constants: Mapping[str, Any]) -> Reali
 def check_pilot_seeds(spec: RealisedWPilotSpec, seeds: Sequence[int]) -> tuple[int, ...]:
     """Pilot mode: every seed lies in the registered block, each once."""
 
+    if spec.seed_block == V2_PILOT_BLOCK:
+        # The v2 block runs only under a verified lock; without one this refuses.
+        return check_v2_block_seeds(seeds, "realised_w_pilot", v2_pilot_lock(spec), root=PINNED_CHECKOUT_ROOT)
     chosen = tuple(seeds)
     if not chosen:
         raise ConfigurationError("no pilot seeds given.")
+    refuse_jr5_low_sealed_seeds(chosen, context="JR5 realised-w pilot")
     for s in chosen:
+        refuse_v2_reserved_seed(s, "pilot seed")
         if isinstance(s, bool) or not isinstance(s, int) or s not in spec.seeds:
             raise ConfigurationError(f"seed {s!r} is outside the realised-w pilot block {spec.seed_block}.")
     if len(set(chosen)) != len(chosen):
@@ -433,7 +528,7 @@ def check_pilot_seeds(spec: RealisedWPilotSpec, seeds: Sequence[int]) -> tuple[i
 
 
 def check_smoke_seeds(spec: RealisedWPilotSpec, seeds: Sequence[int]) -> tuple[int, ...]:
-    """Smoke mode: no seed may touch the pilot block, another registered block or a sealed range."""
+    """Smoke mode: no seed may touch the pilot block, another registered block, a sealed range or the v2 block."""
 
     chosen = tuple(seeds)
     if not chosen:
@@ -442,6 +537,8 @@ def check_smoke_seeds(spec: RealisedWPilotSpec, seeds: Sequence[int]) -> tuple[i
     for s in chosen:
         if isinstance(s, bool) or not isinstance(s, int) or s < 0:
             raise ConfigurationError(f"smoke seed {s!r} must be a non-negative integer.")
+        refuse_v2_reserved_seed(s, "smoke seed")
+        refuse_jr5_low_sealed_seeds([s], context="JR5 smoke path")
         for name, first, last in blocks:
             if first <= s <= last:
                 raise ConfigurationError(f"smoke seed {s} lies in the registered {name} block.")
@@ -524,6 +621,15 @@ class PopulationDesign:
     brood_size: int = 1
     max_reproduction_events_per_lifetime: int | None = None
     census_reendowment: bool = False
+    # PREREG v2 (opt-in; defaults are left out of to_record, so every v1
+    # design digest holds). founder_program: the coding prefix of every
+    # founder; when set, the design is a v2 design: it boots only after the
+    # v2 record verifies, uses the v2 homozygosity boot check and the run-time
+    # checks A1-A3. migrants_per_generation: M host immigrants per generation
+    # from the frozen founder pool after the census (migration-on arm; the
+    # census thins to N - M first).
+    founder_program: str | None = None
+    migrants_per_generation: int = 0
 
     def __post_init__(self) -> None:
         if not self.label or not self.founder_windows or self.world_size < 1:
@@ -568,6 +674,18 @@ class PopulationDesign:
             raise ConfigurationError(
                 f"brood_size, the lifetime event cap and census re-endowment are part of {DISCRETE_UNIFORM_CENSUS} only."
             )
+        program = self.founder_program
+        if program is not None and (
+            not isinstance(program, str) or len(program) != 15 or set(program) - {"0", "1"} or not self.discrete
+        ):
+            raise ConfigurationError(f"founder_program must be 15 bits of 0 and 1, in {DISCRETE_UNIFORM_CENSUS} only.")
+        mig = self.migrants_per_generation
+        if isinstance(mig, bool) or not isinstance(mig, int) or mig < 0:
+            raise ConfigurationError("migrants_per_generation must be a non-negative integer.")
+        if mig and (program is None or not self.census_reendowment):
+            raise ConfigurationError(
+                "migrants_per_generation needs a v2 design (founder_program) with census re-endowment."
+            )
         if b > 1 and self.soft_k_multiple < 1 + b:
             # (1 + b) N: N parents plus b offspring each, so the soft carrying
             # capacity never decides which offspring are born.
@@ -603,6 +721,8 @@ _DESIGN_OPT_IN_DEFAULTS: dict[str, Any] = {
     "brood_size": 1,
     "max_reproduction_events_per_lifetime": None,
     "census_reendowment": False,
+    "founder_program": None,
+    "migrants_per_generation": 0,
 }
 
 # The pilot population design, pinned by its digest in the pre-pilot
@@ -645,6 +765,75 @@ PILOT_POPULATION_DESIGN: PopulationDesign | None = PopulationDesign(
     max_reproduction_events_per_lifetime=1,
     census_reendowment=True,
 )
+
+# The v2 realised-w pilot design (PREREG_V2 gap 1, N = 200, m = 0.5): the v1
+# pilot design with one change, the v2 homozygous founder program. Pinned by
+# its digest in the pre-pilot entry of DEVIATIONS_V2.md, which the v2 record
+# hashes.
+V2_PILOT_POPULATION_DESIGN: PopulationDesign | None = (
+    None
+    if PILOT_POPULATION_DESIGN is None
+    else replace(
+        PILOT_POPULATION_DESIGN, label="jr5-v2-e1-pilot-discrete-census-b6", founder_program=V2_FOUNDER_PROGRAM
+    )
+)
+V2_DEVIATIONS_RELPATH = "docs/prereg/jr5/DEVIATIONS_V2.md"
+V2_PILOT_BLOCK = V2_SEED_BLOCKS["realised_w_pilot"]
+
+
+def v2_pilot_lock(spec: RealisedWPilotSpec) -> V2Lock | None:
+    """The active v2 lock when ``spec`` is the v2 realised-w pilot specification, else None."""
+
+    lock = active_v2_lock()
+    if lock is None or spec.seed_block != V2_PILOT_BLOCK:
+        return None
+    return lock
+
+
+def v2_realised_w_pilot_spec(spec: RealisedWPilotSpec) -> RealisedWPilotSpec:
+    """The v2 pilot: the v1 specification on the v2 block, with the v1 pilot block added to the refused blocks.
+
+    Every analysis number (N, T, bounds, CI level, estimator, cap) is the
+    v1 one (PREREG_V2 gap 1 and section 3); only the seed block moves.
+    """
+
+    if spec.seed_block == V2_PILOT_BLOCK:
+        return spec
+    others = (*spec.other_blocks, ("v1_realised_w_pilot", *spec.seed_block))
+    return replace(spec, seed_block=V2_PILOT_BLOCK, other_blocks=others)
+
+
+def pilot_design() -> PopulationDesign | None:
+    """The official pilot design: the v2 one inside a v2 lock scope, else the v1 one."""
+
+    return V2_PILOT_POPULATION_DESIGN if active_v2_lock() is not None else PILOT_POPULATION_DESIGN
+
+
+def verified_v2_pilot_design_digest(root: str | Path | None = None) -> tuple[str, str]:
+    """(design digest, entry heading) from the pre-pilot entry of DEVIATIONS_V2.md, hashed by the v2 record."""
+
+    from codontrace.preregistration import PreregistrationRecord
+
+    base = Path(root) if root is not None else PINNED_CHECKOUT_ROOT
+    verify_v2_record(base)
+    record = PreregistrationRecord.from_json((base / V2_RECORD_RELPATH).read_text(encoding="utf-8"))
+    listed = dict(record.manifest.files).get(V2_DEVIATIONS_RELPATH)
+    raw = (base / V2_DEVIATIONS_RELPATH).read_bytes()
+    if listed is None or listed != _sha256_bytes(raw):
+        raise ConfigurationError("DEVIATIONS_V2.md is not the file the v2 record hashes.")
+    named: list[tuple[str, str]] = []
+    for entry in deviations_log_entries(raw.decode("utf-8")):
+        found = DESIGN_DIGEST_LINE.findall(entry)
+        claimed = [line for line in entry.splitlines() if _claims_design(line)]
+        if len(claimed) != len(found) or len(found) > 1:
+            raise ConfigurationError("a DEVIATIONS_V2.md design line is malformed or repeated.")
+        if found:
+            if PRE_PILOT_LINE not in entry.splitlines():
+                raise ConfigurationError("the DEVIATIONS_V2.md design entry does not state that no pilot seed ran.")
+            named.append((found[0], entry.splitlines()[0]))
+    if not named:
+        raise ConfigurationError("no DEVIATIONS_V2.md entry names the v2 pilot population design.")
+    return named[-1]
 
 
 def _claims_design(line: str) -> bool:
@@ -698,8 +887,23 @@ def verified_pilot_design_digest(root: str | Path | None = None) -> tuple[str, s
 
 
 def _guard_boot(spec: RealisedWPilotSpec, mode: str, seed: int) -> None:
-    """Second barrier, immediately before an engine boot: the seed must pass its mode's guard again."""
+    """Second barrier, immediately before an engine boot: the seed must pass its mode's guard again.
 
+    The v2 block 14000-14999 is refused first, in every mode, so no JR5 boot
+    path can run a v2 seed before the v2 lock and a reviewed v2 runner exist.
+    """
+
+    if mode == MODE_PILOT and spec.seed_block == V2_PILOT_BLOCK:
+        check_pilot_seeds(spec, [seed])
+        return
+    if mode == MODE_V2_RUN:
+        block = active_v2_block()
+        if block is None:
+            raise ConfigurationError("a v2 run needs a v2 run scope (verified lock and one v2 block).")
+        check_v2_block_seeds([seed], block, active_v2_lock(), root=PINNED_CHECKOUT_ROOT)
+        return
+    refuse_v2_reserved_seed(seed, "boot seed")
+    refuse_jr5_low_sealed_seeds([seed], context="JR5 engine boot")
     if mode == MODE_SMOKE:
         check_smoke_seeds(spec, [seed])
     elif mode == MODE_PILOT:
@@ -709,16 +913,38 @@ def _guard_boot(spec: RealisedWPilotSpec, mode: str, seed: int) -> None:
 
 
 def build_population(
-    spec: RealisedWPilotSpec, design: PopulationDesign, seed: int, host_n: int, *, mode: str = MODE_SMOKE
+    spec: RealisedWPilotSpec,
+    design: PopulationDesign,
+    seed: int,
+    host_n: int,
+    *,
+    mode: str = MODE_SMOKE,
+    host_mating: str = "obligate_outcross",
+    uniparental: bool = True,
+    host_mutation: float = 0.0,
+    recombination_prob: float | None = None,
 ) -> Any:
     """One E1 population: founders, asexual share, section-4 engine config, no parasite.
 
     The seed passes its mode's guard here too (smoke by default), so a direct
     caller cannot boot the engine on a registered or sealed seed.
+
+    The keyword options serve the v2 H runs and default to the E1 setup:
+    ``host_mating`` ``obligate_self`` boots selfing founders (locus 000) with
+    the hermaphrodite-only type set; ``uniparental`` False boots no asexual
+    founder (the pure E5 and mutation-load arms); ``host_mutation`` sets the
+    host bit-flip rate (0 unless a mutation-load arm); ``recombination_prob``
+    0.0 turns meiotic crossover off (the recombination-off arm).
     """
 
     _guard_boot(spec, mode, seed)
     from codontrace.genesis.closed_loop_hp_arm01 import ARM_AVIRULENT, FOUNDER_PROGRAM, LifeLoopEcologyArm
+
+    if design.founder_program is not None:
+        # A v2 design runs only on the frozen v2 text and code.
+        verify_v2_record(Path(__file__).resolve().parents[3])
+    if design.migrants_per_generation >= host_n:
+        raise ConfigurationError("migrants_per_generation must be smaller than host N.")
     from codontrace.genesis.host_parasite_life_plugin import OUTCROSS_OUT_BITS, hp_life_config
 
     if design.generation_model not in _WIRED_GENERATION_MODELS:
@@ -745,8 +971,14 @@ def build_population(
             f"{DISCRETE_UNIFORM_CENSUS} needs world_size >= ceil(sqrt(max(3, 1 + brood_size) * host_n)) "
             "so every parent and offspring has room."
         )
+    if host_mating not in ("obligate_outcross", "obligate_self"):
+        raise ConfigurationError("host_mating must be obligate_outcross or obligate_self.")
+    if host_mating == "obligate_self" and uniparental:
+        raise ConfigurationError("a self arm has no uniparental mutant.")
+    if not 0.0 <= float(host_mutation) <= 1.0:
+        raise ConfigurationError("host_mutation must lie in [0, 1].")
     asexual_n = spec.founder_share * host_n
-    if asexual_n != int(asexual_n) or int(asexual_n) < 1:
+    if uniparental and (asexual_n != int(asexual_n) or int(asexual_n) < 1):
         raise ConfigurationError("founder share times host N must be a positive integer.")
     stride = 1.0 / spec.founder_share
     if stride != int(stride):
@@ -756,7 +988,10 @@ def build_population(
         arm=ARM_AVIRULENT,
         seed=seed,
         birth_atp=design.birth_atp,
-        founders=[("outcross", windows[i % len(windows)]) for i in range(host_n)],
+        founders=[
+            ("selfing" if host_mating == "obligate_self" else "outcross", windows[i % len(windows)])
+            for i in range(host_n)
+        ],
         world_size=design.world_size,
         soft_carrying_capacity=design.soft_k(host_n),
         basal_runtime_atp_cost=design.basal_runtime_atp_cost,
@@ -771,6 +1006,9 @@ def build_population(
         outcross_mates_per_generation_cap=design.outcross_mates_per_generation_cap,
         chamber_max_birth_wait_ticks=design.chamber_max_birth_wait_ticks,
         chamber_timeout_policy=design.chamber_timeout_policy,
+        founder_program=design.founder_program,
+        jr5_v2_lock_checked=(mode == MODE_PILOT and v2_pilot_lock(spec) is not None)
+        or (mode == MODE_V2_RUN and active_v2_lock() is not None),
     )
     configs = arm.runner.configs
     sexual_cfg = replace(
@@ -782,8 +1020,11 @@ def build_population(
         two_fold_cost_sex=sexual.get("two_fold_cost_sex") is True,
         hermaphrodite_selfing=sexual.get("hermaphrodite_selfing") is True,
         diploid_meiosis=sexual.get("diploid_meiosis") is True,
-        mating_type_set=tuple(str(t) for t in types.get("obligate_outcross", ())),
+        mating_type_set=tuple(str(t) for t in types.get(host_mating, ())),
         sex_ratio=spec.sex_ratio,
+        recombination_prob=(
+            configs.sexual_recombination.recombination_prob if recombination_prob is None else float(recombination_prob)
+        ),
     )
     life_cfg = replace(
         hp_life_config(configs.closed_loop_hp_life),
@@ -792,6 +1033,9 @@ def build_population(
         outcross_runtime_atp=_number(life.get("outcross_runtime_atp"), "outcross_runtime_atp"),
     )
     arm.runner.configs = replace(configs, sexual_recombination=sexual_cfg, closed_loop_hp_life=life_cfg)
+    if host_mutation:
+        mutation = replace(arm.runner.configs.mutation, bit_flip_rate=float(host_mutation))
+        arm.runner.configs = replace(arm.runner.configs, mutation=mutation)
     if design.discrete:
         # Set after boot (the harness has no boot argument for it); replace()
         # re-runs PopulationConfigs.__post_init__, which carries both fields
@@ -816,10 +1060,14 @@ def build_population(
         )
     step = int(stride)
     organisms = tuple(
-        replace(org, asexual_lineage=(index % step == 0)) for index, org in enumerate(arm.runner.population.organisms)
+        replace(org, asexual_lineage=uniparental and (index % step == 0))
+        for index, org in enumerate(arm.runner.population.organisms)
     )
     arm.runner.population = replace(arm.runner.population, organisms=organisms)
-    check_founder_coding_prefixes(organisms, len(FOUNDER_PROGRAM))
+    if design.founder_program is None:
+        check_founder_coding_prefixes(organisms, len(FOUNDER_PROGRAM))
+    else:
+        check_founder_homozygous_prefixes(organisms, len(FOUNDER_PROGRAM))
     return arm
 
 
@@ -1043,17 +1291,31 @@ SMOKE_ROW_KEYS = (
     "parents_survived",
     "newborns_removed",
     "capacity_refusals",
+    # Migration-on designs only: the immigrant count (the fixed M) and the
+    # digest of the migration journal, never the immigrants' classes.
+    "immigrants",
+    "migration_digest",
 )
 
 
 def disk_row(row: Mapping[str, Any], mode: str) -> dict[str, Any]:
-    """The row as written: whole in pilot mode; in smoke mode only SMOKE_ROW_KEYS, marked blinded."""
+    """The public generation row: smoke keys only, marked blinded, in both modes.
 
-    if mode == MODE_PILOT:
-        return dict(row)
+    The full row, including estimates and the generation series, is written
+    only under ``withheld/`` in pilot mode and is never printed.
+    """
+
     kept = {k: row[k] for k in SMOKE_ROW_KEYS if k in row}
     kept["blinded"] = True
     return kept
+
+
+def public_fit_row(fit_row: Mapping[str, Any], mode: str) -> dict[str, Any]:
+    """The public fit row. Smoke already withholds estimates; pilot drops them too."""
+
+    if mode != MODE_PILOT:
+        return dict(fit_row)
+    return {"kind": "fit", "seed": fit_row["seed"], "blinded": True}
 
 
 def check_row(
@@ -1103,11 +1365,25 @@ def check_row(
         if host_n is None:
             raise ConfigurationError("a discrete census row is checked against the host N.")
         births = int(row["births"])
+        immigrants = int(row.get("immigrants", 0))
+        kept = census - immigrants
         need(
             "census_is_thinned_offspring",
-            census == min(births, host_n) and row["thinned"] == births - census,
-            f"census {census}, offspring {births}, thinned {row['thinned']}, N {host_n}",
+            kept == min(births, host_n - immigrants) and row["thinned"] == births - kept,
+            f"census {census}, offspring {births}, thinned {row['thinned']}, N {host_n}, immigrants {immigrants}",
         )
+        if "migration" in row:
+            journal = row["migration"]
+            need(
+                "migration_journal",
+                isinstance(journal, list)
+                and len(journal) == immigrants
+                and all(isinstance(j, dict) and j.get("kind") == MIGRATION_ROW_KIND for j in journal),
+                f"{immigrants} immigrants, journal {journal!r}",
+            )
+    for key in AUXILIARY_CHECK_KEYS:
+        if key in row:
+            need(key, row[key] == 0, f"{row[key]} violations")
     if previous is None:
         need("founder_share", asexual == round(spec.founder_share * census) and census >= 1, f"{asexual} of {census}")
     else:
@@ -1119,8 +1395,11 @@ def check_row(
         )
         was_fixed = previous["asexual"] == previous["census"]
         was_lost = previous["asexual"] == 0
-        need("fixation_absorbing", not was_fixed or asexual == census, "asexual line lost fixation")
-        need("loss_absorbing", not was_lost or asexual == 0, "asexual line reappeared")
+        if "immigrants" not in row:
+            # Immigrants from the founder pool re-seed both classes, so
+            # fixation and loss are absorbing only without migration.
+            need("fixation_absorbing", not was_fixed or asexual == census, "asexual line lost fixation")
+            need("loss_absorbing", not was_lost or asexual == 0, "asexual line reappeared")
     return checked
 
 
@@ -1236,31 +1515,92 @@ def _git_head(root: Path) -> str | None:
         return None
 
 
+def _mating_types(arm: Any, seed: int) -> dict[str, str]:
+    """Mating type of every live organism, read as census_row reads it."""
+
+    from codontrace.genesis.population import mating_type_of
+
+    population = arm.runner.population
+    sexual = arm.runner.configs.effective_sexual_config
+    return {o.id: mating_type_of(population, o.id, seed=seed + 1, sexual=sexual) for o in population.organisms}
+
+
 def _discrete_step(
-    arm: Any, generation: int, host_n: int, seed: int, *, endowment_atp: float | None = None
-) -> dict[str, int]:
+    arm: Any,
+    generation: int,
+    host_n: int,
+    seed: int,
+    *,
+    endowment_atp: float | None = None,
+    design: PopulationDesign | None = None,
+    pool: Sequence[Any] | None = None,
+    per_mother_out: dict[str, int] | None = None,
+) -> dict[str, Any]:
     """One discrete generation: one engine step, then the census of its offspring at N.
 
     During the step the engine's max-age death removes every organism alive
     at its start; the step's offspring are then thinned to N (thin_to_census).
     Returns the pooled step record checked by check_row.
+
+    A v2 design (``design.founder_program`` set) adds the A1-A3 violation
+    counts (jr5_v2.auxiliary_check_counts). With ``migrants_per_generation``
+    M > 0 the census keeps N - M recruits and M immigrants from ``pool`` join
+    after it (jr5_v2.apply_host_migration); the step then carries the
+    immigrant count and one journal row per immigrant.
+
+    ``per_mother_out``, when given, is filled with the step's offspring count
+    per mother id (before thinning); the v2 H runs read their birth-rank
+    signal from it. It does not change the returned step.
     """
 
     runner = arm.runner
+    v2 = design is not None and design.founder_program is not None
+    migrants = design.migrants_per_generation if design is not None else 0
+    start_types = _mating_types(arm, seed) if v2 else {}
     start = {o.id for o in runner.population.organisms}
     known = start | {r.organism_id for r in runner.population.lineage}
     arm.run_generations(1)
     runner = arm.runner
     alive = {o.id for o in runner.population.organisms}
-    born = {r.organism_id for r in runner.population.lineage} - known
+    records = [r for r in runner.population.lineage if r.organism_id not in known]
+    born = {r.organism_id for r in records}
+    if per_mother_out is not None:
+        for r in records:
+            if r.parent_id is not None:
+                per_mother_out[r.parent_id] = per_mother_out.get(r.parent_id, 0) + 1
     refusals = runner.capacity_refusals[-1] if runner.capacity_refusals else 0
-    step = {
+    step: dict[str, Any] = {
         "births": len(born),
         "parents_survived": len(start & alive),
         "newborns_removed": len(born - alive),
         "capacity_refusals": int(refusals),
     }
-    step["thinned"] = apply_census(arm, host_n, seed, generation, endowment_atp=endowment_atp) if alive else 0
+    step["thinned"] = (
+        apply_census(arm, host_n - migrants, seed, generation, endowment_atp=endowment_atp) if alive else 0
+    )
+    if v2 and design is not None:
+        per_mother: dict[str, int] = {}
+        for r in records:
+            if r.parent_id is not None:
+                per_mother[r.parent_id] = per_mother.get(r.parent_id, 0) + 1
+        recruit_types = _mating_types(arm, seed)
+        actions = {o.id: executed_actions(o) for o in arm.runner.population.organisms}
+        step.update(
+            auxiliary_check_counts(
+                start_types=start_types,
+                births_per_mother=per_mother,
+                recruit_types=recruit_types,
+                recruit_actions=actions,
+                brood_size=design.brood_size,
+            )
+        )
+    if migrants and design is not None:
+        if pool is None:
+            raise ConfigurationError("host migration needs the frozen founder pool.")
+        rows = apply_host_migration(arm, pool, migrants, seed, generation, birth_atp=design.birth_atp) if alive else []
+        step["immigrants"] = len(rows)
+        step["migration"] = rows
+        step["migration_digest"] = canonical_digest(json.loads(json.dumps(rows)), prefix="jr5_migration_journal")
     return step
 
 
@@ -1284,12 +1624,13 @@ def _run_seed(
     _guard_boot(spec, mode, seed)
     arm = build_population(spec, design, seed, host_n, mode=mode)
     soft_k = design.soft_k(host_n)
-    blinded = mode != MODE_PILOT
+    blinded = True
     founders = arm.runner.population.organisms
     lengths = {len(o.genome.to_compact()) for o in founders}
     if len(lengths) != 1:
         raise PilotInvariantError("founders differ in genome length.")
     genome_length = lengths.pop()
+    pool = frozen_founder_pool(founders) if design.migrants_per_generation else None
     seen: set[str] = set()
     rows: list[dict[str, Any]] = []
     previous: dict[str, Any] | None = None
@@ -1298,7 +1639,17 @@ def _run_seed(
         step: dict[str, int] | None = None
         if generation > 0:
             if design.discrete:
-                if design.census_reendowment:
+                if design.founder_program is not None:
+                    step = _discrete_step(
+                        arm,
+                        generation,
+                        host_n,
+                        seed,
+                        endowment_atp=design.birth_atp if design.census_reendowment else None,
+                        design=design,
+                        pool=pool,
+                    )
+                elif design.census_reendowment:
                     step = _discrete_step(arm, generation, host_n, seed, endowment_atp=design.birth_atp)
                 else:
                     step = _discrete_step(arm, generation, host_n, seed)
@@ -1344,7 +1695,7 @@ def _fit_row(
         log_w, fixed, lost, converged = fit_population(fit_module, spec, rows)
     else:
         log_w, fixed, lost, converged = None, None, None, False
-    if mode != MODE_PILOT:
+    if mode not in (MODE_PILOT, MODE_V2_RUN):
         # No convergence flag either: an early stop can signal asexual fixation.
         return {
             "kind": "fit",
@@ -1394,7 +1745,7 @@ def _seed_bytes(
     _rows, fit_row = _run_seed(
         spec, design, seed, host_n, horizon, fit_module, lambda row, _c: lines.append(_line(disk_row(row, mode))), mode
     )
-    lines.append(_line(fit_row))
+    lines.append(_line(public_fit_row(fit_row, mode)))
     return "".join(lines).encode("utf-8"), fit_row
 
 
@@ -1444,14 +1795,14 @@ def _verify_kept_seed(
         lost_at = marker.get("generation")
         if lost_at != len(body) or lost_at < 1:
             raise ConfigurationError(f"{path.name} marks a population loss at the wrong generation.")
-        check_lost(marker)
+        check_lost(marker, blinded=True)
     rows = body
     expected = list(range(horizon + 1)) if lost_at is None else list(range(lost_at))
     if [r.get("generation") for r in rows] != expected:
         raise ConfigurationError(f"{path.name} does not hold generations 0 to {expected[-1] if expected else 0}.")
     previous: dict[str, Any] | None = None
     for row in rows:
-        check_row(row, previous, spec, soft_k, host_n=host_n)
+        check_row(row, previous, spec, soft_k, host_n=host_n, blinded=True)
         previous = row
     if _fit_row(fit_module, spec, rows, seed, mode, lost_at) != stored:
         raise ConfigurationError(f"{path.name} fit row does not match its rows; it is never rewritten.")
@@ -1466,28 +1817,45 @@ def _fsync_dir(directory: Path) -> None:
         os.close(fd)
 
 
-def _atomic_write(path: Path, data: bytes) -> None:
+def _atomic_write(path: Path, data: bytes, *, mode: int | None = None) -> None:
     """Write to a temporary name, sync, rename into place and sync the directory."""
 
     tmp = path.with_name(path.name + ".tmp")
-    with tmp.open("wb") as fh:
-        fh.write(data)
-        fh.flush()
-        os.fsync(fh.fileno())
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    fd = os.open(tmp, flags, 0o600 if mode is not None else 0o666)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fd = -1
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+    finally:
+        if fd >= 0:
+            os.close(fd)
+    if mode is not None:
+        os.chmod(tmp, mode)
     os.replace(tmp, path)
+    if mode is not None:
+        os.chmod(path, mode)
     _fsync_dir(path.parent)
 
 
 def _manifest(out: Path, run_info: Mapping[str, Any]) -> dict[str, Any]:
     files: list[dict[str, Any]] = []
     for path in sorted(p for p in out.rglob("*") if p.is_file() and p.name != "manifest.json"):
+        if path.name in GATE_OUTPUT_NAMES:
+            continue
         files.append(
             {"path": path.relative_to(out).as_posix(), "sha256": _sha256_file(path), "bytes": path.stat().st_size}
         )
     # The body is the scientific files: not the log, and not the kept copies of
     # killed or failed attempts, so a resumed run has the same body digest as
     # a one-shot run.
-    body = [f for f in files if f["path"] != "progress.log" and not _ATTEMPT_COPY.search(str(f["path"]))]
+    body = [
+        f
+        for f in files
+        if f["path"] not in ("progress.log", PRIVATE_LOG_NAME) and not _ATTEMPT_COPY.search(str(f["path"]))
+    ]
     return {
         "schema": RUN_SCHEMA,
         "run": dict(run_info),
@@ -1496,9 +1864,11 @@ def _manifest(out: Path, run_info: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _previous_manifest_shas(out: Path) -> dict[str, str]:
+def _previous_manifest_shas(out: Path, *, required: bool = False) -> dict[str, str]:
     path = out / "manifest.json"
     if not path.exists():
+        if required:
+            raise ConfigurationError("manifest.json is missing; the gate fails.")
         return {}
     stored = _read_json(path, "manifest.json")
     files = stored.get("files") if isinstance(stored, dict) else None
@@ -1517,19 +1887,1102 @@ def _previous_manifest_shas(out: Path) -> dict[str, str]:
 
 
 def _populations_csv(run_seeds: Sequence[int], fits: Mapping[int, Mapping[str, Any]], mode: str) -> bytes:
+    """Public table: seed and a completion flag only. Estimates stay in withheld files."""
+
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\n")
-    if mode != MODE_PILOT:
-        writer.writerow(["seed", "population_lost_generation"])
-        for seed in run_seeds:
-            writer.writerow([seed, fits[seed]["population_lost_generation"]])
-        return buffer.getvalue().encode("utf-8")
-    header = ["seed", "log_w", "fixed_generation", "lost_generation", "converged", "population_lost_generation"]
-    writer.writerow(header)
+    writer.writerow(["seed", "complete"])
     for seed in run_seeds:
-        f = fits[seed]
-        writer.writerow([seed, repr(f["log_w"]), *(f[k] for k in header[2:])])
+        writer.writerow([seed, "yes" if seed in fits else "no"])
     return buffer.getvalue().encode("utf-8")
+
+
+def _withheld_seed_path(out: Path, seed: int) -> Path:
+    return out / WITHHELD_DIRNAME / f"seed-{seed}.jsonl"
+
+
+def _public_seed_path(out: Path, seed: int) -> Path:
+    return out / "seeds" / f"seed-{seed}.jsonl"
+
+
+def _series_from_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    series: list[dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, Mapping):
+            continue
+        if row.get("kind") not in ("generation", "population_lost", "census_row"):
+            continue
+        series.append(
+            {
+                "kind": row.get("kind"),
+                "generation": row.get("generation"),
+                "births": row.get("births"),
+                "census": row.get("census"),
+                "asexual": row.get("asexual"),
+            }
+        )
+    return series
+
+
+def _fits_and_series_from_withheld(
+    out: Path, seeds: Sequence[int], listed: Mapping[str, str]
+) -> tuple[dict[int, dict[str, Any]], dict[int, list[dict[str, Any]]]]:
+    fits: dict[int, dict[str, Any]] = {}
+    series: dict[int, list[dict[str, Any]]] = {}
+    if not (out / "manifest.json").is_file():
+        raise ConfigurationError("manifest.json is missing; the gate fails.")
+    for seed in seeds:
+        path = _withheld_seed_path(out, seed)
+        if not path.is_file():
+            raise ConfigurationError(f"withheld seed file {seed} is missing; the gate fails.")
+        raw = path.read_bytes()
+        rel = f"{WITHHELD_DIRNAME}/seed-{seed}.jsonl"
+        expected = listed.get(rel)
+        if expected is None:
+            raise ConfigurationError(f"manifest.json has no entry for {rel}; the gate fails.")
+        if _sha256_bytes(raw) != expected:
+            raise ConfigurationError(f"withheld seed file {seed} does not match the run manifest.")
+        try:
+            records = [json.loads(line) for line in raw.decode("utf-8").splitlines()]
+        except (UnicodeError, ValueError) as exc:
+            raise ConfigurationError(f"withheld seed file {seed} is not JSON lines.") from exc
+        if not records or not isinstance(records[-1], dict) or records[-1].get("kind") != "fit":
+            raise ConfigurationError(f"withheld seed file {seed} has no fit row.")
+        fit = records[-1]
+        if fit.get("seed") != seed:
+            raise ConfigurationError(f"withheld seed file {seed} holds the fit row of another seed.")
+        fits[int(seed)] = dict(fit)
+        series[int(seed)] = _series_from_rows(records[:-1])
+    return fits, series
+
+
+def commitment_payload(
+    fits: Mapping[int, Mapping[str, Any]],
+    series: Mapping[int, Sequence[Mapping[str, Any]]],
+    run_info: Mapping[str, Any],
+    spec: RealisedWPilotSpec,
+) -> dict[str, Any]:
+    """The committed object: fit records, generation series, run.json fields, analysis spec."""
+
+    records = []
+    for seed in sorted(fits):
+        row = fits[seed]
+        records.append(
+            {
+                "seed": seed,
+                **{key: row.get(key) for key in WITHHELD_FIT_KEYS if key != "seed"},
+                "series": list(series.get(seed, ())),
+            }
+        )
+    return {
+        "run": {
+            "design_digest": run_info.get("design_digest"),
+            "fit_sha256": run_info.get("fit_sha256"),
+            "host_n": run_info.get("host_n"),
+            "horizon": run_info.get("horizon"),
+            "git_head": run_info.get("git_head"),
+            "mode": run_info.get("mode"),
+            "attempt": run_info.get("attempt"),
+            "pinned_code_sha": run_info.get("pinned_code_sha"),
+            "seed_block": list(spec.seed_block),
+            **{key: run_info[key] for key in ("rerun_after_fix", "tester_approval") if run_info.get(key)},
+        },
+        "spec": {
+            "constants_sha256": spec.gate.constants_sha256,
+            "prereg_plan_digest": spec.gate.prereg_manifest_sha256,
+            "seed_block": list(spec.seed_block),
+            "host_n": spec.host_n,
+            "horizon": spec.horizon,
+            "bounds": list(spec.bounds),
+        },
+        "records": records,
+    }
+
+
+def withheld_commitment_digest(
+    fits: Mapping[int, Mapping[str, Any]],
+    series: Mapping[int, Sequence[Mapping[str, Any]]],
+    run_info: Mapping[str, Any],
+    spec: RealisedWPilotSpec,
+) -> str:
+    """SHA-256 commitment of the withheld payload (canonical encoding)."""
+
+    return canonical_digest(commitment_payload(fits, series, run_info, spec), prefix=COMMITMENT_PREFIX)
+
+
+def write_withheld_commitment(
+    out: Path,
+    fits: Mapping[int, Mapping[str, Any]],
+    series: Mapping[int, Sequence[Mapping[str, Any]]],
+    run_info: Mapping[str, Any],
+    spec: RealisedWPilotSpec,
+) -> dict[str, Any]:
+    """Write commitment.json (digest and seed list only, no estimates)."""
+
+    body = {
+        "schema": COMMITMENT_SCHEMA,
+        "seeds": [int(s) for s in sorted(fits)],
+        "digest": withheld_commitment_digest(fits, series, run_info, spec),
+    }
+    _atomic_write(out / "commitment.json", _json_bytes(body))
+    return body
+
+
+def official_block() -> tuple[int, int]:
+    """The official pilot block: the v2 one inside a v2 lock scope, else 13201-13240."""
+
+    return V2_PILOT_BLOCK if active_v2_lock() is not None else OFFICIAL_PILOT_BLOCK
+
+
+def official_seed_set() -> set[int]:
+    first, last = official_block()
+    return set(range(first, last + 1))
+
+
+def official_overlap(seeds: Sequence[object]) -> list[int]:
+    """Official-block seeds in ``seeds``. A non-int seed is refused."""
+
+    official = official_seed_set()
+    found: list[int] = []
+    for item in seeds:
+        if isinstance(item, bool) or not isinstance(item, int):
+            raise ConfigurationError(f"seed {item!r} is not an int.")
+        if item in official:
+            found.append(item)
+    return found
+
+
+_SHA40 = re.compile(r"^[0-9a-f]{40}$")
+
+
+def check_run_against_constants(run_info: Mapping[str, Any], spec: RealisedWPilotSpec) -> None:
+    """For an official block, compare design and fit sha to the module constants, not to run.json itself."""
+
+    seeds = run_info.get("seeds")
+    if not isinstance(seeds, Sequence) or not official_overlap(list(seeds)):
+        return
+    official_design = pilot_design()
+    if official_design is None:
+        raise ConfigurationError("the official pilot design is not decided.")
+    if run_info.get("design_digest") != official_design.digest():
+        raise ConfigurationError("run design digest does not match PILOT_POPULATION_DESIGN.")
+    if run_info.get("fit_sha256") != FIT_IMPLEMENTATION_SHA256:
+        raise ConfigurationError("run fit sha does not match FIT_IMPLEMENTATION_SHA256.")
+    if run_info.get("horizon") != spec.horizon:
+        raise ConfigurationError("run horizon does not match the pinned specification.")
+    if run_info.get("host_n") != spec.host_n:
+        raise ConfigurationError("run host N does not match the pinned specification.")
+
+
+def _git_out(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", "-C", str(repo), *args], check=False, capture_output=True, text=True)
+
+
+def _is_commit(repo: Path, sha: object) -> bool:
+    if not isinstance(sha, str) or not _SHA40.match(sha):
+        return False
+    probe = _git_out(repo, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
+    return probe.returncode == 0 and probe.stdout.strip() == sha
+
+
+def _is_ancestor(repo: Path, older: str, newer: str) -> bool:
+    return _git_out(repo, "merge-base", "--is-ancestor", older, newer).returncode == 0
+
+
+def check_tester_approval(
+    approval: str,
+    root: str | Path | None = None,
+    *,
+    test_id: str,
+    entry: Mapping[str, str],
+    repo: str | Path | None = None,
+) -> None:
+    """Require a reviewed tester commit that approves this exact defect entry.
+
+    ``approval`` must be a 40-hex commit in the pinned checkout (``repo`` in
+    tests), a strict ancestor of its HEAD, that adds a tester record under
+    ``docs/reviews/jr5/`` naming the exact pytest node id and the sha256 of the
+    DEVIATIONS defect entry. A path, a free-text reference, HEAD itself, or a
+    commit that adds no such record is refused. The entry's pre-fix and
+    post-fix shas must be commits, pre an ancestor of post, post an ancestor
+    of HEAD, and the post-fix tree must contain the named test. ``root`` is
+    not consulted: a caller tree cannot supply its own approval.
+    """
+
+    base = Path(repo) if repo is not None else PINNED_CHECKOUT_ROOT
+    if not isinstance(approval, str) or not _SHA40.match(approval):
+        raise ConfigurationError("tester approval must be the 40-hex sha of a reviewed tester commit.")
+    if not _is_commit(base, approval):
+        raise ConfigurationError("tester approval sha is not a commit in the pinned checkout.")
+    head = _git_out(base, "rev-parse", "HEAD").stdout.strip()
+    if approval == head or not _is_ancestor(base, approval, head):
+        raise ConfigurationError("tester approval must be a reviewed commit that precedes the launched code.")
+    added = _git_out(base, "diff-tree", "--no-commit-id", "--root", "-r", "--diff-filter=A", "--name-only", approval)
+    records = [name for name in added.stdout.split() if name.startswith(TESTER_RECORD_DIR)]
+    entry_sha = entry.get("entry_sha256")
+    approved = False
+    for rel in records:
+        body = _git_out(base, "show", f"{approval}:{rel}").stdout.splitlines()
+        tests = {m.group(1) for line in body if (m := TESTER_TEST_LINE.match(line.rstrip()))}
+        digests = {m.group(1) for line in body if (m := TESTER_ENTRY_LINE.match(line.rstrip()))}
+        if tests == {test_id} and digests == {entry_sha}:
+            approved = True
+    if not approved:
+        raise ConfigurationError(
+            "tester approval commit adds no tester record naming this exact test id and defect entry digest."
+        )
+    pre, post = entry.get("pre"), entry.get("post")
+    if not _is_commit(base, pre) or not _is_commit(base, post):
+        raise ConfigurationError("the defect entry's pre-fix and post-fix shas must be commits in the pinned checkout.")
+    assert isinstance(pre, str) and isinstance(post, str)
+    if pre == post or not _is_ancestor(base, pre, post) or not _is_ancestor(base, post, head):
+        raise ConfigurationError("the pre-fix sha must precede the post-fix sha, which must precede the launched code.")
+    test_file, _, test_name = test_id.partition("::")
+    func = test_name.split("::")[-1].split("[")[0]
+    shown = _git_out(base, "show", f"{post}:{test_file}")
+    if shown.returncode != 0 or not re.search(rf"^\s*def {re.escape(func)}\(", shown.stdout, re.M):
+        raise ConfigurationError("the post-fix commit does not contain the named engine test.")
+
+
+def e1_instrument_failure_recorded(root: str | Path | None = None) -> bool:
+    """True once a post-pilot DEVIATIONS entry records E1 as an instrument failure."""
+
+    roots = [PINNED_CHECKOUT_ROOT]
+    if root is not None:
+        roots.append(Path(root))
+    for base in roots:
+        log_path = base / DEVIATIONS_RELPATH
+        if not log_path.is_file():
+            continue
+        for entry in deviations_log_entries(read_deviations_log(log_path)):
+            for line in entry.splitlines():
+                m = E1_INSTRUMENT_FAILURE_HEADING.match(line)
+                if m and date.fromisoformat(m.group(1)) > OFFICIAL_PILOT_DATE:
+                    return True
+    return False
+
+
+def official_engine_defect_entry(root: str | Path | None, test_id: str) -> dict[str, str] | None:
+    """A post-pilot DEVIATIONS entry that names the exact pytest node id and records pre-fail / post-pass shas."""
+
+    if not test_id or "::" not in test_id:
+        return None
+    roots = [PINNED_CHECKOUT_ROOT]
+    if root is not None:
+        roots.append(Path(root))
+    for base in roots:
+        log_path = base / DEVIATIONS_RELPATH
+        if not log_path.is_file():
+            continue
+        for entry in deviations_log_entries(read_deviations_log(log_path)):
+            heading = None
+            for line in entry.splitlines():
+                heading = ENGINE_DEFECT_HEADING.match(line)
+                if heading:
+                    break
+            if heading is None:
+                continue
+            try:
+                entry_date = date.fromisoformat(heading.group(1))
+            except ValueError:
+                continue
+            if entry_date <= OFFICIAL_PILOT_DATE:
+                continue
+            named = pre = post = None
+            for line in entry.splitlines():
+                text = line.rstrip()
+                m = ENGINE_DEFECT_TEST_LINE.match(text)
+                if m and m.group(1) == test_id:
+                    named = m.group(1)
+                m = ENGINE_DEFECT_PRE_LINE.match(text)
+                if m:
+                    pre = m.group(1)
+                m = ENGINE_DEFECT_POST_LINE.match(text)
+                if m:
+                    post = m.group(1)
+            if named and pre and post:
+                return {
+                    "test_id": named,
+                    "pre": pre,
+                    "post": post,
+                    "date": heading.group(1),
+                    "entry_sha256": _sha256_bytes(entry.encode("utf-8")),
+                }
+    return None
+
+
+def commitments_block(run_info: Mapping[str, Any], spec: RealisedWPilotSpec) -> tuple[int, int]:
+    seeds = list(run_info.get("seeds") or spec.seeds)
+    if official_overlap(seeds):
+        return official_block()
+    return (int(min(seeds)), int(max(seeds)))
+
+
+def verify_official_remote_anchor(
+    run_info: Mapping[str, Any],
+    spec: RealisedWPilotSpec,
+    digest: str,
+    *,
+    commitments_repo: str | Path | None,
+    commitments_remote: str | None,
+    commitments_branch: str,
+    recorded_tip: str | None,
+    required: bool,
+) -> dict[str, Any] | None:
+    """For an official block (or when required), compare the digest to jr5/commitments on the remote."""
+
+    seeds = list(run_info.get("seeds") or [])
+    official = bool(official_overlap(seeds))
+    if not official and not required:
+        return None
+    if not commitments_repo or not commitments_remote:
+        raise ConfigurationError("an official pilot gate must compare the digest to jr5/commitments on the remote.")
+    attempt = run_info.get("attempt")
+    if not isinstance(attempt, int) or isinstance(attempt, bool) or attempt < 1:
+        raise ConfigurationError("run.json has no official attempt number.")
+    if official:
+        check_official_attempt_binding(run_info, int(attempt))
+    if not isinstance(recorded_tip, str) or not recorded_tip:
+        raise ConfigurationError(
+            "the external sidecar has no recorded commitments tip from the record step; the gate fails."
+        )
+    block = commitments_block(run_info, spec)
+    anchored = verify_remote_anchor(
+        commitments_repo,
+        block=block,
+        attempt=int(attempt),
+        digest=digest,
+        remote=commitments_remote,
+        branch=commitments_branch,
+        recorded_tip=recorded_tip,
+    )
+    if official:
+        present = remote_attempts(commitments_repo, block=block, remote=commitments_remote, branch=commitments_branch)
+        later = [a for a in present if a > int(attempt)]
+        if later:
+            raise ConfigurationError(f"jr5/commitments also anchors later attempts {later}; refused.")
+        if set(range(1, int(attempt) + 1)) - set(present):
+            raise ConfigurationError("jr5/commitments attempts for this block are not contiguous; refused.")
+    return anchored
+
+
+def check_official_attempt_binding(run_info: Mapping[str, Any], attempt: int) -> None:
+    """Bind the run's attempt number to the official count (P2) and the E1 decision (P7).
+
+    The attempt must equal the official completions declared before this run
+    plus one, and may not exceed two. No official attempt is accepted once
+    E1 is recorded as an instrument failure. Attempt 2 also needs the
+    post-pilot engine-defect entry and a verified tester approval, both
+    recorded in run.json at launch and re-checked here.
+    """
+
+    if e1_instrument_failure_recorded():
+        raise ConfigurationError(
+            "E1 is recorded as an instrument failure; no official 13201-13240 attempt is accepted (no same-seed rerun)."
+        )
+    expected = official_pilot_run_count(None) + 1
+    if attempt != expected:
+        raise ConfigurationError(
+            f"run.json attempt {attempt} is not the official attempt {expected} (declared runs plus this one)."
+        )
+    if attempt > MAX_OFFICIAL_PILOT_ATTEMPTS:
+        raise ConfigurationError("an official attempt above two is refused.")
+    if attempt >= 2:
+        test_id = run_info.get("rerun_after_fix")
+        approval = run_info.get("tester_approval")
+        entry = official_engine_defect_entry(None, test_id) if isinstance(test_id, str) else None
+        if entry is None or not isinstance(approval, str):
+            raise ConfigurationError(
+                "official attempt 2 needs the engine-defect entry and the tester approval in run.json."
+            )
+        check_tester_approval(approval, test_id=str(test_id), entry=entry)
+
+
+def write_commitment_anchor(path: str | Path, digest: str, **meta: Any) -> dict[str, Any]:
+    """Write the digest to an external anchor file (outside the run directory)."""
+
+    if RECORDED_TIP_KEYS & set(meta):
+        raise ConfigurationError("only the record step writes the recorded commitments tip.")
+    return _write_anchor_sidecar(path, digest, **meta)
+
+
+RECORDED_TIP_KEYS = frozenset({"commitments_tip", "commitments_rel"})
+
+
+def _write_anchor_sidecar(path: str | Path, digest: str, **meta: Any) -> dict[str, Any]:
+    dest = Path(path)
+    if dest.exists() and dest.is_dir():
+        dest = dest / "commitment.anchor.json"
+    body: dict[str, Any] = {"schema": ANCHOR_SCHEMA, "digest": digest}
+    body.update(meta)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    _atomic_write(dest, _json_bytes(body))
+    return body
+
+
+def read_commitment_anchor(path: str | Path) -> str:
+    """Return the anchored digest, or raise if the anchor is missing or malformed."""
+
+    stored = _read_json(Path(path), "commitment anchor")
+    if stored.get("schema") != ANCHOR_SCHEMA:
+        raise ConfigurationError("commitment anchor has the wrong schema.")
+    digest = stored.get("digest")
+    if not isinstance(digest, str) or not digest:
+        raise ConfigurationError("commitment anchor has no digest.")
+    return digest
+
+
+def verify_withheld_commitment(
+    out_dir: str | Path,
+    fits: Mapping[int, Mapping[str, Any]],
+    series: Mapping[int, Sequence[Mapping[str, Any]]],
+    run_info: Mapping[str, Any],
+    spec: RealisedWPilotSpec,
+    *,
+    anchor: str | Path,
+    commitments_repo: str | Path | None = None,
+    commitments_remote: str | None = None,
+    commitments_branch: str = COMMITMENTS_BRANCH,
+    require_remote: bool | None = None,
+) -> str:
+    """Return the stored digest, or raise if it does not match the payload or the official remote.
+
+    Official blocks are compared to jr5/commitments on the remote (exactly one
+    anchor per block and attempt). A local sidecar is not enough: rewriting
+    withheld files and regenerating commitment.json, the manifest and a local
+    anchor with this module's own functions must still fail.
+    """
+
+    out = Path(out_dir)
+    if not (out / "manifest.json").is_file():
+        raise ConfigurationError("manifest.json is missing; the gate fails.")
+    stored = _read_json(out / "commitment.json", "commitment.json")
+    digest = withheld_commitment_digest(fits, series, run_info, spec)
+    if stored.get("schema") != COMMITMENT_SCHEMA:
+        raise ConfigurationError("commitment.json has the wrong schema.")
+    if stored.get("digest") != digest:
+        raise ConfigurationError("withheld-fit commitment does not match the seed files.")
+    if stored.get("seeds") != [int(s) for s in sorted(fits)]:
+        raise ConfigurationError("commitment.json seed list does not match the seed files.")
+    listed = _previous_manifest_shas(out, required=True)
+    commit_sha = listed.get("commitment.json")
+    if commit_sha is None:
+        raise ConfigurationError("manifest.json has no entry for commitment.json; the gate fails.")
+    if _sha256_file(out / "commitment.json") != commit_sha:
+        raise ConfigurationError("commitment.json differs from the run manifest.")
+    anchor_record = _read_json(Path(anchor), "commitment anchor")
+    if anchor_record.get("schema") != ANCHOR_SCHEMA:
+        raise ConfigurationError("commitment anchor has the wrong schema.")
+    anchored = anchor_record.get("digest")
+    if not isinstance(anchored, str) or not anchored:
+        raise ConfigurationError("commitment anchor has no digest.")
+    if anchored != digest:
+        raise ConfigurationError("commitment digest does not match the external anchor.")
+    check_run_against_constants(run_info, spec)
+    # Only the record step writes this, to the external sidecar; run.json is never trusted for it.
+    recorded_tip = anchor_record.get("commitments_tip")
+    official = bool(official_overlap(list(run_info.get("seeds") or [])))
+    must_remote = official if require_remote is None else require_remote
+    verify_official_remote_anchor(
+        run_info,
+        spec,
+        digest,
+        commitments_repo=commitments_repo,
+        commitments_remote=commitments_remote,
+        commitments_branch=commitments_branch,
+        recorded_tip=recorded_tip if isinstance(recorded_tip, str) else None,
+        required=must_remote,
+    )
+    return digest
+
+
+def adopt_recorded_precommitment_gate(record_path: str | Path | None = None) -> dict[str, Any]:
+    """Return the already-recorded gate of the first official pilot, without recomputing it.
+
+    That run (head d5c1a3a) has no commitment.json. Its gate was computed at
+    17c246a and recorded in the 868ec96 DEVIATIONS entry. A later path must
+    not compute a different decision.
+    """
+
+    recorded: dict[str, Any] = {
+        "schema": "jr5_realised_w_pilot_precommitment_gate",
+        "run_head": PRECOMMITMENT_PILOT_HEAD,
+        "outcome": "fail",
+        "pilot_passed": False,
+        "decision_written": True,
+        "n_used": 40,
+        "excluded": 0,
+        "extinct": 0,
+        "cap_exceeded": False,
+        "commitment": None,
+        "digest": PRECOMMITMENT_GATE_DIGEST,
+        "adopted": True,
+    }
+    if record_path is None:
+        return recorded
+    path = Path(record_path)
+    if not path.is_file():
+        raise ConfigurationError(f"no recorded precommitment gate at {path}.")
+    stored = _read_json(path, "recorded precommitment gate")
+    digest = stored.get("digest") or stored.get("record_digest") or stored.get("gate_digest")
+    if digest != PRECOMMITMENT_GATE_DIGEST:
+        raise ConfigurationError("recorded precommitment gate digest does not match the DEVIATIONS entry.")
+    if stored.get("pilot_passed") is True or (stored.get("cell") or {}).get("passed") is True:
+        raise ConfigurationError("recorded precommitment gate cannot be a pass; the recorded outcome is fail.")
+    recorded["record"] = str(path)
+    return recorded
+
+
+def is_precommitment_pilot_run(out_dir: str | Path) -> bool:
+    """True for the finished official pilot that has no commitment (head d5c1a3a)."""
+
+    out = Path(out_dir)
+    if (out / "commitment.json").is_file():
+        return False
+    run_path = out / "run.json"
+    if not run_path.is_file():
+        return False
+    run_info = _read_json(run_path, "run.json")
+    if not isinstance(run_info, dict):
+        return False
+    return run_info.get("git_head") == PRECOMMITMENT_PILOT_HEAD and run_info.get("mode") == MODE_PILOT
+
+
+def load_pinned_realised_w_pilot_spec() -> RealisedWPilotSpec:
+    """Load the analysis specification from this checkout, never from a caller --root."""
+
+    spec = load_realised_w_pilot_spec(PINNED_CHECKOUT_ROOT)
+    return v2_realised_w_pilot_spec(spec) if active_v2_lock() is not None else spec
+
+
+def write_pilot_gate(
+    out_dir: str | Path,
+    *,
+    anchor: str | Path,
+    root: str | Path | None = None,
+    spec: RealisedWPilotSpec | None = None,
+    commitments_repo: str | Path | None = None,
+    commitments_remote: str | None = None,
+    commitments_branch: str = COMMITMENTS_BRANCH,
+    require_remote: bool | None = None,
+) -> dict[str, Any]:
+    """Verify the withheld commitment against the external anchor, then write result.json.
+
+    This is the only path that writes a readable pilot decision. ``run_pilot``
+    does not call it. Official launchers must run the two steps separately so
+    the commitment can be checked before the decision is opened.
+
+    The analysis specification is loaded from the pinned checkout of this
+    module, not from ``root``, unless the caller passes ``spec`` (tests).
+    ``root`` is accepted only so older official wrappers keep the same
+    signature; it is not used to choose bounds or the rule.
+
+    A population that died out before the horizon is not fitted. It is an
+    exclusion and counts toward the exclusion cap (DEVIATIONS.md, 2026-11-28
+    entry on extinction before T); above the cap the cell, and so the pilot,
+    fails.
+
+    The already-run official pilot that has no commitment is not handled
+    here: use ``adopt_recorded_precommitment_gate``.
+    """
+
+    if spec is None:
+        pilot_spec = load_pinned_realised_w_pilot_spec()
+        if root is not None:
+            other = load_realised_w_pilot_spec(root)
+            if (
+                other.gate.constants_sha256 != pilot_spec.gate.constants_sha256
+                or other.gate.prereg_manifest_sha256 != pilot_spec.gate.prereg_manifest_sha256
+                or other.bounds != pilot_spec.bounds
+                or other.seed_block != pilot_spec.seed_block
+            ):
+                raise ConfigurationError(
+                    "the analysis specification at --root differs from the pinned specification; the gate fails."
+                )
+    else:
+        pilot_spec = spec
+    out = Path(out_dir)
+    if is_precommitment_pilot_run(out):
+        raise ConfigurationError(
+            "this run has no commitment; adopt the recorded precommitment gate rather than recomputing it."
+        )
+    if not (out / "manifest.json").is_file():
+        raise ConfigurationError("manifest.json is missing; the gate fails.")
+    run_info = _read_json(out / "run.json", "run.json")
+    listed = _previous_manifest_shas(out, required=True)
+    for key in ("run.json", "commitment.json"):
+        if key not in listed:
+            raise ConfigurationError(f"manifest.json has no entry for {key}; the gate fails.")
+    ignore = {"progress.log", PRIVATE_LOG_NAME}
+    for rel, sha in listed.items():
+        if rel in ignore:
+            continue
+        path = out / rel
+        if not path.is_file() or _sha256_file(path) != sha:
+            raise ConfigurationError(f"{rel} does not match the run manifest.")
+    missing = [s for s in pilot_spec.seeds if not _withheld_seed_path(out, s).is_file()]
+    if missing:
+        raise ConfigurationError(f"the run is missing withheld seed files {missing}; the gate needs the whole block.")
+    fits, series = _fits_and_series_from_withheld(out, list(pilot_spec.seeds), listed)
+    digest = verify_withheld_commitment(
+        out,
+        fits,
+        series,
+        run_info,
+        pilot_spec,
+        anchor=anchor,
+        commitments_repo=commitments_repo,
+        commitments_remote=commitments_remote,
+        commitments_branch=commitments_branch,
+        require_remote=require_remote,
+    )
+    committed = commitment_payload(fits, series, run_info, pilot_spec)
+    check_run_against_constants(committed["run"] | {"seeds": run_info.get("seeds")}, pilot_spec)
+    if committed["spec"]["constants_sha256"] != pilot_spec.gate.constants_sha256:
+        raise ConfigurationError("the pinned analysis specification does not match the committed payload.")
+    progress = _Progress(out / "progress.log")
+    lost_populations = sorted(s for s, f in fits.items() if f.get("population_lost_generation") is not None)
+    summary: dict[str, Any] = {
+        "mode": MODE_PILOT,
+        "seeds_done": len(fits),
+        "decision_written": False,
+        "commitment": digest,
+    }
+    if lost_populations:
+        summary["populations_lost"] = len(lost_populations)
+    populations = [
+        E1Population(
+            seed=s,
+            log_w=fits[s].get("log_w"),
+            fixed_generation=fits[s].get("fixed_generation"),
+            lost_generation=fits[s].get("lost_generation"),
+            extinct_generation=fits[s].get("population_lost_generation"),
+        )
+        for s in sorted(fits)
+    ]
+    cell, passed = pilot_decision(pilot_spec, populations)
+    result: dict[str, Any] = {
+        "schema": RESULT_SCHEMA,
+        "constants_sha256": pilot_spec.gate.constants_sha256,
+        "prereg_plan_digest": pilot_spec.gate.prereg_manifest_sha256,
+        "design_digest": run_info.get("design_digest"),
+        "fit_sha256": run_info.get("fit_sha256"),
+        "cell": cell.to_record(),
+        "pilot_passed": passed,
+        "on_fail": pilot_spec.on_fail,
+        "max_reruns_after_fix": pilot_spec.max_reruns_after_fix,
+        "confirmatory": False,
+        "enters_claims": False,
+        "commitment": digest,
+    }
+    result["digest"] = canonical_digest(
+        {k: v for k, v in result.items() if k != "digest"}, prefix="jr5_realised_w_pilot_result"
+    )
+    _atomic_write(out / "result.json", _json_bytes(result))
+    _write_gate_manifest(out, result=result, commitment=digest)
+    verify_gate_result(
+        out,
+        anchor=anchor,
+        spec=pilot_spec,
+        commitments_repo=commitments_repo,
+        commitments_remote=commitments_remote,
+        commitments_branch=commitments_branch,
+        require_remote=require_remote,
+    )
+    summary.update(decision_written=True, pilot_passed=passed, ratio_ci90=cell.ratio_ci90())
+    progress.write(
+        "decision",
+        pilot_passed=passed,
+        ratio_ci90=cell.ratio_ci90(),
+        excluded=len(cell.excluded_seeds),
+        cap_exceeded=cell.exclusion_cap_exceeded,
+    )
+    return summary
+
+
+GATE_MANIFEST_NAME = "gate-manifest.json"
+GATE_MANIFEST_SCHEMA = "jr5_realised_w_pilot_gate_manifest_v1"
+
+
+def _write_gate_manifest(out: Path, *, result: Mapping[str, Any], commitment: str) -> dict[str, Any]:
+    """Record the result file digest so a later check can compare it to the run artefacts."""
+
+    body = {
+        "schema": GATE_MANIFEST_SCHEMA,
+        "result_sha256": _sha256_file(out / "result.json"),
+        "result_digest": result["digest"],
+        "commitment": commitment,
+    }
+    _atomic_write(out / GATE_MANIFEST_NAME, _json_bytes(body))
+    return body
+
+
+def verify_gate_result(
+    out_dir: str | Path,
+    *,
+    anchor: str | Path,
+    spec: RealisedWPilotSpec | None = None,
+    result_path: str | Path | None = None,
+    commitments_repo: str | Path | None = None,
+    commitments_remote: str | None = None,
+    commitments_branch: str = COMMITMENTS_BRANCH,
+    require_remote: bool | None = None,
+) -> dict[str, Any]:
+    """Refuse unless result.json matches the run manifest, the commitment, and the anchor.
+
+    The result's self-digest is not enough: a rewritten decision can carry a
+    rewritten digest. This recomputes the withheld-fit commitment, compares it
+    to commitment.json and the external anchor, checks result.json against
+    the gate manifest, and requires the stored decision to match a
+    recomputation from the committed records. Anything missing is a failure.
+    """
+
+    out = Path(out_dir)
+    result_file = Path(result_path) if result_path is not None else out / "result.json"
+    if not result_file.is_file():
+        raise ConfigurationError("result.json is missing; the gate record cannot be used.")
+    if not (out / "manifest.json").is_file():
+        raise ConfigurationError("manifest.json is missing; the gate record cannot be used.")
+    if not (out / "commitment.json").is_file():
+        raise ConfigurationError("commitment.json is missing; the gate record cannot be used.")
+    if not (out / GATE_MANIFEST_NAME).is_file():
+        raise ConfigurationError("gate-manifest.json is missing; the gate record cannot be used.")
+    if is_precommitment_pilot_run(out):
+        raise ConfigurationError(
+            "this run has no commitment; adopt the recorded precommitment gate rather than using result.json."
+        )
+    pilot_spec = spec if spec is not None else load_pinned_realised_w_pilot_spec()
+    run_info = _read_json(out / "run.json", "run.json")
+    listed = _previous_manifest_shas(out, required=True)
+    for key in ("run.json", "commitment.json"):
+        if key not in listed:
+            raise ConfigurationError(f"manifest.json has no entry for {key}; the gate record cannot be used.")
+        if _sha256_file(out / key) != listed[key]:
+            raise ConfigurationError(f"{key} does not match the run manifest.")
+    stored_result = _read_json(result_file, "result.json")
+    if not isinstance(stored_result, dict):
+        raise ConfigurationError("result.json must hold an object.")
+    body = {k: v for k, v in stored_result.items() if k != "digest"}
+    expected_digest = canonical_digest(body, prefix="jr5_realised_w_pilot_result")
+    if stored_result.get("digest") != expected_digest:
+        raise ConfigurationError("result.json digest does not match its body.")
+    listed_gate = _read_json(out / GATE_MANIFEST_NAME, GATE_MANIFEST_NAME)
+    if listed_gate.get("schema") != GATE_MANIFEST_SCHEMA:
+        raise ConfigurationError("gate-manifest.json has the wrong schema.")
+    if listed_gate.get("result_sha256") != _sha256_file(result_file):
+        raise ConfigurationError("result.json does not match the gate manifest.")
+    if listed_gate.get("result_digest") != stored_result.get("digest"):
+        raise ConfigurationError("result.json digest does not match the gate manifest.")
+    missing = [s for s in pilot_spec.seeds if not _withheld_seed_path(out, s).is_file()]
+    if missing:
+        raise ConfigurationError(f"the run is missing withheld seed files {missing}; the gate record cannot be used.")
+    fits, series = _fits_and_series_from_withheld(out, list(pilot_spec.seeds), listed)
+    digest = verify_withheld_commitment(
+        out,
+        fits,
+        series,
+        run_info,
+        pilot_spec,
+        anchor=anchor,
+        commitments_repo=commitments_repo,
+        commitments_remote=commitments_remote,
+        commitments_branch=commitments_branch,
+        require_remote=require_remote,
+    )
+    if listed_gate.get("commitment") != digest:
+        raise ConfigurationError("gate-manifest.json commitment does not match the anchored digest.")
+    if stored_result.get("commitment") != digest:
+        raise ConfigurationError("result.json commitment does not match the anchored digest.")
+    # Recompute the decision from the committed records and require a match.
+    populations = [
+        E1Population(
+            seed=s,
+            log_w=fits[s].get("log_w"),
+            fixed_generation=fits[s].get("fixed_generation"),
+            lost_generation=fits[s].get("lost_generation"),
+            extinct_generation=fits[s].get("population_lost_generation"),
+        )
+        for s in sorted(fits)
+    ]
+    cell, passed = pilot_decision(pilot_spec, populations)
+    recomputed: dict[str, Any] = {
+        "schema": RESULT_SCHEMA,
+        "constants_sha256": pilot_spec.gate.constants_sha256,
+        "prereg_plan_digest": pilot_spec.gate.prereg_manifest_sha256,
+        "design_digest": run_info.get("design_digest"),
+        "fit_sha256": run_info.get("fit_sha256"),
+        "cell": cell.to_record(),
+        "pilot_passed": passed,
+        "on_fail": pilot_spec.on_fail,
+        "max_reruns_after_fix": pilot_spec.max_reruns_after_fix,
+        "confirmatory": False,
+        "enters_claims": False,
+        "commitment": digest,
+    }
+    recomputed["digest"] = canonical_digest(
+        {k: v for k, v in recomputed.items() if k != "digest"}, prefix="jr5_realised_w_pilot_result"
+    )
+    if stored_result.get("digest") != recomputed["digest"] or stored_result.get("pilot_passed") is not passed:
+        raise ConfigurationError("result.json does not match a recomputation from the committed records.")
+    return stored_result
+
+
+def official_pilot_run_count(root: str | Path | None = None) -> int:
+    """How many official 13201-13240 completions the pinned checkout (and optional root) declare.
+
+    The pinned checkout is always included. A caller-supplied tree cannot
+    hide the first official run by omitting DEVIATIONS.md or run.json.
+    """
+
+    declared = _official_pilot_run_count_at(PINNED_CHECKOUT_ROOT)
+    if root is not None:
+        declared = max(declared, _official_pilot_run_count_at(Path(root)))
+    return declared
+
+
+def _official_pilot_run_count_at(base: Path) -> int:
+    declared = 0
+    log_path = base / DEVIATIONS_RELPATH
+    if log_path.is_file():
+        for entry in deviations_log_entries(read_deviations_log(log_path)):
+            for line in entry.splitlines():
+                if not line.startswith("- Pilot seeds run before this entry:"):
+                    continue
+                rest = line.split(":", 1)[1].strip()
+                if rest.lower().startswith("none"):
+                    continue
+                if rest.startswith("13201-13240"):
+                    if "twice" in rest or "a second" in rest:
+                        declared = max(declared, 2)
+                    else:
+                        declared = max(declared, 1)
+    for run_json in base.glob("runs/jr5-realised-w-pilot*/run.json"):
+        try:
+            data = json.loads(run_json.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if data.get("seeds") == list(range(OFFICIAL_PILOT_BLOCK[0], OFFICIAL_PILOT_BLOCK[1] + 1)):
+            declared = max(declared, 1)
+    return declared
+
+
+def engine_defect_entry_names_test(root: str | Path | None, test_id: str) -> bool:
+    """True if a post-pilot DEVIATIONS entry names the exact pytest node id and records pre-fail / post-pass shas."""
+
+    return official_engine_defect_entry(root, test_id) is not None
+
+
+def require_official_pilot_attempt(
+    root: str | Path | None,
+    seeds: Sequence[int],
+    *,
+    rerun_after_fix: str | None,
+    tester_approval: str | None,
+) -> None:
+    """Refuse a second official 13201-13240 run without a defect entry, and a third always.
+
+    Any overlap with the official block is guarded, including a partial block.
+    The attempt count always includes the pinned checkout, so a stripped
+    ``root`` cannot reset it. The defect entry must be dated after the
+    official pilot, name the exact pytest node id, and record a fail sha
+    before the fix and a pass sha after it. The tester approval must be a
+    40-hex commit or a path to an existing file.
+    """
+
+    if not official_overlap(list(seeds)):
+        return
+    if active_v2_lock() is not None:
+        # The v2 pilot has one attempt; a rerun needs its own reviewed v2 rule.
+        if rerun_after_fix or tester_approval:
+            raise ConfigurationError("the v2 realised-w pilot has no rerun path; a second attempt is refused.")
+        return
+    if e1_instrument_failure_recorded(root):
+        raise ConfigurationError(
+            "E1 is recorded as an instrument failure (DEVIATIONS 2026-12-05); "
+            "no official 13201-13240 run is started and there is no same-seed rerun."
+        )
+    count = official_pilot_run_count(root)
+    if count >= 2:
+        raise ConfigurationError("the official realised-w pilot has already been run twice; a third run is refused.")
+    if count >= 1:
+        if not rerun_after_fix:
+            raise ConfigurationError(
+                "a second official pilot run needs --rerun-after-fix <engine test id> (PREREG section 7)."
+            )
+        if not tester_approval:
+            raise ConfigurationError(
+                "a second official pilot run needs --tester-approved-diagnosis <40-hex commit or reviewable file>."
+            )
+        entry = official_engine_defect_entry(root, rerun_after_fix)
+        if entry is None:
+            raise ConfigurationError(
+                "DEVIATIONS.md has no post-pilot engine-defect entry naming that exact test id "
+                "with a pre-fix fail sha and a post-fix pass sha; the second run is refused."
+            )
+        check_tester_approval(tester_approval, test_id=rerun_after_fix, entry=entry)
+
+
+def _write_seed(
+    out: Path,
+    seed: int,
+    index: int,
+    of: int,
+    pilot_spec: RealisedWPilotSpec,
+    run_design: PopulationDesign,
+    run_n: int,
+    run_t: int,
+    fit_module: ModuleType,
+    mode: str,
+    progress: _Progress,
+) -> tuple[dict[str, Any], int]:
+    """Run one seed and write its public and withheld files atomically; return (fit row, rows written).
+
+    Each seed's files depend on that seed alone, so seeds may run in any order or in parallel
+    without changing a byte (``_run_seeds_parallel``).
+    """
+
+    final = _public_seed_path(out, seed)
+    withheld_final = _withheld_seed_path(out, seed)
+    partial = final.with_name(final.name + ".partial")
+    withheld_partial = withheld_final.with_name(withheld_final.name + ".partial")
+    if partial.exists() or withheld_partial.exists():
+        killed = 1
+        while final.with_name(f"{final.name}.killed-{killed}").exists():
+            killed += 1
+        if partial.exists():
+            partial.rename(final.with_name(f"{final.name}.killed-{killed}"))
+        if withheld_partial.exists():
+            withheld_partial.rename(withheld_final.with_name(f"{withheld_final.name}.killed-{killed}"))
+        progress.write("seed_rerun_same_seed", seed=seed, killed_copy=killed)
+    progress.write("seed_start", seed=seed, index=index, of=of)
+    rows_written = 0
+    if mode == MODE_PILOT:
+        withheld_partial.parent.mkdir(parents=True, exist_ok=True)
+        os.chmod(withheld_partial.parent, 0o700)
+        wfd = os.open(withheld_partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        wfh_cm = os.fdopen(wfd, "w", encoding="utf-8")
+    else:
+        wfh_cm = None
+    with partial.open("w", encoding="utf-8") as fh:
+        wfh = wfh_cm.__enter__() if wfh_cm is not None else None
+
+        def on_row(
+            row: dict[str, Any],
+            checked: list[str],
+            _fh: io.TextIOBase = fh,
+            _wfh: io.TextIOBase | None = wfh,
+        ) -> None:
+            nonlocal rows_written
+            if _wfh is not None:
+                _wfh.write(_line(row))
+                _wfh.flush()
+            _fh.write(_line(disk_row(row, mode)))
+            _fh.flush()
+            rows_written += 1
+            shown: dict[str, Any] = {"seed": seed, "generation": row["generation"]}
+            event = "generation" if row["kind"] == "generation" else "population_lost"
+            progress.write(event, invariants_ok=checked, **shown)
+
+        try:
+            _rows, fit_row = _run_seed(pilot_spec, run_design, seed, run_n, run_t, fit_module, on_row, mode)
+            public_fit = public_fit_row(fit_row, mode)
+            if wfh is not None:
+                wfh.write(_line(fit_row))
+                wfh.flush()
+                os.fsync(wfh.fileno())
+            fh.write(_line(public_fit))
+            fh.flush()
+            os.fsync(fh.fileno())
+            rows_written += 1
+        finally:
+            if wfh_cm is not None:
+                wfh_cm.__exit__(None, None, None)
+    if mode == MODE_PILOT:
+        os.chmod(withheld_partial, 0o600)
+        os.replace(withheld_partial, withheld_final)
+        os.chmod(withheld_final, 0o600)
+        _fsync_dir(withheld_final.parent)
+    os.replace(partial, final)
+    _fsync_dir(final.parent)
+    return fit_row, rows_written
+
+
+def _pool_seed(job: tuple[Any, ...]) -> int:
+    """Worker entry: run one seed in a fresh process under the caller's v2 lock scope (if any)."""
+
+    out, seed, index, of, spec, design, host_n, horizon, base, mode, log_path, lock = job
+    fit_module, _sha = load_fit(spec, base)
+    progress = _Progress(Path(log_path))
+    if lock is None:
+        _write_seed(Path(out), seed, index, of, spec, design, host_n, horizon, fit_module, mode, progress)
+    else:
+        from codontrace.campaigns.jr5_v2_lock import v2_lock_scope
+
+        with v2_lock_scope(lock):
+            _write_seed(Path(out), seed, index, of, spec, design, host_n, horizon, fit_module, mode, progress)
+    return int(seed)
+
+
+def _run_seeds_parallel(
+    out: Path,
+    run_seeds: Sequence[int],
+    spec: RealisedWPilotSpec,
+    design: PopulationDesign,
+    host_n: int,
+    horizon: int,
+    base: Path,
+    mode: str,
+    progress: _Progress,
+    workers: int,
+) -> None:
+    """Write the files of every seed that has none, in up to ``workers`` spawned processes.
+
+    The serial loop that follows finds every file, re-verifies it from its rows and builds
+    the fits in seed order, so nothing downstream depends on completion order. The first
+    failure cancels the rest and is raised.
+    """
+
+    import multiprocessing
+    from concurrent.futures import FIRST_EXCEPTION, ProcessPoolExecutor, wait
+
+    todo = [
+        (index, seed)
+        for index, seed in enumerate(run_seeds)
+        if not _withheld_seed_path(out, seed).exists() and not _public_seed_path(out, seed).exists()
+    ]
+    if len(todo) < 2:
+        return
+    lock = active_v2_lock()
+    progress.write("parallel_start", seeds=len(todo), workers=min(workers, len(todo)))
+    jobs = [
+        (
+            str(out),
+            seed,
+            index,
+            len(run_seeds),
+            spec,
+            design,
+            host_n,
+            horizon,
+            str(base),
+            mode,
+            str(progress.path),
+            lock,
+        )
+        for index, seed in todo
+    ]
+    with ProcessPoolExecutor(
+        max_workers=min(workers, len(todo)), mp_context=multiprocessing.get_context("spawn")
+    ) as pool:
+        pending = {pool.submit(_pool_seed, job) for job in jobs}
+        while pending:
+            done, pending = wait(pending, return_when=FIRST_EXCEPTION)
+            for fut in done:
+                exc = fut.exception()
+                if exc is not None:
+                    for other in pending:
+                        other.cancel()
+                    raise exc
 
 
 def run_pilot(
@@ -1542,14 +2995,29 @@ def run_pilot(
     horizon: int | None = None,
     root: str | Path | None = None,
     spec: RealisedWPilotSpec | None = None,
+    anchor: str | Path | None = None,
+    rerun_after_fix: str | None = None,
+    tester_approved_diagnosis: str | None = None,
+    commitments_repo: str | Path | None = None,
+    commitments_remote: str | None = None,
+    commitments_branch: str = COMMITMENTS_BRANCH,
+    pinned_code_sha: str | None = None,
+    workers: int = 1,
 ) -> dict[str, Any]:
     """Run (or resume) the pilot or a smoke run; return the run summary.
+
+    ``workers`` > 1 (pilot mode only) runs the seeds that have no file yet in
+    that many processes; each seed's files depend on that seed alone, and the
+    gate, the commitment and the manifest are then built in seed order from
+    the kept files exactly as in a serial run, so the body digest is the same.
 
     Pilot mode: ``seeds`` default to the whole registered block,
     ``host_n``/``horizon`` must be left at the registered values and the
     design is ``PILOT_POPULATION_DESIGN`` (refused while None, and unless the
     verified deviations log names its digest in a pre-pilot entry). The
-    decision is written only when every seed of the block is complete. Smoke
+    decision is written only when every seed of the block is complete; a
+    population extinct before the horizon is an exclusion counted toward the
+    cap. Smoke
     mode: an explicit design, seeds outside every registered and sealed
     block and a host N below the pilot's; blind (no w estimate is written);
     no decision.
@@ -1561,15 +3029,24 @@ def run_pilot(
     if mode == MODE_PILOT:
         if design is not None or host_n is not None or horizon is not None:
             raise ConfigurationError("pilot mode takes no design, host N or horizon override.")
-        if PILOT_POPULATION_DESIGN is None:
+        if active_v2_lock() is not None:
+            pilot_spec = v2_realised_w_pilot_spec(pilot_spec)
+        chosen_design = pilot_design()
+        if chosen_design is None:
             raise ConfigurationError(
                 "the pilot population design is not decided (PILOT_POPULATION_DESIGN is None); no pilot seed runs."
             )
-        run_design = PILOT_POPULATION_DESIGN
-        pinned, _heading = verified_pilot_design_digest(base)
+        run_design = chosen_design
+        if v2_pilot_lock(pilot_spec) is not None:
+            pinned, _heading = verified_v2_pilot_design_digest(base)
+        else:
+            pinned, _heading = verified_pilot_design_digest(base)
         if pinned != run_design.digest():
             raise ConfigurationError("the pilot population design is not the one the DEVIATIONS.md entry pins.")
         run_seeds = check_pilot_seeds(pilot_spec, list(pilot_spec.seeds) if seeds is None else seeds)
+        require_official_pilot_attempt(
+            base, run_seeds, rerun_after_fix=rerun_after_fix, tester_approval=tester_approved_diagnosis
+        )
         run_n, run_t = pilot_spec.host_n, pilot_spec.horizon
     elif mode == MODE_SMOKE:
         if design is None or seeds is None or host_n is None:
@@ -1590,7 +3067,7 @@ def run_pilot(
     run_info: dict[str, Any] = {
         "schema": RUN_SCHEMA,
         "mode": mode,
-        "blinded": mode != MODE_PILOT,
+        "blinded": True,
         "seeds": list(run_seeds),
         "host_n": run_n,
         "horizon": run_t,
@@ -1601,9 +3078,29 @@ def run_pilot(
         "git_head": _git_head(base),
         "python": platform.python_version(),
         "numpy": str(np.__version__),
+        "attempt": (
+            (official_pilot_run_count(base) + 1)
+            if official_overlap(list(run_seeds)) and v2_pilot_lock(pilot_spec) is None
+            else 1
+        ),
+        "pinned_code_sha": pinned_code_sha or _git_head(base),
     }
+    if mode == MODE_PILOT and rerun_after_fix:
+        run_info["rerun_after_fix"] = rerun_after_fix
+        run_info["tester_approval"] = tester_approved_diagnosis
+    if official_overlap(list(run_seeds)):
+        if not _SHA40.match(str(run_info["pinned_code_sha"] or "")):
+            raise ConfigurationError("an official pilot must bind the commitment to a 40-hex pinned code sha.")
+        if pinned_code_sha is None or pinned_code_sha != run_info["git_head"]:
+            raise ConfigurationError("an official pilot needs --pinned-code-sha equal to the checkout HEAD.")
+        if mode == MODE_PILOT and not commitments_remote:
+            raise ConfigurationError("an official pilot must push the commitment to jr5/commitments at commit time.")
     out.mkdir(parents=True, exist_ok=True)
     (out / "seeds").mkdir(exist_ok=True)
+    withheld_dir = out / WITHHELD_DIRNAME
+    withheld_dir.mkdir(exist_ok=True)
+    if mode == MODE_PILOT:
+        os.chmod(withheld_dir, 0o700)
     run_path = out / "run.json"
     progress = _Progress(out / "progress.log")
     soft_k = run_design.soft_k(run_n)
@@ -1631,77 +3128,55 @@ def run_pilot(
     fits: dict[int, dict[str, Any]] = {}
     durations: list[float] = []
     try:
+        if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
+            raise ConfigurationError("workers must be a positive integer.")
+        if workers > 1 and mode == MODE_PILOT:
+            _run_seeds_parallel(out, run_seeds, pilot_spec, run_design, run_n, run_t, base, mode, progress, workers)
         for index, seed in enumerate(run_seeds):
-            final = out / "seeds" / f"seed-{seed}.jsonl"
-            if final.exists():
+            final = _public_seed_path(out, seed)
+            withheld_final = _withheld_seed_path(out, seed)
+            if withheld_final.exists() or final.exists():
                 fits[seed] = _verify_kept_seed(
-                    final,
+                    withheld_final if mode == MODE_PILOT else final,
                     seed,
                     pilot_spec,
                     soft_k,
                     run_t,
                     fit_module,
                     mode,
-                    listed.get(f"seeds/{final.name}"),
+                    listed.get(
+                        f"{WITHHELD_DIRNAME}/{withheld_final.name}" if mode == MODE_PILOT else f"seeds/{final.name}"
+                    ),
                     host_n=run_n,
                     design=run_design,
                 )
-                progress.write("seed_kept", seed=seed, sha256=_sha256_file(final))
+                progress.write(
+                    "seed_kept", seed=seed, sha256=_sha256_file(withheld_final if withheld_final.exists() else final)
+                )
                 continue
-            partial = final.with_name(final.name + ".partial")
-            if partial.exists():
-                killed = 1
-                while final.with_name(f"{final.name}.killed-{killed}").exists():
-                    killed += 1
-                partial.rename(final.with_name(f"{final.name}.killed-{killed}"))
-                progress.write("seed_rerun_same_seed", seed=seed, killed_copy=killed)
             started = time.monotonic()
-            progress.write("seed_start", seed=seed, index=index, of=len(run_seeds))
-            rows_written = 0
-            with partial.open("w", encoding="utf-8") as fh:
-
-                def on_row(row: dict[str, Any], checked: list[str], _fh: io.TextIOBase = fh) -> None:
-                    nonlocal rows_written
-                    _fh.write(_line(disk_row(row, mode)))
-                    _fh.flush()
-                    rows_written += 1
-                    shown: dict[str, Any] = {"seed": seed, "generation": row["generation"]}
-                    if mode == MODE_PILOT:
-                        shown["births"] = row["births"]
-                        if row["kind"] == "generation":
-                            shown.update(census=row["census"], asexual=row["asexual"])
-                    event = "generation" if row["kind"] == "generation" else "population_lost"
-                    progress.write(event, invariants_ok=checked, **shown)
-
-                _rows, fit_row = _run_seed(pilot_spec, run_design, seed, run_n, run_t, fit_module, on_row, mode)
-                fh.write(_line(fit_row))
-                fh.flush()
-                os.fsync(fh.fileno())
-                rows_written += 1
-            os.replace(partial, final)
-            _fsync_dir(final.parent)
+            fit_row, rows_written = _write_seed(
+                out, seed, index, len(run_seeds), pilot_spec, run_design, run_n, run_t, fit_module, mode, progress
+            )
             fits[seed] = fit_row
             elapsed = time.monotonic() - started
             durations.append(elapsed)
-            remaining = sum(1 for s in run_seeds[index + 1 :] if not (out / "seeds" / f"seed-{s}.jsonl").exists())
+            remaining = sum(1 for s in run_seeds[index + 1 :] if not _withheld_seed_path(out, s).exists())
             end_fields: dict[str, Any] = {
                 "seed": seed,
                 "rows_written": rows_written,
                 "seconds": round(elapsed, 3),
-                "population_lost_generation": fit_row["population_lost_generation"],
                 "eta_seconds": round(remaining * (sum(durations) / len(durations)), 1),
                 "sha256": _sha256_file(final),
             }
-            if mode == MODE_PILOT:
-                end_fields.update(
-                    converged=fit_row["converged"],
-                    log_w=fit_row["log_w"],
-                    fixed_generation=fit_row["fixed_generation"],
-                    lost_generation=fit_row["lost_generation"],
-                )
             progress.write("seed_end", **end_fields)
     except Exception as exc:
-        progress.write("failed", error=f"{type(exc).__name__}: {exc}", traceback=traceback.format_exc())
+        private = out / PRIVATE_LOG_NAME
+        with private.open("a", encoding="utf-8") as pfh:
+            pfh.write(f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}\n")
+            pfh.flush()
+            os.fsync(pfh.fileno())
+        progress.write("failed", error=type(exc).__name__)
         for partial in sorted((out / "seeds").glob("*.partial")):
             stem = partial.name.removesuffix(".partial")
             failed = 1
@@ -1715,44 +3190,59 @@ def run_pilot(
     lost_populations = sorted(s for s, f in fits.items() if f["population_lost_generation"] is not None)
     if lost_populations:
         summary["populations_lost"] = len(lost_populations)
-    if mode == MODE_PILOT and set(fits) == set(pilot_spec.seeds) and lost_populations:
-        # A lost population is not a fit input, and the E1 cell rule needs
-        # every seed of the block; the prereg names no rule for this case.
-        progress.write("no_decision", reason="populations lost before the horizon", seeds=lost_populations)
-    elif mode == MODE_PILOT and set(fits) == set(pilot_spec.seeds):
-        populations = [
-            E1Population(
-                seed=s,
-                log_w=fits[s]["log_w"],
-                fixed_generation=fits[s]["fixed_generation"],
-                lost_generation=fits[s]["lost_generation"],
+    # The readable gate is not computed here. Pilot mode writes only a
+    # commitment of the withheld fit records; write_pilot_gate checks it and
+    # then writes result.json.
+    if mode == MODE_PILOT and fits:
+        series = {
+            seed: _series_from_rows(
+                [
+                    json.loads(line)
+                    for line in _withheld_seed_path(out, seed).read_text(encoding="utf-8").splitlines()[:-1]
+                ]
             )
-            for s in sorted(fits)
-        ]
-        cell, passed = pilot_decision(pilot_spec, populations)
-        result: dict[str, Any] = {
-            "schema": RESULT_SCHEMA,
-            "constants_sha256": pilot_spec.gate.constants_sha256,
-            "prereg_plan_digest": pilot_spec.gate.prereg_manifest_sha256,
-            "design_digest": run_design.digest(),
-            "fit_sha256": fit_sha,
-            "cell": cell.to_record(),
-            "pilot_passed": passed,
-            "on_fail": pilot_spec.on_fail,
-            "max_reruns_after_fix": pilot_spec.max_reruns_after_fix,
-            "confirmatory": False,
-            "enters_claims": False,
+            for seed in fits
         }
-        result["digest"] = canonical_digest(result, prefix="jr5_realised_w_pilot_result")
-        _atomic_write(out / "result.json", _json_bytes(result))
-        summary.update(decision_written=True, pilot_passed=passed, ratio_ci90=cell.ratio_ci90())
-        progress.write(
-            "decision",
-            pilot_passed=passed,
-            ratio_ci90=cell.ratio_ci90(),
-            excluded=len(cell.excluded_seeds),
-            cap_exceeded=cell.exclusion_cap_exceeded,
-        )
+        commitment = write_withheld_commitment(out, fits, series, run_info, pilot_spec)
+        summary["commitment"] = commitment["digest"]
+        official = bool(official_overlap(list(run_seeds)))
+        tip = None
+        rel = None
+        if official:
+            if not commitments_remote:
+                raise ConfigurationError(
+                    "an official pilot must push the commitment to jr5/commitments at commit time."
+                )
+            if anchor is None:
+                raise ConfigurationError("an official pilot needs an external commitment sidecar path.")
+            repo = commitments_repo if commitments_repo is not None else base
+            recorded = record_and_push(
+                repo,
+                block=commitments_block(run_info, pilot_spec),
+                attempt=int(run_info["attempt"]),
+                digest=commitment["digest"],
+                pinned_code_sha=str(run_info["pinned_code_sha"]),
+                remote=commitments_remote,
+                branch=commitments_branch,
+            )
+            tip = recorded["commit"]
+            rel = recorded["rel"]
+            summary["commitments_tip"] = tip
+            summary["commitments_rel"] = rel
+        if anchor is not None:
+            _write_anchor_sidecar(
+                anchor,
+                commitment["digest"],
+                run=str(out),
+                git_head=run_info.get("git_head"),
+                attempt=run_info.get("attempt"),
+                pinned_code_sha=run_info.get("pinned_code_sha"),
+                block=list(commitments_block(run_info, pilot_spec)),
+                commitments_tip=tip,
+                commitments_rel=rel,
+            )
+            summary["anchor"] = str(Path(anchor))
+        progress.write("committed", seeds=len(fits), digest=commitment["digest"], commitments_tip=tip)
     body_digest = _manifest(out, run_info)["body_digest"]
     progress.write("done", seeds_done=len(fits), body_digest=body_digest)
     # Written after the last progress line, so every listed sha256 is final.
@@ -1801,6 +3291,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--horizon", type=int, help="smoke only")
     parser.add_argument("--design-json", help="smoke only: a PopulationDesign as JSON")
     parser.add_argument("--root", help="repository root (default: this checkout)")
+    parser.add_argument("--anchor", help="external path for the commitment digest (required for an official pilot)")
+    parser.add_argument("--rerun-after-fix", default=None, help="engine test id named in a DEVIATIONS defect entry")
+    parser.add_argument(
+        "--tester-approved-diagnosis", default=None, help="tester approval: 40-hex commit or path to a reviewable file"
+    )
+    parser.add_argument("--commitments-repo", default=None, help="git checkout that can fetch and push jr5/commitments")
+    parser.add_argument("--commitments-remote", default=None, help="remote name that holds jr5/commitments")
+    parser.add_argument("--commitments-branch", default=COMMITMENTS_BRANCH)
+    parser.add_argument("--pinned-code-sha", default=None, help="40-hex sha the official commitment is bound to")
     parser.add_argument("--dry-run", action="store_true", help="print the configuration and checks, write nothing")
     args = parser.parse_args(argv)
     try:
@@ -1808,6 +3307,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ConfigurationError as exc:
         sys.stderr.write(f"refused: {exc}\n")
         return 2
+    except Exception as exc:
+        if args.mode == MODE_PILOT:
+            try:
+                private = Path(args.out) / PRIVATE_LOG_NAME
+                private.parent.mkdir(parents=True, exist_ok=True)
+                with private.open("a", encoding="utf-8") as pfh:
+                    pfh.write(f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}\n")
+                    pfh.flush()
+                    os.fsync(pfh.fileno())
+            except OSError:
+                pass
+            sys.stderr.write(f"{type(exc).__name__}: see private.log\n")
+            return 2
+        raise
 
 
 def _main(args: argparse.Namespace) -> int:
@@ -1856,6 +3369,13 @@ def _main(args: argparse.Namespace) -> int:
         horizon=args.horizon,
         root=args.root,
         spec=spec,
+        anchor=args.anchor,
+        rerun_after_fix=args.rerun_after_fix,
+        tester_approved_diagnosis=args.tester_approved_diagnosis,
+        commitments_repo=args.commitments_repo,
+        commitments_remote=args.commitments_remote,
+        commitments_branch=args.commitments_branch,
+        pinned_code_sha=args.pinned_code_sha,
     )
     sys.stdout.write(json.dumps(summary, sort_keys=True) + "\n")
     return 0

@@ -39,7 +39,7 @@ import hashlib
 import json
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from codontrace._types import JsonValue
@@ -69,6 +69,7 @@ __all__ = [
     "E1Population",
     "evaluate_e1_cell",
     "evaluate_e1_gate",
+    "v2_e1_seed_split",
     "evaluate_e1_pilot_cell",
     "load_e1_gate_spec",
 ]
@@ -149,9 +150,7 @@ class E1GateSpec:
             raise ConfigurationError("constants_sha256 is not the code-pinned constants sha256.")
 
     @classmethod
-    def from_prereg_constants(
-        cls, raw: bytes, *, record_raw: bytes, deviations_text: str | None = None
-    ) -> E1GateSpec:
+    def from_prereg_constants(cls, raw: bytes, *, record_raw: bytes, deviations_text: str | None = None) -> E1GateSpec:
         """Verify the locked plan digest and hash the exact constants bytes parsed.
 
         A mapping and a caller-supplied digest cannot establish provenance.
@@ -359,18 +358,27 @@ class E1Population:
     """One population (one seed) of an E1 cell.
 
     ``log_w`` may be ``None`` or non-finite only for a population that the
-    early-fixation rule excludes; the cell check refuses it otherwise.
+    early-fixation rule or the extinction rule excludes; the cell check
+    refuses it otherwise.
+
+    ``extinct_generation`` is the generation at which the whole population
+    died out before the horizon T (no organism left), as opposed to
+    ``lost_generation``, the generation at which the asexual line was lost
+    from a living population. Extinction before T is an exclusion that
+    counts toward the exclusion cap (DEVIATIONS.md entry of 2026-11-28
+    on extinction before T, decided before the pilot gate was computed).
     """
 
     seed: int
     log_w: float | None = None
     fixed_generation: int | None = None
     lost_generation: int | None = None
+    extinct_generation: int | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.seed, bool) or not isinstance(self.seed, int):
             raise ConfigurationError("seed must be an integer.")
-        for name in ("fixed_generation", "lost_generation"):
+        for name in ("fixed_generation", "lost_generation", "extinct_generation"):
             value = getattr(self, name)
             if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 0):
                 raise ConfigurationError(f"{name} must be a non-negative integer.")
@@ -394,6 +402,7 @@ class E1CellResult:
     tost: OneSampleTOSTResult | None
     exclusion_interval: tuple[float, float] | None
     log_must_exclude: float
+    extinct_seeds: tuple[int, ...] = ()
 
     @property
     def equivalent(self) -> bool:
@@ -417,7 +426,7 @@ class E1CellResult:
         return None if self.exclusion_interval is None else [ratio_scale_end(x) for x in self.exclusion_interval]
 
     def to_record(self) -> dict[str, JsonValue]:
-        return {
+        record: dict[str, JsonValue] = {
             "sex_ratio": self.sex_ratio,
             "host_n": self.host_n,
             "gated": self.gated,
@@ -438,6 +447,11 @@ class E1CellResult:
             "excludes_null": self.excludes_null,
             "passed": self.passed,
         }
+        if self.extinct_seeds:
+            # Only cells that hold an extinct population carry the key, so
+            # every record without one (every E1 record) is unchanged.
+            record["extinct_seeds"] = list(self.extinct_seeds)
+        return record
 
 
 def evaluate_e1_cell(
@@ -498,8 +512,15 @@ def _evaluate_cell(
         raise ConfigurationError(
             f"cell m={sex_ratio}, N={host_n} must hold exactly seeds {expected.start}-{expected.stop - 1}."
         )
+    # Exclusions: early fixation (PREREG section 3) and extinction of the
+    # whole population before the horizon (DEVIATIONS.md, 2026-11-28). Both
+    # count toward the same exclusion cap; above the cap the cell fails.
+    extinct = tuple(p.seed for p in pops if p.extinct_generation is not None)
     excluded = tuple(
-        p.seed for p in pops if p.fixed_generation is not None and p.fixed_generation < spec.early_fixation_generation
+        p.seed
+        for p in pops
+        if p.extinct_generation is not None
+        or (p.fixed_generation is not None and p.fixed_generation < spec.early_fixation_generation)
     )
     used: list[float] = []
     for p in pops:
@@ -530,6 +551,7 @@ def _evaluate_cell(
         tost=tost,
         exclusion_interval=interval,
         log_must_exclude=math.log(spec.must_exclude),
+        extinct_seeds=extinct,
     )
 
 
@@ -590,18 +612,36 @@ class E1GateResult:
         return body
 
 
+def v2_e1_seed_split() -> tuple[tuple[float, int, int], ...]:
+    """The v2 E1 seeds (PREREG_V2 section 5): m = 0.5 on the first 40 of 14101-14180, m = 0.25 on the last 40."""
+
+    from codontrace.campaigns.jr5_v2 import V2_SEED_BLOCKS
+
+    first, last = V2_SEED_BLOCKS["e1_calibration"]
+    half = (last - first + 1) // 2
+    return ((0.5, first, first + half - 1), (0.25, first + half, last))
+
+
 def evaluate_e1_gate(
     spec: E1GateSpec,
     cells: Mapping[tuple[float, int], Sequence[E1Population]],
+    *,
+    v2: bool = False,
 ) -> E1GateResult:
     """Evaluate every cell keyed by (sex ratio, host N).
 
     Every sex ratio by reported host N cell must be present, even when it
     does not gate. Cells at other preregistered host N are evaluated and reported; they do
     not gate, but their exclusion cap counts toward ``instrument_failure``.
+
+    ``v2`` True accepts only the verified settings with the v2 seed split
+    (every other number is the v1 one, PREREG_V2 gap 1).
     """
 
-    if spec != load_e1_gate_spec():
+    verified = load_e1_gate_spec()
+    if v2:
+        verified = replace(verified, seed_split=v2_e1_seed_split())
+    if spec != verified:
         raise ConfigurationError("gate spec does not match the verified prereg settings.")
     expected = {(m, n) for m in spec.sex_ratios for n in spec.host_n_reported}
     actual = set(cells)

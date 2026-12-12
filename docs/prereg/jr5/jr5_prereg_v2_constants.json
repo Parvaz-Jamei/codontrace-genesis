@@ -1,0 +1,46 @@
+{
+  "schema": "jr5_prereg_v2_constants_draft",
+  "status": "draft_not_locked",
+  "inherits": "docs/prereg/jr5/jr5_prereg_constants.json",
+  "seeds": {
+    "reserved_range": [14000, 14999],
+    "confirmatory_block": [14001, 14060],
+    "e1_calibration_block": [14101, 14180],
+    "realised_w_pilot_block": [14201, 14240],
+    "horizon_pilot_block": [14901, 14930],
+    "refused_on_every_jr5_boot_path_until": "v2_lock_and_reviewed_v2_runner"
+  },
+  "founder": {
+    "program": "111111000000000",
+    "all_host_arms": true,
+    "boot_check": "homozygous_pairs_0_1_and_2_3_same_prefix_copy_self_executed",
+    "executed_tokens": 2
+  },
+  "e1_auxiliary_checks": {
+    "a1": "every_non_male_recruit_executes_copy_self",
+    "a2": "every_mother_bears_exactly_brood_size",
+    "a3": "if_a_male_is_alive_at_step_start_every_hermaphrodite_and_every_asexual_bears",
+    "a3_threshold": "pairing_success_exactly_1",
+    "on_violation": "stop_run_instrument_failure"
+  },
+  "migration_on": {
+    "decision": "OD-V2-1_provisional_option_A",
+    "side": "host",
+    "migrants_per_generation": 1,
+    "source": "frozen_founder_pool",
+    "timing": "after_census_before_contact",
+    "into_extinct": false,
+    "rng_namespace": "jr5-migration",
+    "atp_source": "source:jr5_migration",
+    "immigrant_runtime_atp": "birth_atp",
+    "default": "off"
+  },
+  "e2_extinction": {
+    "decision": "OD-V2-2_provisional",
+    "extinct_seed": "exclusion",
+    "cap_fraction": "gate_e1.exclusion_cap_fraction",
+    "on_exceed_cap": "instrument_fail",
+    "paired_contrast": "seeds_surviving_in_both_arms",
+    "report": ["extinction_counts", "e5_contrast", "sensitivity_extinct_as_0_and_as_1"]
+  }
+}

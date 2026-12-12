@@ -772,6 +772,118 @@ def test_python_tree_fingerprint_is_empty_for_a_missing_directory(tmp_path: Path
     assert replay_integrity._python_tree_fingerprint(tmp_path / "absent") == ()
 
 
+def test_python_tree_fingerprint_does_not_walk_a_missing_directory(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A missing root returns before any directory walk.
+
+    Basis: L5 L7 (tester review of dc44cd3/80b2c6a). The empty-stamp test
+    above passes even without the ``is_dir`` guard, because ``rglob`` on a
+    missing directory yields nothing; it pins the result but not the
+    guard. Background: a guard clause that returns early for a missing
+    input is the usual way to make a function's behaviour independent of
+    library edge cases (here, how a directory walk treats a missing path
+    in a given Python version). Spying on the walk is the standard way to
+    test that an early return happens.
+
+    Expected: with ``Path.rglob`` replaced by a function that records the
+    call and raises, ``_python_tree_fingerprint(tmp_path / "absent")`` is
+    exactly ``()`` and ``rglob`` was never called. For an existing
+    directory the same spy is called once (control).
+
+    Result analysis (after running): passes on the shipped code. With the
+    ``is_dir`` guard removed the spy is reached and raises, so the test
+    fails; that mutant (N8 in the tester's table) is killed.
+    """
+
+    calls: list[str] = []
+
+    def _spy(self: Path, pattern: str) -> object:
+        calls.append(str(self))
+        raise AssertionError("rglob reached for " + str(self))
+
+    monkeypatch.setattr(Path, "rglob", _spy)
+    assert replay_integrity._python_tree_fingerprint(tmp_path / "absent") == ()
+    assert calls == []
+    present = tmp_path / "present"
+    present.mkdir()
+    with pytest.raises(AssertionError, match="rglob reached"):
+        replay_integrity._python_tree_fingerprint(present)
+    assert calls == [str(present)]
+
+
+def test_digest_scan_sees_a_rename_of_an_unchanged_file(tmp_path: Path) -> None:
+    """Renaming a source file with identical bytes is a cache miss.
+
+    Basis: L5 L1 (tester review of dc44cd3/80b2c6a, mutant N3). If the
+    relative path were dropped from the stamp, a rename (same bytes, same
+    length, same digest) would leave the stamp unchanged and the scan
+    would return the old module name. Background: content-addressed caches
+    key on content alone only when the result does not depend on the
+    name; here the module path is part of the result, so the name must be
+    part of the key.
+
+    Expected: a root with ``a.py`` holding ``ZzSame`` yields
+    ``{"codontrace.a.ZzSame"}``; after renaming it to ``b.py`` the same
+    call yields exactly ``{"codontrace.b.ZzSame"}``. Each stamp entry's
+    digest is 32 hex characters (16 bytes), which pins the digest size.
+
+    Result analysis (after running): passes on the shipped code. Dropping
+    the relpath from the stamp makes the second call return the stale
+    ``a`` name, and a 1-byte digest or a 2-hex truncation fails the length
+    assertion; those mutants (N3, N4, N5) are killed.
+    """
+
+    root = tmp_path / "package_root"
+    root.mkdir()
+    _write_utf8(root / "__init__.py", "")
+    _write_utf8(root / "a.py", _DIGEST_V1)
+    assert public_digest_dataclass_paths(root) == {"codontrace.a.ZzSame"}
+    stamp = replay_integrity._python_tree_fingerprint(root)
+    assert all(len(entry[2]) == 32 for entry in stamp)
+    (root / "a.py").rename(root / "b.py")
+    assert public_digest_dataclass_paths(root) == {"codontrace.b.ZzSame"}
+
+
+def test_digest_scan_sees_a_last_byte_change_in_a_large_file(tmp_path: Path) -> None:
+    """A change in the last byte of an 8 KB source file is a cache miss.
+
+    Basis: L5 L1 (tester review of dc44cd3/80b2c6a, mutant N1b). The other
+    tests use files under 100 bytes, so a stamp that hashed only a prefix
+    (for example the first 4096 bytes) would pass them while missing an
+    edit further in. Background: partial-content hashing is a common
+    speed shortcut in change detectors and is unsafe whenever an edit can
+    fall outside the hashed window; a test must place the edit past any
+    plausible window and keep the length unchanged.
+
+    Expected: a file of a comment line padded past 8192 bytes followed by
+    ``ZzSame`` with field ``digest: str`` yields ``{"codontrace.a.ZzSame"}``.
+    Rewriting it with the same length, changing only the field name in the
+    last line (``digest`` to ``dxgest``), keeps the size equal and makes
+    the same call return an empty set.
+
+    Result analysis (after running): passes on the shipped code. Hashing
+    only the first 4096 bytes leaves the stamp unchanged (same length,
+    same prefix), the cached scan is served, and the test fails; the
+    prefix-hash mutant is killed.
+    """
+
+    root = tmp_path / "package_root"
+    root.mkdir()
+    _write_utf8(root / "__init__.py", "")
+    pad = "# " + "x" * 8200 + "\n"
+    target = root / "a.py"
+    _write_utf8(target, pad + _DIGEST_V1)
+    size = target.stat().st_size
+    assert size > 8192
+    assert public_digest_dataclass_paths(root) == {"codontrace.a.ZzSame"}
+    edited = pad + _DIGEST_V1.replace("digest: str", "dxgest: str")
+    assert edited.endswith("dxgest: str\n")
+    _write_utf8(target, edited)
+    assert target.stat().st_size == size
+    assert public_digest_dataclass_paths(root) == set()
+
+
 def test_python_tree_fingerprint_skips_full_restore_files(tmp_path: Path) -> None:
     """``FULL_RESTORE`` sources are omitted from the stamp and the scan.
 

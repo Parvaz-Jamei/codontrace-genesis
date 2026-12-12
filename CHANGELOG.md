@@ -2,6 +2,110 @@
 
 ## Unreleased
 
+- JR5 PREREG v2 draft (not locked; no v2 seed run): the v2 seed block 14000-14999 is refused on every JR5
+  boot path; opt-in `PopulationDesign.founder_program` (homozygous founder 111 111 000 000 000) with a v2
+  boot check, the v2 record verified from disk before a v2 design boots, run-time checks A1-A3, opt-in host
+  migration (`migrants_per_generation`, frozen founder pool, own RNG fork and ATP source) and a v2-only E2
+  exclusion path (`claimgate/jr5_v2_e2.py`). All default off; v1 designs, digests and verdict unchanged.
+
+- JR5 pilot-gate package, 55ba551 review follow-up: the commitments remote
+  check recognises only `https://host/owner/repo`, `ssh://[user@]host/owner/repo`
+  and `user@host:owner/repo`; a scheme-less `github.com/...` string (a
+  relative local path to git), `./` or absolute paths, `file://` and
+  `http://` are refused. The launcher pin tool's `verify-reviewed` also
+  requires the queue clone's origin (fetch and push URLs) to be REPO_URL.
+  New tests cover the relative-path lookalike (attack4 T5f-h), the origin
+  check, `check_checkout` with another HEAD or a dirty tree, and the resume
+  script's worktree HEAD == pin guard. The research note documents why the
+  P1c, P1e and X9 mutants are equivalent.
+
+- JR5 pilot-gate package, second review follow-up (on b9055d2): the
+  `jr5/commitments` anchor history is add-only (no merges, no later
+  modify/delete/rename, the adding commit touches only that file) and is
+  read at the adding commit; `recorded_tip` is mandatory and must equal
+  that adding commit, and it comes only from the external sidecar the
+  record step writes. The commitments remote must resolve (fetch and push
+  URLs) to github.com/Parvaz-Jamei/codontrace-genesis in its https, ssh or
+  scp form. The official attempt must be the official count plus the
+  pending run, at most 2, with contiguous anchors; attempt 2 needs the
+  engine-defect entry and a tester approval that is a reviewed commit (a
+  strict ancestor of HEAD) adding a `docs/reviews/jr5/` record naming the
+  test and the entry digest, with pre/post commits checked. No 13201-13240
+  attempt runs after the E1 instrument-failure entry. The queue gate and
+  the main launcher pass the commitments repo and remote. An official run
+  binds `pinned_code_sha` to the checkout HEAD, and the resume script
+  checks that the pinned sha is reachable from `origin/main`. CI no longer
+  depends on a full clone for the pin test. A DEVIATIONS addendum records
+  the alternative reading of E1 (NOTE.md M1 and EC-3), the cited blob ids
+  and the deterministic/stochastic value labels. origin/main (with the
+  science-gates cache fix, PR #146) is merged in. Three more cache-stamp
+  tests pin the missing-directory guard, a rename of unchanged bytes and
+  a last-byte change in a file over 8 KB; the stamp notes state the
+  CRLF and kernel-version limits.
+
+- JR5 realised-w pilot: E1 is recorded as an instrument failure (PREREG
+  section 7). There is no same-seed rerun on 13201-13240. A new
+  preregistration on fresh seeds follows. The one-rerun code path remains
+  as a guard but is unused for this official block.
+
+- JR5 pilot-gate package review follow-up: the runner pushes one
+  `jr5/commitments` anchor per (block, attempt) at commit time; the gate
+  compares against the remote (a second anchor or a rewritten history
+  fails). The commitment is bound to the attempt number and the pinned
+  code sha. Design and fit identifiers are compared to the module
+  constants, not to `run.json` itself. Withheld files are mode 0600. The
+  official one-rerun rule requires the exact pytest node id in a
+  post-pilot DEVIATIONS entry with pre-fail and post-pass shas, and a
+  tester approval that is a 40-hex commit or a reviewable file; the guard
+  applies to any seed in 13201-13240. The launcher pin is a reviewed
+  40-hex sha that the resume script checks out. In pilot mode a failure
+  prints only the error class and "see private.log". `--adopt-recorded`
+  uses an equality check and is refused on a run that has a commitment.
+  A non-int seed is refused.
+
+- JR5 pilot-gate package (`jr5/pilot-gate-package`): this branch is the
+  merge of `jr5/pilot-extinction-rule` (868ec96) and `jr5/run-launchers`
+  (bc5769d), plus the withheld-fit commitment work and the review fixes
+  below. It is not a squash of the launcher history onto main.
+
+- JR5 realised-w pilot blinding: in pilot mode the public files
+  (`progress.log`, `seed_end`, `populations.csv`, public seed files) and
+  live failures hold no per-seed `log_w` and no births/census/asexual
+  series. Those values go only to `withheld/`. `run.json` records
+  `blinded=true`. The runner writes a SHA-256 commitment of the withheld
+  records, the run record, the generation series and the pinned analysis
+  specification. The digest is also written to an external anchor. Officially it is
+  recorded on the append-only `jr5/commitments` branch by
+  `scripts/jr5_record_commitment.py` (fast-forward only). `write_pilot_gate`
+  is the only path that writes a readable decision; it loads the
+  specification from the pinned checkout, requires the manifest, and
+  compares the digest to the anchor. A missing manifest or a re-commitment
+  that does not match the anchor is a failure. The already-finished official
+  pilot at d5c1a3a has no commitment; its recorded gate (868ec96
+  DEVIATIONS, digest `b4c4b16a…`) is adopted and is not recomputed. The
+  one-step `run_pilot_then_gate` shim is removed.
+
+- Official 13201-13240 attempt count is taken from DEVIATIONS and committed
+  run records, not only from a local launches file, and is enforced in the
+  runner as well as the wrapper: a second run needs a defect entry, a test
+  id and tester approval; a third is refused. Seeds 0-149 are refused in
+  JR5 and queue code, not only by stage name. The JOSS evidence benchmark
+  and REPRODUCIBILITY.md warn when a seed range intersects 0-149 and
+  document `--seed-start 40001`. Tiers 3 and 4 stay out of the queue.
+
+- `resume-genesis-runs.sh` reads `scripts/jr5_launchers.pin` (the
+  `jr5/pilot-gate-package` ref) instead of a placeholder sha. SIGHUP is left
+  ignored when the wrapper started under nohup. The main-run launcher
+  requires a gate record from `jr5_pilot_gate.py` (commitment or the
+  adopted precommitment record) and the hashed analysis script before any
+  confirmatory seed. `scripts/` is included in the CI mypy step.
+
+- DEVIATIONS.md (both copies, with a new checkpoint) records that the
+  extinction status (none) was readable before the rule was decided and
+  committed, and that Genesis's decision time cannot be proven from the
+  artefacts. Notes on the commitment method and on extinction as exclusion
+  are in `docs/notes/`.
+
 - The science-gates replay digest sweep walks and imports the whole
   `codontrace` package before comparing the AST scan with the policy
   registry, so consumer registrations (including Jr5Evidence and

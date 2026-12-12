@@ -134,7 +134,8 @@ def _write_run_reference(arm_dir: Path, result: Any, *, seed: int, arm: str) -> 
     """Engine RunManifest / ReplayBundle reference next to the legacy files (which it hashes, never rewrites)."""
     legacy = {name: _sha256(arm_dir / name) for name in ("artifacts_manifest.json", "manifest.json", "completion.json")}
     reference = module_run_reference(
-        "board", f"T11/seed_{seed}/arm_{arm}",
+        "board",
+        f"T11/seed_{seed}/arm_{arm}",
         manifest=None if result is None else result.manifest,
         replay_bundle=None if result is None else result.replay_bundle,
         legacy_files=legacy,

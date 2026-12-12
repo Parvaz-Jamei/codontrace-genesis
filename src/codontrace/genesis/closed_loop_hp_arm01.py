@@ -133,6 +133,12 @@ JR5_KILL_NAMESPACE = "jr5-kill"
 _PROGRAM = f"{LIFE_LOOP_EATER_GENOME}{_KAPPA_QUIET}"
 # The coding prefix every founder carries before its mating locus and window.
 FOUNDER_PROGRAM = _PROGRAM
+# Seeds the JR5 preregistration v2 reserves (its seed table, section 5). An
+# arm booted with a non-default founder program on one of them is refused
+# unless the caller states that it checked the v2 lock (only the JR5 v2
+# runner does, after verifying the lock and its anchor). Kept here, not
+# imported from campaigns, so the engine never depends on a campaign.
+JR5_V2_RESERVED_SEEDS = (14000, 14999)
 _DEFAULT_BIRTH_ATP = 40.0
 _DEFAULT_PARASITE_N = 8
 _DEFAULT_HANDLING_TIME = 0.0
@@ -537,12 +543,16 @@ def refuse_shared_modifier_as_slowinski_pass(*, substrate: str, contrast_holds: 
         )
 
 
-def _tape(mating_bits: str, window: str) -> str:
+def _tape(mating_bits: str, window: str, program: str = _PROGRAM) -> str:
     if len(window) != MATCH_BIT_WIDTH:
         raise ConfigurationError("recognition window must be 6 bits")
     if mating_bits not in {OUTCROSS_SELFING_BITS, OUTCROSS_OUT_BITS}:
         raise ConfigurationError("mating locus must be selfing 000 or outcross 001")
-    return f"{_PROGRAM}{mating_bits}{window}"
+    if program != _PROGRAM and (len(program) != len(_PROGRAM) or set(program) - {"0", "1"}):
+        # The mating locus and the window are read at fixed offsets after the
+        # program, so another program must keep its length.
+        raise ConfigurationError(f"founder program must be {len(_PROGRAM)} bits of 0 and 1")
+    return f"{program}{mating_bits}{window}"
 
 
 def _window(organism: GenesisOrganism) -> str:
@@ -660,7 +670,19 @@ class LifeLoopEcologyArm:
         chamber_max_birth_wait_ticks: int | None = None,
         chamber_timeout_policy: str = "asexual_fallback",
         kill_probability: float | None = None,
+        founder_program: str | None = None,
+        jr5_v2_lock_checked: bool = False,
     ) -> LifeLoopEcologyArm:
+        # founder_program (opt-in): the coding prefix every founder carries
+        # before its mating locus and window; None keeps FOUNDER_PROGRAM, so
+        # every existing arm and sealed replay is unchanged.
+        program = _PROGRAM if founder_program is None else str(founder_program)
+        first, last = JR5_V2_RESERVED_SEEDS
+        if founder_program is not None and first <= int(seed) <= last and jr5_v2_lock_checked is not True:
+            raise ConfigurationError(
+                f"seed {seed} is reserved by JR5 PREREG v2 ({first}-{last}); only the JR5 v2 runner boots it, after "
+                "checking the v2 lock."
+            )
         passage = ecology_arm_to_passage(arm)
         if kill_probability is not None and (
             isinstance(kill_probability, bool)
@@ -688,7 +710,7 @@ class LifeLoopEcologyArm:
             organisms.append(
                 GenesisOrganism.from_bits(
                     oid,
-                    _tape(bits, window),
+                    _tape(bits, window, program),
                     initial_runtime_atp=birth_atp,
                     position=(index % world_size, index // world_size),
                 )

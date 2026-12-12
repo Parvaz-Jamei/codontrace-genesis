@@ -75,6 +75,16 @@ ACCEPTED_LOG_CHECKPOINTS: tuple[tuple[int, str], ...] = (
     (21316, "fdd935b7f10d49b4ce500f7a9485d360f15df1b33c542185c1bd66b0e0c4d6bf"),
     # Through the 2026-11-28 entry fixing the realised-w pilot population design.
     (24557, "98294196f787da5b1d7a5c6516d33f2e6cdaa86ef7c7ba3480f469cd320f9217"),
+    # Through the 2026-11-28 entry on extinction before T in the realised-w pilot.
+    (27394, "7907dd6ad6551c82cf3e5dd3a0df64c5863d77dd06dc436423657c4c92f192cd"),
+    # Through the 2026-11-28 entry disclosing the recomputed pilot gate and who has seen it.
+    (29309, "d54e3414e91492ae012ecbf1db6caf34844e1cceaaf8122c1f00ba38e59ca80d"),
+    # Through the 2026-11-29 entry correcting the extinction-before-T disclosure.
+    (33734, "d5b7d2c7dd2334674fdddc6424391963eebdc8fb3883bd64d9601135926054a9"),
+    # Through the 2026-12-05 entry recording E1 as an instrument failure.
+    (37916, "15cdab6def2afd80a869d04cace26995b45c581ca99ae9f767d0a496d07da2f7"),
+    # Through the 2026-12-05 addendum to the instrument-failure entry.
+    (41627, "9de23313238d11c84877b3b08a8c03a54851c39aff1e6e2499ca564b1f1e1f6a"),
 )
 
 

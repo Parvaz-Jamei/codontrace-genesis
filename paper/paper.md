@@ -16,7 +16,7 @@ authors:
 affiliations:
   - name: Independent researcher
     index: 1
-date: 28 November 2026
+date: 13 December 2026
 bibliography: paper.bib
 ---
 
@@ -86,9 +86,9 @@ toolchain task) is written in dependency-free Python and produces a
 deterministic, content-addressed digest for every run. The statistical and
 audit layer (`claimgate/`) is a separate subpackage. An automated AST check
 (`tests/release/test_core_boundary_ast_guard.py`) fails if it imports the
-engine or population modules. It does share small utility modules with the
-rest of the package: canonical hashing, claim-gate rules, and the statistical
-protocol. It defines the six-level claim ladder, a schema for evidence
+engine or population modules. It does share modules with the rest of the
+package, including canonical hashing, claim-gate rules, the statistical
+protocol, and host-parasite analysis modules used by its adapters. It defines the six-level claim ladder, a schema for evidence
 bundles, and adapters that translate native, Avida, and MABE2 artifacts into
 that schema. Domains attach
 as `DomainProfile` ports (`alife`, `biomedical`, `hardware`, and
@@ -131,7 +131,7 @@ whether a Red Queen dynamic appears in the model, is documented in the
 repository with its negative and inconclusive records; the paper makes no
 claim about its outcome. No external users, citing publications, or non-author
 contributions are documented yet. Readiness signals are limited to what the
-repository can show: tagged releases on PyPI and GitHub (`0.3.0b31`), a Zenodo
+repository can show: tagged releases on PyPI and GitHub (`0.3.0b32`), a Zenodo
 archive (DOI `10.5281/zenodo.20337435`), a test suite run in continuous
 integration on Python 3.11 to 3.14 (with smoke tests on Windows and macOS),
 and a written claim-ladder protocol in the spirit of reporting standards such
@@ -141,16 +141,7 @@ print-only demonstrations of the audit workflow, not research findings.
 
 # AI usage disclosure
 
-Generative AI tools were used during development. Assistance covered code
-generation, refactoring, test scaffolding, documentation edits, and drafting
-of this paper. Tools used in 2026 included Grok (xAI; Grok 4 family),
-Claude Fable (Anthropic; Fable 5 / Fable 5.1), and ChatGPT / GPT-6 Astra
-(OpenAI). Exact patch-level versions varied across sessions. Human author
-Parvaz Jamei reviewed, edited, and validated all AI-assisted code and text,
-and made the core design decisions: the claim-ladder architecture, the
-engine/auditor boundary, the choice of negative controls, and the scope of
-each experiment. Conversational AI was not used to interact with JOSS
-editors or reviewers.
+Generative AI tools were used during development: Grok (xAI), including the Grok Bot agent environment, Claude (Anthropic), ChatGPT (OpenAI), and the Google Antigravity agentic development environment. Exact model versions varied across sessions. Assistance covered code generation, refactoring, test scaffolding, documentation edits, drafting of this paper, and the implementation of the companion CodonTraceSwarm Arduino/ESP32 library and web control panel. The research ideas, hypotheses, and experimental design are the author's. Human author Parvaz Jamei supervised all development, reviewed, edited, debugged, and validated all AI-assisted code and text, and made the core design decisions: the claim-ladder architecture, the engine/auditor boundary, the choice of negative controls, and the scope of each experiment. Conversational AI was not used to interact with JOSS editors or reviewers.
 
 # Acknowledgements
 

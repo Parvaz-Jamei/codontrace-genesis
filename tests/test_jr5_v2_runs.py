@@ -94,11 +94,52 @@ def _check(work: Path, tip: str) -> V2Lock:
     return check_v2_lock(work, commitments_repo=work, remote="origin", recorded_tip=tip)
 
 
-def test_lock_refuses_the_current_draft() -> None:
-    """Expected: refused. The checked-in constants say draft_not_locked, so no anchor can make v2 seeds run."""
+def test_lock_refuses_the_current_draft(locked: dict[str, object]) -> None:
+    """Basis: a preregistration counts as locked only when its status says so; a draft must refuse even when an
+    anchor exists, so no v2 seed can run from an unreviewed or unfinished text. Until the lock commit this test read
+    the checked-in draft; the lock commit makes the checked-in constants locked, so the draft is now a fixture: the
+    locked checkout with its constants rewritten to draft_not_locked and its anchor in place. Expected: refused with
+    "not locked". Post-run analysis: see the lock-commit paragraph of docs/prereg/jr5/notes/V2_CODE_TESTS.md."""
 
+    work = Path(str(locked["work"]))
+    tip = _anchor(work, lock_anchor_digest(FAKE_DIGEST), str(locked["lock_sha"]))
+    _write(work / jr5_v2_lock.V2_CONSTANTS_RELPATH, b'{"status": "draft_not_locked"}\n')
     with pytest.raises(ConfigurationError, match="not locked"):
-        check_v2_lock(ROOT, commitments_repo=ROOT, remote="origin", recorded_tip="0" * 40)
+        _check(work, tip)
+
+
+def test_lock_passes_on_the_locked_checkout_once_anchored(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Basis: the lock check accepts a v2 run only when the record re-hashes to its pins, the constants say locked,
+    and the add-only lock anchor on the canonical commitments branch names that record and a lock commit the checkout
+    contains. Background: preregistration guidance asks that the plan be frozen and publicly timestamped before any
+    confirmatory data exist; the anchor is that timestamp, and the byte comparison of the record at the anchored
+    commit with the record on disk ties the anchor to this exact text. This test clones this checkout (committed
+    state) into a temporary repository whose origin is a local bare repository standing in for the canonical remote,
+    and anchors the lock there; nothing is written to the real remote. Expected: without an anchor the check refuses;
+    after the anchor is pushed it returns a V2Lock whose record digest is the pinned one and whose pinned code sha is
+    the clone's HEAD. Post-run analysis: see the lock-commit paragraph of
+    docs/prereg/jr5/notes/V2_CODE_TESTS.md."""
+
+    import json
+
+    from codontrace.campaigns.jr5_v2_pin import V2_RECORD_DIGEST
+
+    constants = json.loads((ROOT / jr5_v2_lock.V2_CONSTANTS_RELPATH).read_bytes())
+    assert constants["status"] == "locked"
+    work = tmp_path / "clone"
+    bare = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+    subprocess.run(["git", "clone", "-q", "--no-hardlinks", str(ROOT), str(work)], check=True, capture_output=True)
+    _git(work, "config", "user.email", "t@example.invalid")
+    _git(work, "config", "user.name", "t")
+    _git(work, "remote", "set-url", "origin", str(bare))
+    monkeypatch.setattr(jr5_commitments, "CANONICAL_REMOTE_URL", str(bare))
+    with pytest.raises(ConfigurationError, match="no official commitment anchors"):
+        check_v2_lock(work, commitments_repo=work, remote="origin", recorded_tip="c" * 40)
+    head = _git(work, "rev-parse", "HEAD")
+    tip = _anchor(work, lock_anchor_digest(V2_RECORD_DIGEST), head)
+    lock = check_v2_lock(work, commitments_repo=work, remote="origin", recorded_tip=tip)
+    assert lock.record_digest == V2_RECORD_DIGEST and lock.anchor_commit == tip and lock.pinned_code_sha == head
 
 
 def test_lock_accepts_an_anchored_locked_record(locked: dict[str, object]) -> None:

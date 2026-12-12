@@ -298,3 +298,11 @@ Post-run analysis (12 tests in `tests/test_jr5_v2_runners.py`, 4 new or replaced
   in main, marker-verifier disagreement, output outside the stage directory, kept marker without verifier, missing
   record in verify mode, remote anchor not checked in verify mode, hand-built lock admitted, two seats per host,
   heat-killed arm infecting.
+
+**Lock commit (2026-12-12; `test_lock_refuses_the_current_draft`, `test_lock_passes_on_the_locked_checkout_once_anchored`).**
+Background: a preregistration is locked only when its status says so and a public, append-only timestamp (the anchor)
+ties the frozen record to a commit; a draft must refuse even with an anchor. Post-run analysis: the draft fixture
+(locked checkout with constants rewritten to draft_not_locked, anchor present) was refused with "not locked". The
+clone of this checkout refused before any anchor existed, and after the anchor was pushed to the local bare remote
+returned a V2Lock with the pinned record digest and the clone's HEAD as pinned code sha. The title and status line of
+PREREG_V2 now say locked, and the two text checks that listed lines containing "locked" accept those two lines.

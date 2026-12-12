@@ -61,3 +61,11 @@ both pins.
   passes unless the extinction cap failed.
 - The record now also hashes `src/codontrace/campaigns/jr5_commitments.py` (the cell-keyed anchors).
 - Pilot seeds run before this entry: none. No v2 seed has run.
+
+## 2026-12-12: lock commit of PREREG v2
+
+- Scope: the lock commit (PREREG_V2 section 8). The v2 constants status changes from `draft_not_locked` to `locked`
+  and the PREREG_V2 status line says locked; the record and both pins are regenerated.
+- No parameter, design or analysis changes. The lock holds only once this commit is merged to main and the lock
+  anchor for block 14000-14999 is on `jr5/commitments`.
+- No v2 seed has run.

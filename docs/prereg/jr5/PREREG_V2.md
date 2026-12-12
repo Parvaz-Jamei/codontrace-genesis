@@ -1,10 +1,11 @@
-# JR5 preregistration v2 (draft): corrected E1 founder design on fresh seeds
+# JR5 preregistration v2 (locked): corrected E1 founder design on fresh seeds
 
-Status: DRAFT v2-d3, frozen by sha256 in `PREREG_V2.record.json` (written by `python -m codontrace.preregistration hash`)
-and pinned by `tests/test_jr5_prereg_v2.py` and `src/codontrace/campaigns/jr5_v2_pin.py`. Not yet the lock. Section 9
+Status: LOCKED, the lock commit of v2-d3 after the tester's approval, frozen by sha256 in `PREREG_V2.record.json`
+(written by `python -m codontrace.preregistration hash`) and pinned by `tests/test_jr5_prereg_v2.py` and
+`src/codontrace/campaigns/jr5_v2_pin.py`. Section 9
 holds the decisions OD-V2-1 to OD-V2-3 (proposed by the coordinating reviewer under the owner's delegation; approved by
-the owner on 2026-12-05). It becomes the lock only after the tester has reviewed it, in a later reviewed commit that
-writes a new record. Nothing has been run for
+the owner on 2026-12-05). The tester reviewed and approved the final text, and this reviewed lock commit writes the
+new record. Nothing has been run for
 v2. No seed of the v2 block (section 5) runs before that lock, and the code refuses every seed of the block on every
 JR5 boot path (`src/codontrace/campaigns/jr5_v2.py`, `refuse_v2_reserved_seed`).
 

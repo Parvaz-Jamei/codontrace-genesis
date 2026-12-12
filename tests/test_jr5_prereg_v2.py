@@ -31,8 +31,8 @@ V2 = PREREG_DIR / "PREREG_V2.md"
 V2_RECORD = PREREG_DIR / "PREREG_V2.record.json"
 
 # Freeze of draft v2-d3. Any edit to a hashed file fails until a reviewed commit writes a new record.
-V2_RECORD_DIGEST = "35286f398e6d4bb22d8ab09ebd14ba97caf19a679a654803db4561f8b017b334"
-V2_TEXT_SHA256 = "9d52f413d619866a1f2c95a9d92710ae8a1136836a862f23826ad9ddac081190"
+V2_RECORD_DIGEST = "b6a3915319f3493e1e60dcf96d84050d494e97e9cfd5acbe0bc3f75fc99ac336"
+V2_TEXT_SHA256 = "d5e7b384e182756a94ac1c968682b5e51c434a92a31dff10686e5389c4dd4d3e"
 V1_PLAN_DIGEST = "577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382"
 V1_CONSTANTS_SHA256 = "e27d3d9eae739097b6fa712ba6ae4f12f568c3479197c67db27bef7439fab026"
 
@@ -335,8 +335,9 @@ def test_v2_is_a_draft_with_owner_approved_decisions() -> None:
     docs/prereg/jr5/notes/V2_CODE_TESTS.md."""
 
     text = _v2_text()
-    assert text.startswith("# JR5 preregistration v2 (draft)")
-    assert "Status: DRAFT v2-d3" in text and "Not yet the lock" in text
+    # The lock commit of 2026-12-12 changed only the status wording of the header.
+    assert text.startswith("# JR5 preregistration v2 (locked)")
+    assert "Status: LOCKED, the lock commit of v2-d3" in text and "Not yet the lock" not in text
     assert "OWNER DECISION REQUIRED" not in text and "[OWNER]" not in text
     assert "all 10" not in text.lower()
     assert [line for line in text.splitlines() if "provisional" in line.lower()] == [
@@ -374,7 +375,13 @@ def test_v2_states_who_chose_the_extinction_rule_and_what_prompted_the_founder_c
     assert "The change of founder was prompted by this post-pilot diagnosis." in text
     assert "outside the v1 lock" in text
     locked = [line for line in text.splitlines() if "locked" in line.lower()]
-    assert all('"locked" in the note means' in line for line in locked)
+    # The lock commit of 2026-12-12 added the locked status to the title.
+    assert all(
+        '"locked" in the note means' in line
+        or line == "# JR5 preregistration v2 (locked): corrected E1 founder design on fresh seeds"
+        or line.startswith("Status: LOCKED, the lock commit of v2-d3")
+        for line in locked
+    )
     show = subprocess.run(
         ["git", "show", "55ba551fbe6258c7d4839cb20b41bb51a40fb661:docs/prereg/jr5/DEVIATIONS.md"],
         cwd=ROOT,

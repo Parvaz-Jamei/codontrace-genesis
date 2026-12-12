@@ -249,7 +249,7 @@ def test_the_registered_call_is_zero_when_t_rejects_but_bca_does_not() -> None:
     differences near 0.7 and one at -1.1 the t test rejects at 0.05 (p about 0.016) while the BCa interval at 0.95
     includes 0, so the registered call is 0; a call that used the t test alone would return +1.
     Post-run analysis: t p 0.016 with a positive mean, BCa side 0, registered call 0, as expected; the t-only mutant
-    is killed.
+    is killed."""
 
     from codontrace.claimgate import jr5_v2_e2 as e2
     from codontrace.claimgate.jr5_verdict import _Paired

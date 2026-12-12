@@ -117,7 +117,8 @@ def test_every_eligible_mother_bears_within_its_generation(spec: P.RealisedWPilo
     steps, left = _steps(spec, close=True)
     assert len(steps) == GENERATIONS
     for step in steps:
-        assert all(step[key] == 0 for key in V2.AUXILIARY_CHECK_KEYS), step
+        checks = {key: step[key] for key in V2.AUXILIARY_CHECK_KEYS}
+        assert checks == dict.fromkeys(V2.AUXILIARY_CHECK_KEYS, 0), checks
     assert left == [0] * GENERATIONS
     again, _ = _steps(spec, close=True)
     assert again == steps

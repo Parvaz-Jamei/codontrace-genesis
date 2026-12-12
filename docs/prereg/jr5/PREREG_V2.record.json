@@ -1,7 +1,7 @@
 {
   "evidence": [],
   "manifest": {
-    "digest": "a1510836a05015dbde32ef36a132ea921291864abade4fa4111320387378081f",
+    "digest": "392747b8dcdacf67d3df5e2d33b91d23873728a0446d52d6f75fc154a811d44f",
     "files": [
       [
         "docs/prereg/jr5/DEVIATIONS_V2.md",
@@ -37,7 +37,7 @@
       ],
       [
         "docs/prereg/jr5/notes/V2_CODE_TESTS.md",
-        "b3005d02abbad527634a4303eb08b409be1797660a65a5ac3a1384b570afff04"
+        "11043d87333c886d8c9401103ca26f69c16b3c6d295122111f0432260787ab2e"
       ],
       [
         "docs/prereg/jr5/proposals/EC3_HOMOZYGOUS_FOUNDER.md",

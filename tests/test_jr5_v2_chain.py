@@ -424,3 +424,24 @@ def test_main_rechecks_the_lock_and_refuses_if_it_changed(env: dict[str, Any]) -
     with pytest.raises(ConfigurationError, match="lock changed"):
         chain.run_chain(ctx, fake.stages())
     assert fake.calls == ["realised_w_pilot", "horizon_pilot", "e1"]
+
+
+def test_resume_verification_needs_every_record_and_the_recorded_remote_anchor(env: dict[str, Any]) -> None:
+    """Expected: in verify mode run_jobs runs nothing and refuses when a record is missing; the anchor helper
+    accepts the commit that added the anchor and refuses another commit or another digest (remote required)."""
+
+    from codontrace.campaigns import jr5_v2_runners as runners
+
+    tip = _anchor(env)
+    ctx = _ctx(env, tip, workers=1)
+    ctx.lock = ctx.lock_check()
+    ctx.extra.update(commitments_repo=env["work"], commitments_remote="origin", pinned_code_sha=env["lock_sha"])
+    job = {"job_id": "x__s14901", "kind": "hp", "cell_key": "x", "seed": 14901, "horizon": 200}
+    with pytest.raises(ConfigurationError, match="missing 1 run records"):
+        runners.run_jobs(ctx, "horizon_pilot", [job], lambda j: {}, verify_only=True)
+    pushed = runners._Anchors(ctx, None)("horizon_pilot", "jr5_v2_horizon:" + "e" * 64)
+    assert runners._Anchors(ctx, {"block": pushed})("horizon_pilot", "jr5_v2_horizon:" + "e" * 64) == pushed
+    with pytest.raises(ConfigurationError):
+        runners._Anchors(ctx, {"block": tip})("horizon_pilot", "jr5_v2_horizon:" + "e" * 64)
+    with pytest.raises(ConfigurationError):
+        runners._Anchors(ctx, {"block": pushed})("horizon_pilot", "jr5_v2_horizon:" + "f" * 64)

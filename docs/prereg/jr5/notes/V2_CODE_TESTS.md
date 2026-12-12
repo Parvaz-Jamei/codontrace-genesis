@@ -242,8 +242,9 @@ Post-run analysis, final E2 rule (tests in `tests/test_jr5_v2_code.py`, `_mean_c
 - The existing abf2714 tests kept their numbers with one-cell extinctions, where the bounds equal the old scorings.
 
 **H runners, chain resume and review Lows L1-L6 (`tests/test_jr5_v2_runners.py`; in `tests/test_jr5_v2_chain.py`
-`test_a_forged_done_marker_is_not_trusted_on_resume`, `test_the_real_stages_run_end_to_end_on_a_fake_engine_and_resume`
-and `test_main_gate_refuses_another_lock_anchor_or_a_missing_gate`).** Background. In host-parasite experiments the
+`test_a_forged_done_marker_is_not_trusted_on_resume`, `test_the_real_stages_run_end_to_end_on_a_fake_engine_and_resume`,
+`test_main_gate_refuses_another_lock_anchor_or_a_missing_gate` and
+`test_resume_verification_needs_every_record_and_the_recorded_remote_anchor`).** Background. In host-parasite experiments the
 parasite treatment is defined by the contact process and the passage rule: a shared random lottery gives every arm the
 same contacts (common random numbers, so arms differ only in the manipulated factor); exact genotype matching and a
 one-seat rule fix who is infected; the passage rule is the treatment (coevolving, reset to the ancestor, or a replay of
@@ -255,7 +256,7 @@ is a cache, not evidence. The registered E2 call is a paired t test together wit
 agree in direction. Each test checks one of these properties with pure functions, with a fake engine, or with short
 engine runs on unreserved smoke seeds (41001 and up).
 
-Post-run analysis (12 tests in `tests/test_jr5_v2_runners.py`, 3 new or replaced in `tests/test_jr5_v2_chain.py`):
+Post-run analysis (12 tests in `tests/test_jr5_v2_runners.py`, 4 new or replaced in `tests/test_jr5_v2_chain.py`):
 - Contact lottery: with 20 hosts (half matching) and 20 parasites, reordering the host list gave the same seats (hosts
   are sorted first); heat-killed seated none; uniform tax seated each distinct drawn host once, and the infecting arm
   seated exactly the matching subset of those hosts; another generation gave other draws.
@@ -287,3 +288,10 @@ Post-run analysis (12 tests in `tests/test_jr5_v2_runners.py`, 3 new or replaced
 - L2: the realised-w stage stays serial (one journal and manifest per run, about 4 minutes); the horizon, E1 and main
   stages use the chain's workers (up to 7, spawn pool).
 - L3: the chain command now refuses untracked files as well as uncommitted ones.
+- Resume verification: with no kept record, verify mode ran nothing and refused ("missing 1 run records"); the anchor
+  helper accepted the commit that added the anchor and refused the lock commit and a changed digest.
+- Mutants on the new gates (scratch copy, record re-hashed, the three runner and chain test files): 16 of 16 killed:
+  horizon cap off, cap at >=, extinct seeds kept in the delay, no H cap, lock-anchor check in main, earlier-gate check
+  in main, marker-verifier disagreement, output outside the stage directory, kept marker without verifier, missing
+  record in verify mode, remote anchor not checked in verify mode, hand-built lock admitted, two seats per host,
+  heat-killed arm infecting.

@@ -208,6 +208,11 @@ def check_v2_block_seeds(
 
     if not isinstance(lock, V2Lock):
         raise ConfigurationError("v2 seeds need a verified v2 lock (check_v2_lock); none was given.")
+    # A V2Lock is a plain value, so one built by hand would pass the type
+    # check; the record digest it names must be the one the checkout's frozen
+    # record re-derives now.
+    if verify_v2_record(Path(root)) != lock.record_digest:
+        raise ConfigurationError("the v2 lock names another record digest than the checkout's record; refused.")
     if block_name not in V2_SEED_BLOCKS:
         raise ConfigurationError(f"{block_name!r} is not a v2 seed block.")
     chosen: list[int] = []

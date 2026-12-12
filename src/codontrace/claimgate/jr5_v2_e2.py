@@ -368,6 +368,37 @@ def v2_e2_holm(
 # ----------------------------------------------------------------- reports
 
 
+def registered_calls(
+    bootstrap: Mapping[str, Any],
+) -> tuple[Callable[[Mapping[int, float]], float], Callable[[Mapping[int, float], float, float], int]]:
+    """The registered E2 test of PREREG.md as the two callables the v2 rule takes.
+
+    ``p_fn``: the two-sided paired t p-value of the per-seed differences.
+    ``call_at_level(diffs, alpha, level)``: -1 or +1 only when the paired t
+    test rejects at ``alpha`` and the paired BCa interval at ``level`` (the
+    registered resamples and bootstrap seed) excludes 0 on the same side;
+    otherwise 0. Both are the v1 verdict's own implementations, unchanged.
+    """
+
+    from codontrace.claimgate.jr5_verdict import _call, _Paired
+
+    seed, resamples = int(bootstrap["seed"]), int(bootstrap["resamples"])
+
+    def paired(diffs: Mapping[int, float]) -> _Paired:
+        if len(diffs) < 2:
+            raise ConfigurationError("a paired test needs at least two seeds.")
+        return _Paired(tuple(float(diffs[s]) for s in sorted(diffs)), seed, resamples)
+
+    def p_fn(diffs: Mapping[int, float]) -> float:
+        return paired(diffs).p_two_sided()
+
+    def call_at_level(diffs: Mapping[int, float], alpha: float, level: float) -> int:
+        c = paired(diffs)
+        return _call(c.p_two_sided() < alpha, c.estimate, c.bca(level)).direction
+
+    return p_fn, call_at_level
+
+
 def extinction_discordance(contrast: Mapping[str, Any]) -> dict[str, Any]:
     """Report: |S01|, |S10| and the exact two-sided McNemar p of S01 against S10 (binomial, 1/2)."""
 

@@ -66,6 +66,10 @@ __all__ = [
     "main_gate",
     "main_stage",
     "real_job",
+    "registered_e2_family",
+    "e1_verify",
+    "horizon_verify",
+    "main_verify",
     "run_jobs",
 ]
 
@@ -206,13 +210,16 @@ def run_jobs(
     stage: str,
     jobs: Sequence[dict[str, Any]],
     runner: JobRunner,
+    *,
+    verify_only: bool = False,
 ) -> dict[str, dict[str, Any]]:
     """Run (or resume) ``jobs`` with up to ``ctx.workers`` processes; return the verified record of every job.
 
     Records go to ``<stage dir>/runs/<job id>.json``. A kept record is
     re-verified against its job; a malformed one stops the stage. One worker
     runs in this process; more use a spawn pool started with the lock and
-    the block. The first failure stops the pool (fail fast).
+    the block. The first failure stops the pool (fail fast). ``verify_only``
+    runs nothing and refuses when a record is missing (resume verification).
     """
 
     if ctx.lock is None:
@@ -232,6 +239,10 @@ def run_jobs(
             out[job["job_id"]] = record
         else:
             todo.append(job)
+    if verify_only:
+        if todo:
+            raise ConfigurationError(f"{stage} is missing {len(todo)} run records; its gate cannot be re-verified.")
+        return out
     ctx.log("jobs", stage=stage, total=len(jobs), kept=len(out), todo=len(todo), workers=ctx.workers)
 
     def keep(job: Mapping[str, Any], record: dict[str, Any]) -> None:
@@ -279,37 +290,60 @@ def _block_of(stage: str) -> str:
     return STAGE_BLOCKS[stage]
 
 
-def _commit(ctx: ChainContext, block_name: str, digest: str, cell: str | None = None) -> str:
-    """Push one anchor on the canonical commitments branch; return the commit that added it."""
+class _Anchors:
+    """Push mode (``recorded`` None) pushes each anchor; verify mode checks the recorded anchor commits on the remote.
 
-    from codontrace.campaigns.jr5_commitments import record_and_push
+    Verify mode re-derives every digest from the kept records and requires
+    the anchor the stage recorded for it on the canonical commitments branch
+    (the remote is mandatory), so a resumed gate never rests on a local file.
+    """
 
-    repo, remote, head = (ctx.extra.get(k) for k in ("commitments_repo", "commitments_remote", "pinned_code_sha"))
-    if not repo or not remote or not head:
-        raise StageRefused("this stage needs the commitments repo, remote and pinned code sha.")
-    out = record_and_push(
-        repo,
-        block=V2_SEED_BLOCKS[block_name],
-        attempt=1,
-        digest=digest,
-        pinned_code_sha=str(head),
-        remote=str(remote),
-        cell=cell,
-    )
-    return str(out["commit"])
+    def __init__(self, ctx: ChainContext, recorded: Mapping[str, Any] | None) -> None:
+        repo, remote = ctx.extra.get("commitments_repo"), ctx.extra.get("commitments_remote")
+        if not repo or not remote:
+            raise StageRefused("this stage needs the commitments repo and remote.")
+        self.repo, self.remote = str(repo), str(remote)
+        self.head = ctx.extra.get("pinned_code_sha")
+        self.recorded = recorded
+        self.made: dict[str, str] = {}
+
+    def __call__(self, block_name: str, digest: str, cell: str | None = None) -> str:
+        from codontrace.campaigns.jr5_commitments import record_and_push, verify_remote_anchor
+
+        key = cell or "block"
+        if self.recorded is None:
+            if not self.head:
+                raise StageRefused("this stage needs the pinned code sha to push its anchor.")
+            out = record_and_push(self.repo, block=V2_SEED_BLOCKS[block_name], attempt=1, digest=digest,
+                                  pinned_code_sha=str(self.head), remote=self.remote, cell=cell)
+            commit = str(out["commit"])
+        else:
+            commit = str(self.recorded.get(key) or "")
+            verify_remote_anchor(self.repo, block=V2_SEED_BLOCKS[block_name], attempt=1, digest=digest,
+                                 remote=self.remote, recorded_tip=commit, cell=cell)
+        self.made[key] = commit
+        return commit
 
 
-def _write_output(ctx: ChainContext, stage: str, body: dict[str, Any]) -> Path:
-    body = {
-        "schema": STAGE_SCHEMA,
-        "stage": stage,
-        "lock_record_digest": ctx.lock.record_digest if ctx.lock else None,
-        **body,
-    }
+def _finish(ctx: ChainContext, stage: str, body: dict[str, Any], stored: Mapping[str, Any] | None) -> tuple[Path, str]:
+    """Write the stage output (run mode) or require the stored output to equal the recomputed one (verify mode)."""
+
+    body = {"schema": STAGE_SCHEMA, "stage": stage, "lock_record_digest": ctx.lock.record_digest if ctx.lock else None,
+            **body}
     body["digest"] = canonical_digest(body, prefix=f"jr5_v2_{stage}")
     path = ctx.stage_dir(stage) / "result.json"
-    _atomic(path, body)
-    return path
+    if stored is None:
+        _atomic(path, body)
+    elif json.loads(json.dumps(body)) != dict(stored):
+        raise ConfigurationError(f"the {stage} output does not match a recomputation from its records and anchors.")
+    return path, str(body["digest"])
+
+
+def _stored(ctx: ChainContext, stage: str, output: Path) -> dict[str, Any]:
+    path = ctx.stage_dir(stage) / "result.json"
+    if output.resolve() != path.resolve():
+        raise ConfigurationError(f"the {stage} marker does not name the stage's result.json.")
+    return _load(path)
 
 
 # --------------------------------------------------------------- horizon
@@ -377,54 +411,37 @@ def horizon_decision(
     }
 
 
-def horizon_stage(runner: JobRunner = real_job) -> Callable[[ChainContext], StageOutcome]:
-    def run(ctx: ChainContext) -> StageOutcome:
-        seeds = ctx.seeds("horizon_pilot")
-        jobs: list[dict[str, Any]] = []
-        for n in (200, 50):
-            cells = {
-                c.parasite: c for c in e2_cells(n) if c.parasite in ("none", "copassaged") and c.virulence != "low"
-            }
-            for seed in seeds:
-                for probe in ("copassaged", "none"):
-                    c = cells[probe]
-                    jobs.append(
-                        {
-                            "job_id": f"{c.key}__s{seed}",
-                            "kind": "hp",
-                            "cell": _cell_to(c),
-                            "cell_key": c.key,
-                            "seed": seed,
-                            "horizon": HORIZON_PROBE_GENERATIONS,
-                            "signs": True,
-                        }
-                    )
-        records = run_jobs(ctx, "horizon_pilot", jobs, runner)
-        probes: dict[int, dict[int, tuple[Mapping[str, Any], Mapping[str, Any]]]] = {}
-        for n in (200, 50):
-            p = next(c for c in e2_cells(n) if c.parasite == "copassaged" and c.virulence == "high").key
-            a = next(c for c in e2_cells(n) if c.parasite == "none").key
-            probes[n] = {s: (records[f"{p}__s{s}"], records[f"{a}__s{s}"]) for s in seeds}
-        decision = horizon_decision(probes, len(seeds))
-        runs_digest = canonical_digest({k: records[k]["sha256"] for k in sorted(records)}, prefix="jr5_v2_horizon_runs")
-        anchored = canonical_digest({"runs": runs_digest, "decision": decision}, prefix="jr5_v2_horizon")
-        commit = _commit(ctx, "horizon_pilot", anchored)
-        out = _write_output(
-            ctx,
-            "horizon_pilot",
-            {
-                "seeds": list(seeds),
-                "runs_digest": runs_digest,
-                "anchored_digest": anchored,
-                "anchor_commit": commit,
-                **decision,
-            },
-        )
-        return StageOutcome(
-            passed=bool(decision["passed"]), output=out, detail={"horizon": decision["horizon"], "jobs": len(jobs)}
-        )
+def _horizon(ctx: ChainContext, runner: JobRunner, stored: Mapping[str, Any] | None) -> StageOutcome:
+    seeds = ctx.seeds("horizon_pilot")
+    jobs: list[dict[str, Any]] = []
+    keys: dict[int, tuple[str, str]] = {}
+    for n in (200, 50):
+        pressured = next(c for c in e2_cells(n) if c.parasite == "copassaged" and c.virulence == "high")
+        absent = next(c for c in e2_cells(n) if c.parasite == "none")
+        keys[n] = (pressured.key, absent.key)
+        for seed in seeds:
+            for c in (pressured, absent):
+                jobs.append({"job_id": f"{c.key}__s{seed}", "kind": "hp", "cell": _cell_to(c), "cell_key": c.key,
+                             "seed": seed, "horizon": HORIZON_PROBE_GENERATIONS, "signs": True})
+    records = run_jobs(ctx, "horizon_pilot", jobs, runner, verify_only=stored is not None)
+    probes = {n: {s: (records[f"{keys[n][0]}__s{s}"], records[f"{keys[n][1]}__s{s}"]) for s in seeds} for n in keys}
+    decision = horizon_decision(probes, len(seeds))
+    runs_digest = canonical_digest({k: records[k]["sha256"] for k in sorted(records)}, prefix="jr5_v2_horizon_runs")
+    anchored = canonical_digest({"runs": runs_digest, "decision": decision}, prefix="jr5_v2_horizon")
+    anchor = _Anchors(ctx, None if stored is None else {"block": stored.get("anchor_commit")})
+    commit = anchor("horizon_pilot", anchored)
+    out, _ = _finish(ctx, "horizon_pilot", {"seeds": list(seeds), "runs_digest": runs_digest,
+                                            "anchored_digest": anchored, "anchor_commit": commit, **decision}, stored)
+    return StageOutcome(passed=bool(decision["passed"]), output=out,
+                        detail={"horizon": decision["horizon"], "jobs": len(jobs)})
 
-    return run
+
+def horizon_stage(runner: JobRunner = real_job) -> Callable[[ChainContext], StageOutcome]:
+    return lambda ctx: _horizon(ctx, runner, None)
+
+
+def horizon_verify(runner: JobRunner = real_job) -> Callable[[ChainContext, Path], bool]:
+    return lambda ctx, output: _horizon(ctx, runner, _stored(ctx, "horizon_pilot", output)).passed
 
 
 # -------------------------------------------------------------------- E1
@@ -436,79 +453,70 @@ def e1_cell_key(m: float, n: int) -> str:
     return f"m{m}-n{n}"
 
 
-def e1_stage(runner: JobRunner = real_job) -> Callable[[ChainContext], StageOutcome]:
-    def run(ctx: ChainContext) -> StageOutcome:
-        from codontrace.campaigns import jr5_e1_gate as gate
-        from codontrace.campaigns.jr5_v2_hp import v2_design
+def _e1(ctx: ChainContext, runner: JobRunner, stored: Mapping[str, Any] | None) -> StageOutcome:
+    from codontrace.campaigns import jr5_e1_gate as gate
+    from codontrace.campaigns.jr5_v2_hp import v2_design
 
-        seeds = ctx.seeds("e1")
-        split = {m: range(first, last + 1) for m, first, last in gate.v2_e1_seed_split()}
-        if sorted(s for r in split.values() for s in r) != list(seeds):
-            raise ConfigurationError("the v2 E1 seed split does not cover the E1 block.")
-        plan = {}
-        for m, n in E1_CELLS:
-            plan[e1_cell_key(m, n)] = {
-                "m": m,
-                "host_n": n,
-                "generations": E1_GENERATIONS[m],
-                "seeds": [split[m][0], split[m][-1]],
-                "design_digest": v2_design(n).digest(),
-            }
-        state = ctx.stage_dir("e1") / "plan_anchors.json"
-        anchors: dict[str, str] = _load(state) if state.exists() else {}
-        for key, entry in plan.items():
-            # Every cell's plan is anchored before the first seed runs.
-            if key not in anchors:
-                anchors[key] = _commit(ctx, "e1_calibration", canonical_digest(entry, prefix="jr5_v2_e1_plan"), key)
-                _atomic(state, anchors)
-        ctx.log("e1_plan_anchored", cells=sorted(anchors))
-        jobs: list[dict[str, Any]] = [
-            {
-                "job_id": f"e1__{e1_cell_key(m, n)}__s{s}",
-                "kind": "e1",
-                "cell_key": e1_cell_key(m, n),
-                "m": m,
-                "host_n": n,
-                "seed": s,
-                "horizon": E1_GENERATIONS[m],
-            }
-            for m, n in E1_CELLS
-            for s in split[m]
-        ]
-        records = run_jobs(ctx, "e1", jobs, runner)
-        cells: dict[tuple[float, int], list[Any]] = {}
-        fits_commits: dict[str, str] = {}
-        withheld = ctx.stage_dir("e1") / "withheld"
-        withheld.mkdir(mode=0o700, parents=True, exist_ok=True)
-        for m, n in E1_CELLS:
-            key = e1_cell_key(m, n)
-            fits = {str(j["seed"]): records[j["job_id"]]["fit"] for j in jobs if j["cell_key"] == key}
+    seeds = ctx.seeds("e1")
+    split = {m: range(first, last + 1) for m, first, last in gate.v2_e1_seed_split()}
+    if sorted(s for r in split.values() for s in r) != list(seeds):
+        raise ConfigurationError("the v2 E1 seed split does not cover the E1 block.")
+    plan = {
+        e1_cell_key(m, n): {"m": m, "host_n": n, "generations": E1_GENERATIONS[m],
+                            "seeds": [split[m][0], split[m][-1]], "design_digest": v2_design(n).digest()}
+        for m, n in E1_CELLS
+    }
+    plan_anchor = _Anchors(ctx, None if stored is None else stored.get("plan_anchors", {}))
+    state = ctx.stage_dir("e1") / "plan_anchors.json"
+    kept: dict[str, str] = _load(state) if stored is None and state.exists() else {}
+    anchors: dict[str, str] = {}
+    for key, entry in plan.items():
+        # Every cell's plan is anchored before the first seed runs.
+        digest = canonical_digest(entry, prefix="jr5_v2_e1_plan")
+        if stored is None and key in kept:
+            plan_anchor.recorded = kept
+        anchors[key] = plan_anchor("e1_calibration", digest, key)
+        plan_anchor.recorded = None if stored is None else stored.get("plan_anchors", {})
+        if stored is None:
+            _atomic(state, anchors)
+    ctx.log("e1_plan_anchored", cells=sorted(anchors))
+    jobs = [{"job_id": f"e1__{e1_cell_key(m, n)}__s{s}", "kind": "e1", "cell_key": e1_cell_key(m, n), "m": m,
+             "host_n": n, "seed": s, "horizon": E1_GENERATIONS[m]} for m, n in E1_CELLS for s in split[m]]
+    records = run_jobs(ctx, "e1", jobs, runner, verify_only=stored is not None)
+    fits_anchor = _Anchors(ctx, None if stored is None else stored.get("fits_anchors", {}))
+    cells: dict[tuple[float, int], list[Any]] = {}
+    fits_commits: dict[str, str] = {}
+    withheld = ctx.stage_dir("e1") / "withheld"
+    withheld.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for m, n in E1_CELLS:
+        key = e1_cell_key(m, n)
+        fits = {str(j["seed"]): records[j["job_id"]]["fit"] for j in jobs if j["cell_key"] == key}
+        if stored is None:
             _atomic(withheld / f"{key}.json", fits)
-            fits_commits[key] = _commit(
-                ctx,
-                "e1_calibration",
-                canonical_digest({"cell": key, "fits": fits}, prefix="jr5_v2_e1_fits"),
-                f"{key}.fits",
-            )
-            cells[(m, n)] = [
-                gate.E1Population(
-                    seed=int(s),
-                    log_w=f.get("log_w"),
-                    fixed_generation=f.get("fixed_generation"),
-                    lost_generation=f.get("lost_generation"),
-                    extinct_generation=f.get("population_lost_generation"),
-                )
-                for s, f in sorted(fits.items())
-            ]
-        spec = replace(gate.load_e1_gate_spec(), seed_split=gate.v2_e1_seed_split())
-        result = gate.evaluate_e1_gate(spec, cells, v2=True)
-        record = result.to_record()
-        out = _write_output(
-            ctx, "e1", {"plan": plan, "plan_anchors": anchors, "fits_anchors": fits_commits, "gate": record}
+        fits_commits[key] = fits_anchor(
+            "e1_calibration", canonical_digest({"cell": key, "fits": fits}, prefix="jr5_v2_e1_fits"), f"{key}.fits"
         )
-        return StageOutcome(passed=not result.instrument_failure, output=out, detail={"jobs": len(jobs)})
+        cells[(m, n)] = [
+            gate.E1Population(seed=int(s), log_w=f.get("log_w"), fixed_generation=f.get("fixed_generation"),
+                              lost_generation=f.get("lost_generation"),
+                              extinct_generation=f.get("population_lost_generation"))
+            for s, f in sorted(fits.items())
+        ]
+    fits_commits = {k.removesuffix(".fits"): v for k, v in fits_anchor.made.items()}
+    spec = replace(gate.load_e1_gate_spec(), seed_split=gate.v2_e1_seed_split())
+    result = gate.evaluate_e1_gate(spec, cells, v2=True)
+    out, _ = _finish(ctx, "e1", {"plan": plan, "plan_anchors": anchors,
+                                 "fits_anchors": {f"{k}.fits": v for k, v in fits_commits.items()},
+                                 "gate": result.to_record()}, stored)
+    return StageOutcome(passed=not result.instrument_failure, output=out, detail={"jobs": len(jobs)})
 
-    return run
+
+def e1_stage(runner: JobRunner = real_job) -> Callable[[ChainContext], StageOutcome]:
+    return lambda ctx: _e1(ctx, runner, None)
+
+
+def e1_verify(runner: JobRunner = real_job) -> Callable[[ChainContext, Path], bool]:
+    return lambda ctx, output: _e1(ctx, runner, _stored(ctx, "e1", output)).passed
 
 
 # ------------------------------------------------------------------ main
@@ -553,55 +561,90 @@ def main_gate(ctx: ChainContext) -> int:
     return horizon
 
 
+def registered_e2_family(records: Mapping[str, Mapping[str, Any]], horizon: int, seeds: Sequence[int]) -> dict[str, Any]:
+    """The E2 family on the final v2 rule, called with the registered paired t test and BCa interval.
+
+    Contrast e2_N<N>_<v>: copassaged_<v> minus fixed_<v> at N, per seed on
+    the v2 extinction path (jr5_v2_e2). Holm over the four contrasts ordered
+    by the intersection-union p; at step k each analysis is called by the
+    registered agreement rule (t test at alpha / (m - k) and the BCa interval
+    at the step's level, both rejecting in the same direction).
+    """
+
+    from codontrace.claimgate import jr5_v2_e2 as e2
+    from codontrace.claimgate.jr5_verdict import jr5_constants
+
+    k = jr5_constants()
+    cap = float(k["gate_e1"]["exclusion_cap_fraction"])
+    boot = k["e2"]["bootstrap"]
+    p_fn, call_at_level = e2.registered_calls(boot)
+    contrasts: dict[str, Any] = {}
+    reports: dict[str, Any] = {}
+    for n in (200, 50):
+        for v in ("low", "high"):
+            def cell(name: str) -> Any:
+                key = next(c.key for c in e2_cells(n) if c.levels[1][1] == name)
+                runs = [_to_run(records[f"{key}__s{s}"]) for s in seeds]
+                return e2.v2_e2_cell(runs, horizon=horizon, cap_fraction=cap)
+
+            contrast = e2.v2_e2_contrast(cell(f"copassaged_{v}"), cell(f"fixed_{v}"))
+            name = f"e2_N{n}_{v}"
+            contrasts[name] = contrast
+            reports[name] = {"extinction_discordance": e2.extinction_discordance(contrast),
+                             "report_same_score": contrast.get("report_same_score")}
+    holm = e2.v2_e2_holm(contrasts, p_fn=p_fn, call_at_level=call_at_level,
+                         family_alpha=float(k["multiplicity"]["family_alpha"]),
+                         levels=[float(x) for x in boot["ci_level_by_holm_step"]], cap_fraction=cap)
+    return json.loads(json.dumps({"holm": holm, "reports": reports}))
+
+
+def _to_run(record: Mapping[str, Any]) -> Any:
+    from codontrace.campaigns.jr5_v2_hp import to_v2_e2_run
+
+    return to_v2_e2_run(record)
+
+
+def _main(ctx: ChainContext, runner: JobRunner, stored: Mapping[str, Any] | None) -> StageOutcome:
+    horizon = main_gate(ctx)
+    seeds = ctx.seeds("main")
+    cells = confirmatory_cells()
+    first = [c for c in cells if c.parasite != "frozen_replay"]
+    replay = [c for c in cells if c.parasite == "frozen_replay"]
+
+    def jobs_for(group: Sequence[HPCell]) -> list[dict[str, Any]]:
+        out = []
+        for c in group:
+            for s in seeds:
+                job = {"job_id": f"{c.key}__s{s}", "kind": "hp", "cell": _cell_to(c), "cell_key": c.key,
+                       "seed": s, "horizon": horizon}
+                src = c.replay_source
+                if src is not None:
+                    job["source_path"] = str(ctx.stage_dir("main") / "runs" / f"{src.key}__s{s}.json")
+                out.append(job)
+        return out
+
+    records = run_jobs(ctx, "main", jobs_for(first), runner, verify_only=stored is not None)
+    records.update(run_jobs(ctx, "main", jobs_for(replay), runner, verify_only=stored is not None))
+    expected = len(cells) * len(seeds)
+    if len(records) != expected:
+        raise ConfigurationError(f"main has {len(records)} run records, the grid needs {expected}.")
+    for c in cells:
+        got = sorted(r["seed"] for r in records.values() if r["cell_key"] == c.key)
+        if got != list(seeds):
+            raise ConfigurationError(f"cell {c.key} does not carry the one confirmatory seed vector.")
+    runs_digest = canonical_digest({k: records[k]["sha256"] for k in sorted(records)}, prefix="jr5_v2_main_runs")
+    # The records are anchored before any analysis reads them.
+    commit = _Anchors(ctx, None if stored is None else {"block": stored.get("anchor_commit")})("confirmatory", runs_digest)
+    family = registered_e2_family(records, horizon, seeds)
+    out, _ = _finish(ctx, "main", {"horizon": horizon, "seeds": list(seeds), "cells": len(cells),
+                                   "runs": len(records), "runs_digest": runs_digest, "anchor_commit": commit,
+                                   "e2": family}, stored)
+    return StageOutcome(passed=True, output=out, detail={"runs": len(records)})
+
+
 def main_stage(runner: JobRunner = real_job) -> Callable[[ChainContext], StageOutcome]:
-    def run(ctx: ChainContext) -> StageOutcome:
-        horizon = main_gate(ctx)
-        seeds = ctx.seeds("main")
-        cells = confirmatory_cells()
-        first = [c for c in cells if c.parasite != "frozen_replay"]
-        replay = [c for c in cells if c.parasite == "frozen_replay"]
+    return lambda ctx: _main(ctx, runner, None)
 
-        def jobs_for(group: Sequence[HPCell]) -> list[dict[str, Any]]:
-            out = []
-            for c in group:
-                for s in seeds:
-                    job = {
-                        "job_id": f"{c.key}__s{s}",
-                        "kind": "hp",
-                        "cell": _cell_to(c),
-                        "cell_key": c.key,
-                        "seed": s,
-                        "horizon": horizon,
-                    }
-                    src = c.replay_source
-                    if src is not None:
-                        job["source_path"] = str(ctx.stage_dir("main") / "runs" / f"{src.key}__s{s}.json")
-                    out.append(job)
-            return out
 
-        records = run_jobs(ctx, "main", jobs_for(first), runner)
-        records.update(run_jobs(ctx, "main", jobs_for(replay), runner))
-        expected = len(cells) * len(seeds)
-        if len(records) != expected:
-            raise ConfigurationError(f"main has {len(records)} run records, the grid needs {expected}.")
-        for c in cells:
-            got = sorted(r["seed"] for r in records.values() if r["cell_key"] == c.key)
-            if got != list(seeds):
-                raise ConfigurationError(f"cell {c.key} does not carry the one confirmatory seed vector.")
-        runs_digest = canonical_digest({k: records[k]["sha256"] for k in sorted(records)}, prefix="jr5_v2_main_runs")
-        commit = _commit(ctx, "confirmatory", runs_digest)
-        out = _write_output(
-            ctx,
-            "main",
-            {
-                "horizon": horizon,
-                "seeds": list(seeds),
-                "cells": len(cells),
-                "runs": len(records),
-                "runs_digest": runs_digest,
-                "anchor_commit": commit,
-            },
-        )
-        return StageOutcome(passed=True, output=out, detail={"runs": len(records)})
-
-    return run
+def main_verify(runner: JobRunner = real_job) -> Callable[[ChainContext, Path], bool]:
+    return lambda ctx, output: _main(ctx, runner, _stored(ctx, "main", output)).passed

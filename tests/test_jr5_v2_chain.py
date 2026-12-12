@@ -91,6 +91,7 @@ class Fake:
         self.results = results
         self.crash = crash
         self.calls: list[str] = []
+        self.verified: list[str] = []
 
     def stage(self, name: str) -> chain.Stage:
         def run(ctx: chain.ChainContext) -> chain.StageOutcome:
@@ -99,10 +100,15 @@ class Fake:
             if name == self.crash:
                 raise RuntimeError(f"killed during {name}")
             out = ctx.stage_dir(name) / "result.json"
-            _write(out, json.dumps({"stage": name, "seeds": len(seeds)}).encode())
-            return chain.StageOutcome(passed=self.results.get(name, True), output=out)
+            passed = self.results.get(name, True)
+            _write(out, json.dumps({"stage": name, "seeds": len(seeds), "passed": passed}).encode())
+            return chain.StageOutcome(passed=passed, output=out)
 
-        return chain.Stage(name, run)
+        def verify(ctx: chain.ChainContext, output: Path) -> bool:
+            self.verified.append(name)
+            return bool(json.loads(output.read_bytes())["passed"])
+
+        return chain.Stage(name, run, verify)
 
     def stages(self) -> list[chain.Stage]:
         return [self.stage(n) for n in chain.STAGE_ORDER]
@@ -203,20 +209,160 @@ def test_main_refuses_without_the_earlier_gates(env: dict[str, Any]) -> None:
         chain.run_chain(_ctx(env, tip), list(reversed(Fake({}).stages())))
 
 
-def test_default_stages_stop_after_the_realised_w_gate_until_runners_exist(
-    env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Expected: with the realised-w stage replaced by a passing fake, the default horizon stage refuses (no
-    reviewed runner), so the chain stops there with nothing written for horizon, E1 or main."""
+def test_a_forged_done_marker_is_not_trusted_on_resume(env: dict[str, Any]) -> None:
+    """Regression for a hand-written "passed" marker (review L1).
+
+    Basis: a resumed staged run must re-derive every gate from its committed records, never from a local flag;
+    a marker is a cache, not evidence. Expected: a marker whose output lies outside home/stages/<stage> stops the
+    chain before any stage runs; a marker inside the stage directory whose re-verified gate disagrees stops it too;
+    a stage without a verifier cannot be kept.
+    """
+
+    import hashlib
 
     tip = _anchor(env)
-    stages = list(chain.default_stages())
-    stages[0] = Fake({}).stage("realised_w_pilot")
     ctx = _ctx(env, tip)
+    out = env["tmp"] / "forged.json"
+    out.write_bytes(b'{"pilot_passed": true, "passed": true}')
+    marker = {"schema": chain.CHAIN_SCHEMA, "stage": "realised_w_pilot", "passed": True, "output": str(out),
+              "output_sha256": hashlib.sha256(out.read_bytes()).hexdigest(), "lock_record_digest": FAKE_DIGEST}
+    _write(ctx.home / "state" / "realised_w_pilot.json", json.dumps(marker).encode())
+    fake = Fake({})
+    with pytest.raises(ConfigurationError, match="outside home/stages"):
+        chain.run_chain(ctx, fake.stages())
+    assert fake.calls == []
+    inside = ctx.stage_dir("realised_w_pilot") / "result.json"
+    _write(inside, b'{"passed": false}')
+    marker.update(output=str(inside), output_sha256=hashlib.sha256(inside.read_bytes()).hexdigest())
+    _write(ctx.home / "state" / "realised_w_pilot.json", json.dumps(marker).encode())
+    with pytest.raises(ConfigurationError, match="disagrees with its re-verified gate"):
+        chain.run_chain(_ctx(env, tip), fake.stages())
+    stages = fake.stages()
+    stages[0] = chain.Stage("realised_w_pilot", stages[0].run)
+    with pytest.raises(ConfigurationError, match="no verifier"):
+        chain.run_chain(_ctx(env, tip), stages)
+    assert fake.calls == []
+
+
+class FakeEngine:
+    """A fake engine job for the real horizon, E1 and main stages: sealed records, no engine boot, no seed run.
+
+    Horizon probes carry sign series whose first disagreement is at generation 4 (so H = 100, the floor) and two
+    extinct pressured probes at N = 50 (under the cap of 6). E1 fits sit near log 1/(1 - m). The fake checks the two
+    ordering rules the runners promise: every E1 plan anchor is on the remote before the first E1 job, and a frozen
+    replay job never starts before its copassaged source record exists.
+    """
+
+    def __init__(self, work: Path) -> None:
+        self.work = work
+        self.calls: list[str] = []
+
+    def __call__(self, job: dict[str, Any]) -> dict[str, Any]:
+        import math
+
+        from codontrace.campaigns import jr5_v2_hp as hp
+        from codontrace.campaigns import jr5_v2_runners as runners
+
+        self.calls.append(str(job["job_id"]))
+        if job["kind"] == "e1":
+            if sum(1 for c in self.calls if c.startswith("e1__")) == 1:
+                listing = _git(self.work, "ls-tree", "-r", "--name-only", "refs/remotes/origin/jr5/commitments")
+                plans = [p for p in listing.split() if p.startswith("anchors/14101-14180/") and ".fits/" not in p]
+                assert len(plans) == 4, plans
+            m = float(job["m"])
+            fit = {"kind": "fit", "seed": job["seed"], "log_w": math.log(1 / (1 - m)) + ((job["seed"] % 7) - 3) * 0.004,
+                   "blinded": False, "fixed_generation": None, "lost_generation": None, "converged": True,
+                   "population_lost_generation": None}
+            return runners._seal({"schema": runners.E1_RUN_SCHEMA, "cell_key": job["cell_key"], "seed": job["seed"],
+                                  "host_n": job["host_n"], "m": m, "horizon": job["horizon"], "fit": fit,
+                                  "rows_digest": "x"})
+        cell = runners._cell_from(job["cell"])
+        if job.get("source_path"):
+            assert Path(job["source_path"]).is_file(), "a replay ran before its copassaged source"
+        rec: dict[str, Any] = {"schema": hp.HP_RUN_SCHEMA, "experiment": cell.experiment, "cell": dict(cell.levels),
+                               "cell_key": cell.key, "host_n": cell.host_n, "seed": job["seed"],
+                               "horizon": job["horizon"], "replay_source_extinct_at": None,
+                               "contact_archive_digest": None, **hp._empty_outcome()}
+        gone = bool(job.get("signs")) and cell.parasite == "copassaged" and cell.host_n == 50 and job["seed"] < 14903
+        rec["extinct"] = gone
+        if gone:
+            rec.update(extinction_generation=7, last_census_generation=6, last_census_size=3, last_census_frequency=0.0)
+        else:
+            # Copassaged runs keep the mutant a little more often than fixed runs, seed by seed.
+            bump = 0.05 if cell.parasite == "copassaged" else 0.0
+            rec.update(terminal_census=cell.host_n,
+                       terminal_uniparental_frequency=0.2 + bump + (job["seed"] % 5) * 0.01)
+        if job.get("signs"):
+            rec["signs"] = [1] * job["horizon"] if cell.parasite == "none" else [1, 1, 1] + [-1] * (job["horizon"] - 3)
+        if cell.parasite == "copassaged":
+            sched = hp.PoolSchedule(cell.host_n, ("000000" * cell.host_n,) * int(job["horizon"]), None)
+            rec["contact_archive_digest"] = sched.digest
+            rec["contact_archive"] = sched.to_record()
+        return hp._seal(rec)
+
+
+def test_the_real_stages_run_end_to_end_on_a_fake_engine_and_resume(env: dict[str, Any]) -> None:
+    """Expected: with the realised-w stage replaced by a passing fake and the engine by FakeEngine, the real
+    horizon, E1 and main stages run: horizon anchors H = 100 with the two extinct N = 50 seeds excluded and
+    reported; E1 pushes its four plan anchors before the first seed and four fits anchors after, and its gate passes
+    on the v2 seed split; main runs 3600 records on one 60-seed vector, anchors them and then computes the E2 family
+    with the registered calls (all four contrasts directional, +1). A restart re-verifies every kept gate against its
+    records and remote anchors and runs no job again; a tampered kept record stops the restart."""
+
+    tip = _anchor(env)
+    engine = FakeEngine(env["work"])
+    stages = list(chain.default_stages(engine))
+    fake = Fake({})
+    stages[0] = fake.stage("realised_w_pilot")
+    ctx = _ctx(env, tip, workers=1)
+    ctx.extra.update(commitments_repo=env["work"], commitments_remote="origin", pinned_code_sha=env["lock_sha"],
+                     lock_anchor_commit=tip)
     summary = chain.run_chain(ctx, stages)
-    assert summary["stopped_at"] == "horizon_pilot"
-    assert "no reviewed v2 runner" in summary["refused"]
-    assert sorted(p.name for p in (ctx.home / "state").iterdir()) == ["realised_w_pilot.json"]
+    assert summary["complete"] is True, summary
+    horizon = json.loads((ctx.results / "horizon_pilot.json").read_bytes())
+    assert horizon["horizon"] == 100 and horizon["passed"] is True
+    assert [e["seed"] for e in horizon["per_n"]["50"]["extinct"]] == [14901, 14902]
+    assert horizon["per_n"]["200"]["fitness_delay"] == 4.0
+    e1 = json.loads((ctx.results / "e1.json").read_bytes())
+    assert e1["gate"]["passed"] is True and len(e1["plan_anchors"]) == 4 and len(e1["fits_anchors"]) == 4
+    main = json.loads((ctx.results / "main.json").read_bytes())
+    assert main["runs"] == 3600 and main["horizon"] == 100 and main["seeds"] == list(range(14001, 14061))
+    holm = main["e2"]["holm"]
+    assert holm["family_status"] == "ok"
+    assert {c["outcome"] for c in holm["contrasts"].values()} == {"directional"}
+    n_calls = len(engine.calls)
+    assert n_calls == 120 + 160 + 3600
+    again = chain.run_chain(ctx, stages)
+    assert again["complete"] is True and len(engine.calls) == n_calls
+    assert fake.verified == ["realised_w_pilot"]
+    kept = sorted((ctx.stage_dir("e1") / "runs").iterdir())[0]
+    record = json.loads(kept.read_bytes())
+    record["fit"]["log_w"] = 0.0
+    kept.write_bytes(json.dumps(record).encode())
+    with pytest.raises(ConfigurationError):
+        chain.run_chain(ctx, stages)
+
+
+def test_main_gate_refuses_another_lock_anchor_or_a_missing_gate(env: dict[str, Any]) -> None:
+    """Expected: main_gate refuses when the lock anchor the chain was started with differs from the verified one,
+    and when an earlier gate has no passing marker; nothing runs."""
+
+    from codontrace.campaigns import jr5_v2_runners as runners
+
+    tip = _anchor(env)
+    ctx = _ctx(env, tip)
+    ctx.lock = ctx.lock_check()
+    ctx.extra.update(lock_anchor_commit="0" * 40, commitments_repo=env["work"], commitments_remote="origin")
+    with pytest.raises(chain.StageRefused, match="lock anchor"):
+        runners.main_gate(ctx)
+    ctx.extra["lock_anchor_commit"] = tip
+    with pytest.raises(chain.StageRefused, match="realised_w_pilot gate"):
+        runners.main_gate(ctx)
+    for name in ("realised_w_pilot", "horizon_pilot"):
+        _write(ctx.home / "state" / f"{name}.json", b'{"passed": true}')
+    _write(ctx.home / "state" / "e1.json", b'{"passed": false}')
+    with pytest.raises(chain.StageRefused, match="e1 gate"):
+        runners.main_gate(ctx)
 
 
 @pytest.mark.parametrize("workers", [0, 8, True])

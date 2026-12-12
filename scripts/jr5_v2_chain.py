@@ -67,8 +67,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         head = _git("rev-parse", "--verify", "HEAD^{commit}")
-        if _git("status", "--porcelain", "--untracked-files=no"):
-            raise ConfigurationError("the checkout has uncommitted tracked changes.")
+        if _git("status", "--porcelain", "--untracked-files=normal"):
+            raise ConfigurationError("the checkout has uncommitted or untracked files.")
         _git("fetch", "--quiet", "origin", "main")
         verify_reviewed(ROOT, head, reviewed_ref="FETCH_HEAD")
         ctx = ChainContext(

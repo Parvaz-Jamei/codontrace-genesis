@@ -111,8 +111,17 @@ class ChainContext:
 
 @dataclass(frozen=True)
 class Stage:
+    """One stage: ``run`` does the work; ``verify`` re-derives the gate from the stage's own records.
+
+    ``verify(ctx, output)`` must recompute pass or fail from the stage
+    directory and its anchor on the canonical commitments branch (remote
+    required), and raise if anything does not match. A marker alone is never
+    trusted: a stage without a verifier cannot be kept on resume.
+    """
+
     name: str
     run: Callable[[ChainContext], StageOutcome]
+    verify: Callable[[ChainContext, Path], bool] | None = None
 
 
 def _sha256(path: Path) -> str:
@@ -143,8 +152,26 @@ def _read_marker(ctx: ChainContext, name: str) -> dict[str, Any] | None:
     if marker.get("lock_record_digest") != (ctx.lock.record_digest if ctx.lock else None):
         raise ConfigurationError(f"the {name} marker was written under another v2 lock; the chain stops.")
     output = Path(str(marker.get("output")))
+    if not output.resolve().is_relative_to(ctx.stage_dir(name).resolve()):
+        raise ConfigurationError(f"the {name} marker names an output outside home/stages/{name}; the chain stops.")
     if not output.is_file() or _sha256(output) != marker.get("output_sha256"):
         raise ConfigurationError(f"the {name} output changed or is missing since its marker was written.")
+    if not isinstance(marker.get("passed"), bool):
+        raise ConfigurationError(f"the {name} marker has no pass or fail.")
+    return marker
+
+
+def _verified_marker(ctx: ChainContext, stage: Stage) -> dict[str, Any] | None:
+    """A kept marker whose gate the stage's verifier re-derives from its records and the remote anchor."""
+
+    marker = _read_marker(ctx, stage.name)
+    if marker is None:
+        return None
+    if stage.verify is None:
+        raise ConfigurationError(f"{stage.name} has no verifier, so its kept marker cannot be trusted; the chain stops.")
+    again = stage.verify(ctx, Path(str(marker["output"])))
+    if again is not marker["passed"]:
+        raise ConfigurationError(f"the {stage.name} marker disagrees with its re-verified gate; the chain stops.")
     return marker
 
 
@@ -163,10 +190,12 @@ def run_chain(ctx: ChainContext, stages: Sequence[Stage]) -> dict[str, Any]:
     ctx.log("lock_ok", record_digest=ctx.lock.record_digest, anchor=ctx.lock.anchor_commit, workers=ctx.workers)
     summary: dict[str, Any] = {"stages": {}, "stopped_at": None, "complete": False}
     with v2_lock_scope(ctx.lock):
+        verified: dict[str, bool] = {}
         for stage in stages:
-            marker = _read_marker(ctx, stage.name)
+            marker = _verified_marker(ctx, stage)
             if marker is not None:
                 summary["stages"][stage.name] = "passed" if marker["passed"] else "failed"
+                verified[stage.name] = bool(marker["passed"])
                 if not marker["passed"]:
                     ctx.log("stopped", stage=stage.name, reason="gate failed earlier; a failed gate is final")
                     summary["stopped_at"] = stage.name
@@ -177,9 +206,10 @@ def run_chain(ctx: ChainContext, stages: Sequence[Stage]) -> dict[str, Any]:
                 again = ctx.lock_check()
                 if again != ctx.lock:
                     raise ConfigurationError("the v2 lock changed during the chain; main refuses.")
+            # Only gates verified in this run count (a fresh pass or a
+            # re-verified kept marker), never a marker file read on its own.
             for earlier in STAGE_ORDER[: STAGE_ORDER.index(stage.name)]:
-                prior = _read_marker(ctx, earlier)
-                if prior is None or prior["passed"] is not True:
+                if verified.get(earlier) is not True:
                     raise ConfigurationError(f"{stage.name} refuses: the {earlier} gate has not passed.")
             ctx.log("stage_start", stage=stage.name)
             try:
@@ -215,6 +245,7 @@ def run_chain(ctx: ChainContext, stages: Sequence[Stage]) -> dict[str, Any]:
                 },
             )
             summary["stages"][stage.name] = "passed" if outcome.passed else "failed"
+            verified[stage.name] = outcome.passed
             ctx.log("stage_end", stage=stage.name, passed=outcome.passed, output_sha256=_sha256(output))
             if not outcome.passed:
                 ctx.log("stopped", stage=stage.name, reason="gate failed; no later stage starts")
@@ -242,6 +273,9 @@ def _realised_w_stage(ctx: ChainContext) -> StageOutcome:
     out = ctx.stage_dir("realised_w_pilot") / "run"
     anchor = ctx.stage_dir("realised_w_pilot") / "commitment.anchor.json"
     spec = pilot.v2_realised_w_pilot_spec(pilot.load_realised_w_pilot_spec(ctx.root))
+    # This stage is serial by design (about 4 minutes): run_pilot keeps one
+    # journal, manifest and withheld directory per run, written seed by seed;
+    # the H stages use ctx.workers.
     ctx.log("realised_w_run", seeds=len(seeds), first=seeds[0], last=seeds[-1], workers_used=1)
     pilot.run_pilot(
         out,
@@ -262,6 +296,33 @@ def _realised_w_stage(ctx: ChainContext) -> StageOutcome:
     return StageOutcome(passed=passed, output=out / "result.json", detail={"seeds": len(seeds)})
 
 
+def _realised_w_verify(ctx: ChainContext, output: Path) -> bool:
+    """Re-derive the realised-w gate: manifest, withheld commitment, remote anchor (required), recomputed decision."""
+
+    from codontrace.campaigns import jr5_realised_w_pilot as pilot
+
+    out = ctx.stage_dir("realised_w_pilot") / "run"
+    if output.resolve() != (out / "result.json").resolve():
+        raise ConfigurationError("the realised-w marker does not name the stage's result.json.")
+    repo = ctx.extra.get("commitments_repo")
+    remote = ctx.extra.get("commitments_remote")
+    if not repo or not remote:
+        raise ConfigurationError("re-verifying the realised-w gate needs the commitments repo and remote.")
+    spec = pilot.v2_realised_w_pilot_spec(pilot.load_realised_w_pilot_spec(ctx.root))
+    checked = pilot.verify_gate_result(
+        out,
+        anchor=ctx.stage_dir("realised_w_pilot") / "commitment.anchor.json",
+        spec=spec,
+        commitments_repo=repo,
+        commitments_remote=remote,
+        require_remote=True,
+    )
+    passed = checked.get("pilot_passed")
+    if not isinstance(passed, bool):
+        raise ConfigurationError("the re-verified realised-w gate has no pass or fail.")
+    return passed
+
+
 def default_stages(job_runner: Callable[[dict[str, Any]], dict[str, Any]] | None = None) -> tuple[Stage, ...]:
     """The four v2 stages: realised-w pilot, horizon pilot, E1 and main (jr5_v2_runners).
 
@@ -273,10 +334,10 @@ def default_stages(job_runner: Callable[[dict[str, Any]], dict[str, Any]] | None
 
     job = runners.real_job if job_runner is None else job_runner
     return (
-        Stage("realised_w_pilot", _realised_w_stage),
-        Stage("horizon_pilot", runners.horizon_stage(job)),
-        Stage("e1", runners.e1_stage(job)),
-        Stage("main", runners.main_stage(job)),
+        Stage("realised_w_pilot", _realised_w_stage, _realised_w_verify),
+        Stage("horizon_pilot", runners.horizon_stage(job), runners.horizon_verify(job)),
+        Stage("e1", runners.e1_stage(job), runners.e1_verify(job)),
+        Stage("main", runners.main_stage(job), runners.main_verify(job)),
     )
 
 

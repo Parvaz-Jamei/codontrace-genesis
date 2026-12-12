@@ -1,11 +1,11 @@
 {
   "evidence": [],
   "manifest": {
-    "digest": "a55d95a2d5b07061859bc6041685e20ba0e87ce65103a5cc3bf08eec141b0057",
+    "digest": "35286f398e6d4bb22d8ab09ebd14ba97caf19a679a654803db4561f8b017b334",
     "files": [
       [
         "docs/prereg/jr5/DEVIATIONS_V2.md",
-        "bd3be769dea8f0610b3e8c8c44a14bad2d87d2b0bbaa9f604177835fc8b3280b"
+        "9599c5afe86df855466844586a976416585190ee50534a354f5f2bc9324fb8e0"
       ],
       [
         "docs/prereg/jr5/PREREG.md",
@@ -13,7 +13,7 @@
       ],
       [
         "docs/prereg/jr5/PREREG_V2.md",
-        "e7f333dd4b0907115d434609d8facdaa0d842cfa8aa4b96298d2bfbffb6794a7"
+        "9d52f413d619866a1f2c95a9d92710ae8a1136836a862f23826ad9ddac081190"
       ],
       [
         "docs/prereg/jr5/RED_QUEEN_CLAIM_PATH.md",
@@ -37,7 +37,7 @@
       ],
       [
         "docs/prereg/jr5/notes/V2_CODE_TESTS.md",
-        "ec1baec88051e117d74975266d09cbcfdcc84cd8b293b6143add6643ede294ce"
+        "7af92902cc98b4b4022ee948b0ffdb5736b7d03dde81fb4b370140b6d5f81d32"
       ],
       [
         "docs/prereg/jr5/proposals/EC3_HOMOZYGOUS_FOUNDER.md",
@@ -58,6 +58,10 @@
       [
         "scripts/jr5_v2_chain.py",
         "12faf0b0b42e5ed6cd2e62bc4c65d9164f9b80f9378bfb048554b2181258e199"
+      ],
+      [
+        "src/codontrace/campaigns/jr5_commitments.py",
+        "b59d4fc0f667eb1978b0ef3e7c23cd67b57bbc2d02365245ece4dba4df34b2ab"
       ],
       [
         "src/codontrace/campaigns/jr5_e1_gate.py",

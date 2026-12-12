@@ -27,6 +27,7 @@ import pytest
 from codontrace.campaigns import jr5_commitments, jr5_v2_lock
 from codontrace.campaigns import jr5_v2_chain as chain
 from codontrace.errors import ConfigurationError
+from codontrace.genesis.canonical import canonical_digest
 
 ROOT = Path(__file__).resolve().parents[1]
 FAKE_DIGEST = "d" * 64
@@ -330,6 +331,9 @@ def test_the_real_stages_run_end_to_end_on_a_fake_engine_and_resume(env: dict[st
     holm = main["e2"]["holm"]
     assert holm["family_status"] == "ok"
     assert {c["outcome"] for c in holm["contrasts"].values()} == {"directional"}
+    # Review L-A: the fake engine makes copassaged runs keep the mutant more often, so every
+    # copassaged-minus-fixed contrast is positive; a swapped contrast would give -1.
+    assert {c["direction"] for c in holm["contrasts"].values()} == {1}  # Post-run analysis: passes on the real code.
     n_calls = len(engine.calls)
     assert n_calls == 120 + 160 + 3600
     again = chain.run_chain(ctx, stages)
@@ -344,8 +348,12 @@ def test_the_real_stages_run_end_to_end_on_a_fake_engine_and_resume(env: dict[st
 
 
 def test_main_gate_refuses_another_lock_anchor_or_a_missing_gate(env: dict[str, Any]) -> None:
-    """Expected: main_gate refuses when the lock anchor the chain was started with differs from the verified one,
-    and when an earlier gate has no passing marker; nothing runs."""
+    """Basis: a confirmatory stage may read a measured design value (H) only from a record that the append-only
+    commitments branch holds, so H cannot be changed locally after the horizon pilot. Expected: main_gate refuses
+    when the lock anchor the chain was started with differs from the verified one, and when an earlier gate has no
+    passing marker; nothing runs. Review L-C: with every earlier gate marked passed and a well-formed horizon result,
+    main refuses while no horizon anchor exists on the remote, returns H = 100 once the anchor is pushed, and refuses
+    again when the result names a digest the anchor does not hold. Post-run analysis: all three held."""
 
     from codontrace.campaigns import jr5_v2_runners as runners
 
@@ -363,6 +371,28 @@ def test_main_gate_refuses_another_lock_anchor_or_a_missing_gate(env: dict[str, 
     _write(ctx.home / "state" / "e1.json", b'{"passed": false}')
     with pytest.raises(chain.StageRefused, match="e1 gate"):
         runners.main_gate(ctx)
+    # Review L-C: with every earlier gate marked passed, main reads H only from a horizon result whose digest
+    # matches and whose anchor is the one the commitments branch holds.
+    _write(ctx.home / "state" / "e1.json", b'{"passed": true}')
+    body = {"schema": runners.STAGE_SCHEMA, "stage": "horizon_pilot", "lock_record_digest": FAKE_DIGEST,
+            "passed": True, "horizon": 100, "anchored_digest": "jr5_v2_horizon:" + "e" * 64, "anchor_commit": tip}
+    body["digest"] = canonical_digest(body, prefix="jr5_v2_horizon_pilot")
+    path = ctx.stage_dir("horizon_pilot") / "result.json"
+    _write(path, json.dumps(body).encode())
+    with pytest.raises(ConfigurationError):
+        runners.main_gate(ctx)  # no horizon anchor on the remote
+    pushed = jr5_commitments.record_and_push(env["work"], block=(14901, 14930), attempt=1,
+                                             digest=body["anchored_digest"], pinned_code_sha=env["lock_sha"],
+                                             remote="origin")
+    body["anchor_commit"] = pushed["commit"]
+    body["digest"] = canonical_digest({k: v for k, v in body.items() if k != "digest"}, prefix="jr5_v2_horizon_pilot")
+    _write(path, json.dumps(body).encode())
+    assert runners.main_gate(ctx) == 100
+    body["anchored_digest"] = "jr5_v2_horizon:" + "f" * 64
+    body["digest"] = canonical_digest({k: v for k, v in body.items() if k != "digest"}, prefix="jr5_v2_horizon_pilot")
+    _write(path, json.dumps(body).encode())
+    with pytest.raises(ConfigurationError):
+        runners.main_gate(ctx)  # the anchor holds another digest
 
 
 @pytest.mark.parametrize("workers", [0, 8, True])

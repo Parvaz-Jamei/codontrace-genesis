@@ -293,7 +293,7 @@ Post-run analysis (12 tests in `tests/test_jr5_v2_runners.py`, 4 new or replaced
 - L3: the chain command now refuses untracked files as well as uncommitted ones.
 - Resume verification: with no kept record, verify mode ran nothing and refused ("missing 1 run records"); the anchor
   helper accepted the commit that added the anchor and refused the lock commit and a changed digest.
-- Mutants on the new gates (scratch copy, record re-hashed, the three runner and chain test files): 16 of 16 killed:
+- Mutants on the new gates (scratch copy, record re-hashed, the three runner and chain test files): 14 of 14 distinct mutants killed (J1 and A1 were re-run after their test was added and are not counted twice):
   horizon cap off, cap at >=, extinct seeds kept in the delay, no H cap, lock-anchor check in main, earlier-gate check
   in main, marker-verifier disagreement, output outside the stage directory, kept marker without verifier, missing
   record in verify mode, remote anchor not checked in verify mode, hand-built lock admitted, two seats per host,

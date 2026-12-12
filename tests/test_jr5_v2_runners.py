@@ -240,3 +240,24 @@ def test_a_hand_built_lock_with_another_record_digest_admits_no_seed() -> None:
     forged = lk.V2Lock(record_digest="0" * 64, anchor_commit="1" * 40, pinned_code_sha="2" * 40)
     with pytest.raises(ConfigurationError, match="another record digest"):
         lk.check_v2_block_seeds([14001], "confirmatory", forged, root=ROOT)
+
+
+def test_the_registered_call_is_zero_when_t_rejects_but_bca_does_not() -> None:
+    """Review L-B. Basis: the registered E2 call is an agreement rule: the paired t test and the paired BCa interval
+    must both reject in the same direction, because the BCa interval corrects skew and bias that the t test does not
+    see, and a conclusion both procedures reach is less dependent on either one's assumptions. Expected: with 9
+    differences near 0.7 and one at -1.1 the t test rejects at 0.05 (p about 0.016) while the BCa interval at 0.95
+    includes 0, so the registered call is 0; a call that used the t test alone would return +1.
+    Post-run analysis: t p 0.016 with a positive mean, BCa side 0, registered call 0, as expected; the t-only mutant
+    is killed.
+
+    from codontrace.claimgate import jr5_v2_e2 as e2
+    from codontrace.claimgate.jr5_verdict import _Paired
+
+    vals = [0.7868, 0.7544, 0.7829, 0.981, 0.516, 0.5873, 0.7304, 0.6125, 0.9419, -1.1008]
+    d = dict(enumerate(vals))
+    c = _Paired(tuple(vals), 12345, 2000)
+    assert c.p_two_sided() < 0.05 and c.estimate > 0
+    assert c.bca(0.95).side(0.0) == 0
+    _p, call = e2.registered_calls({"seed": 12345, "resamples": 2000})
+    assert call(d, 0.05, 0.95) == 0

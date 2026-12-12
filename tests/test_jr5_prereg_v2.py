@@ -31,8 +31,8 @@ V2 = PREREG_DIR / "PREREG_V2.md"
 V2_RECORD = PREREG_DIR / "PREREG_V2.record.json"
 
 # Freeze of draft v2-d3. Any edit to a hashed file fails until a reviewed commit writes a new record.
-V2_RECORD_DIGEST = "a55d95a2d5b07061859bc6041685e20ba0e87ce65103a5cc3bf08eec141b0057"
-V2_TEXT_SHA256 = "e7f333dd4b0907115d434609d8facdaa0d842cfa8aa4b96298d2bfbffb6794a7"
+V2_RECORD_DIGEST = "35286f398e6d4bb22d8ab09ebd14ba97caf19a679a654803db4561f8b017b334"
+V2_TEXT_SHA256 = "9d52f413d619866a1f2c95a9d92710ae8a1136836a862f23826ad9ddac081190"
 V1_PLAN_DIGEST = "577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382"
 V1_CONSTANTS_SHA256 = "e27d3d9eae739097b6fa712ba6ae4f12f568c3479197c67db27bef7439fab026"
 
@@ -103,7 +103,7 @@ def test_v2_record_hashes_the_draft_v1_and_the_cited_evidence() -> None:
     code the v2 runs use, and (review of ae35fc0, N3 and N8) the engine files the v2 founder relies on, the v2 code
     tests and their basis and analysis note. tests/test_jr5_prereg_v2.py itself holds the digest, so it cannot be
     hashed; every official run binds the checkout commit instead. With the H runners (jr5_v2_hp and
-    jr5_v2_runners), expected: exactly those 31 paths, and the draft text has the pinned sha256."""
+    jr5_v2_runners), expected: exactly those 32 paths, and the draft text has the pinned sha256."""
 
     record = PreregistrationRecord.from_json(V2_RECORD.read_text(encoding="utf-8"))
     assert {path for path, _ in record.manifest.files} == {
@@ -138,6 +138,7 @@ def test_v2_record_hashes_the_draft_v1_and_the_cited_evidence() -> None:
         "scripts/jr5_v2_chain.py",
         "src/codontrace/campaigns/jr5_v2_hp.py",
         "src/codontrace/campaigns/jr5_v2_runners.py",
+        "src/codontrace/campaigns/jr5_commitments.py",
     }
     assert hashlib.sha256(V2.read_bytes()).hexdigest() == V2_TEXT_SHA256
 

@@ -51,3 +51,13 @@ both pins.
   parent survived a step. Each immigrant now gets a birth record at the tick it joins. No run used migration before.
 - The chain re-derives every kept gate from its records and remote anchors on resume; a marker alone is not trusted.
 - Pilot seeds run before this entry: none. No v2 seed has run.
+
+## 2026-12-12: horizon-pilot delay edges written as the runner computes them (before the horizon pilot)
+
+- Scope: PREREG_V2 section 6, review L-D of the runner round. Documentation only; no behaviour and no parameter
+  changes.
+- The median of N is taken over the kept seeds whose delay is measurable, with no minimum number of such seeds (one
+  is enough). If no kept seed at either N has a measurable delay, H takes the floor of 100 and the horizon gate
+  passes unless the extinction cap failed.
+- The record now also hashes `src/codontrace/campaigns/jr5_commitments.py` (the cell-keyed anchors).
+- Pilot seeds run before this entry: none. No v2 seed has run.

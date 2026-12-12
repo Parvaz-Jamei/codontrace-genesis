@@ -306,6 +306,10 @@ run is re-run on the same seed and never replaced.
   delay is the first generation whose pressured sign differs from the absent sign, missing values skipped
   (`rq_mechanism_v2_phase6.fitness_response_delay`). The fitness delay of N is the median of the measurable per-seed
   delays at that N; H takes the larger N value.
+- Edges of the delay, as the runner computes them: the median of N is taken over the kept seeds whose delay is
+  measurable, with no minimum number of such seeds (one measurable seed is enough, and an even count takes the mean of
+  the two middle values). If no kept seed at either N has a measurable delay, that N contributes no delay, and if no
+  N does, H takes the floor of 100 and the horizon gate passes (unless the extinction cap failed).
 - Extinction in the horizon pilot, fixed before the pilot and with no imputation: a seed whose probe population (either
   probe) reaches census 0 is recorded with its extinction generation, left out of the delay and counted toward a cap of
   floor(0.2 x 30) = 6 seeds per N. Above the cap the horizon gate fails closed and the chain stops. Extinctions are

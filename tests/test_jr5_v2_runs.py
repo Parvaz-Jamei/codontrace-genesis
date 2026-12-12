@@ -40,6 +40,13 @@ FAKE_DIGEST = "d" * 64
 LOCK = V2Lock(record_digest=FAKE_DIGEST, anchor_commit="a" * 40, pinned_code_sha="b" * 40)
 
 
+@pytest.fixture
+def hand_lock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """LOCK is built by hand, so the seed check's record re-derivation (review L6) is pointed at its digest."""
+
+    monkeypatch.setattr(jr5_v2_lock, "verify_v2_record", lambda root: FAKE_DIGEST)
+
+
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
 
@@ -176,14 +183,14 @@ def test_v2_seeds_need_a_lock() -> None:
         (14001, "outside the v2 realised_w_pilot block"),
     ],
 )
-def test_v2_pilot_seeds_refuse_v1_sealed_and_other_blocks(seed: int, reason: str) -> None:
+def test_v2_pilot_seeds_refuse_v1_sealed_and_other_blocks(seed: int, reason: str, hand_lock: None) -> None:
     """Expected: refused with the named reason; each seed is a v1 block, a sealed range or another v2 block."""
 
     with pytest.raises(ConfigurationError, match=reason):
         check_v2_block_seeds([seed], "realised_w_pilot", LOCK, root=ROOT)
 
 
-def test_v2_pilot_seeds_accept_the_whole_block_once() -> None:
+def test_v2_pilot_seeds_accept_the_whole_block_once(hand_lock: None) -> None:
     """Expected: the 40 seeds 14201-14240 pass under a lock; a repeat or a bool is refused."""
 
     assert check_v2_block_seeds(list(range(14201, 14241)), "realised_w_pilot", LOCK, root=ROOT) == tuple(
@@ -195,7 +202,7 @@ def test_v2_pilot_seeds_accept_the_whole_block_once() -> None:
         check_v2_block_seeds([True], "realised_w_pilot", LOCK, root=ROOT)
 
 
-def test_realised_w_adapter_gates_the_v2_block_on_the_lock_scope() -> None:
+def test_realised_w_adapter_gates_the_v2_block_on_the_lock_scope(hand_lock: None) -> None:
     """Expected: the v2 pilot spec refuses 14201 outside a lock scope and admits it inside one; the v1 spec keeps
     refusing every v2 seed even inside the scope, and the boot guard follows the same rule."""
 

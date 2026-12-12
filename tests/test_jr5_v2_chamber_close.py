@@ -121,3 +121,14 @@ def test_every_eligible_mother_bears_within_its_generation(spec: P.RealisedWPilo
     assert left == [0] * GENERATIONS
     again, _ = _steps(spec, close=True)
     assert again == steps
+
+def test_the_fixed_record_is_locked_under_attempt_2() -> None:
+    """Basis: commitment anchors are add-only per (block, attempt), and attempt 1 of block 14000-14999 names
+    the record digest from before this fix, so the fixed record needs its own key. Expected: the lock check
+    reads attempt 2 of the reserved block. Post-run analysis: attempt 1 stays on the commitments branch as
+    history; a lock check against it fails on the digest, so no v2 seed can run on the old record."""
+
+    from codontrace.campaigns import jr5_v2_lock
+
+    assert jr5_v2_lock.V2_LOCK_ATTEMPT == 2
+    assert jr5_v2_lock.V2_LOCK_BLOCK == (14000, 14999)

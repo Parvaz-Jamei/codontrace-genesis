@@ -131,7 +131,9 @@ class HPCell:
         if self.parasite != "frozen_replay":
             return None
         name = f"copassaged_{self.virulence}"
-        return replace(self, parasite="copassaged", levels=tuple((k, name if k == "parasite" else v) for k, v in self.levels))
+        return replace(
+            self, parasite="copassaged", levels=tuple((k, name if k == "parasite" else v) for k, v in self.levels)
+        )
 
 
 def _arm(parasite_arm: str) -> tuple[str, str | None]:
@@ -145,10 +147,20 @@ def e2_cells(host_n: int) -> list[HPCell]:
     """The 8 E2 parasite arms on the mixed-invasion host (gap 6), at one N."""
 
     out = []
-    for name in ("none", "heat_killed", "fixed_low", "fixed_high", "copassaged_low", "copassaged_high",
-                 "frozen_replay_low", "frozen_replay_high"):
+    for name in (
+        "none",
+        "heat_killed",
+        "fixed_low",
+        "fixed_high",
+        "copassaged_low",
+        "copassaged_high",
+        "frozen_replay_low",
+        "frozen_replay_high",
+    ):
         base, v = _arm(name)
-        out.append(HPCell("e2", "mixed_invasion", base, v, host_n, levels=(("mating", "mixed_invasion"), ("parasite", name))))
+        out.append(
+            HPCell("e2", "mixed_invasion", base, v, host_n, levels=(("mating", "mixed_invasion"), ("parasite", name)))
+        )
     return out
 
 
@@ -169,22 +181,45 @@ def confirmatory_cells() -> list[HPCell]:
         for mating in ("obligate_outcross", "obligate_self"):
             for base in ("fixed", "copassaged"):
                 for v in ("low", "high"):
-                    cells.append(HPCell("e5", mating, base, v, n,
-                                        levels=(("mating", mating), ("parasite", base), ("virulence", v))))
+                    cells.append(
+                        HPCell(
+                            "e5", mating, base, v, n, levels=(("mating", mating), ("parasite", base), ("virulence", v))
+                        )
+                    )
         for mu in (0.0, 0.01, 0.05):
             for mating in ("obligate_outcross", "obligate_self"):
-                cells.append(HPCell("mutation_load", mating, "none", None, n, host_mutation=mu,
-                                    levels=(("mutation", mu), ("mating", mating))))
+                cells.append(
+                    HPCell(
+                        "mutation_load",
+                        mating,
+                        "none",
+                        None,
+                        n,
+                        host_mutation=mu,
+                        levels=(("mutation", mu), ("mating", mating)),
+                    )
+                )
         for v in ("low", "high"):
             cells.append(HPCell("uniform_tax", "mixed_invasion", "uniform_tax", v, n, levels=(("virulence", v),)))
-            cells.append(HPCell("recombination_off", "mixed_invasion", "copassaged", v, n, recombination_off=True,
-                                levels=(("virulence", v),)))
-            cells.append(HPCell("migration_on", "mixed_invasion", "copassaged", v, n, migration=True,
-                                levels=(("virulence", v),)))
+            cells.append(
+                HPCell(
+                    "recombination_off",
+                    "mixed_invasion",
+                    "copassaged",
+                    v,
+                    n,
+                    recombination_off=True,
+                    levels=(("virulence", v),),
+                )
+            )
+            cells.append(
+                HPCell("migration_on", "mixed_invasion", "copassaged", v, n, migration=True, levels=(("virulence", v),))
+            )
         for name in ("fixed_high", "copassaged_high"):
-            base, v = _arm(name)
-            cells.append(HPCell("sex_ratio_0.25", "mixed_invasion", base, v, n, sex_ratio=0.25,
-                                levels=(("parasite", name),)))
+            base, vir = _arm(name)
+            cells.append(
+                HPCell("sex_ratio_0.25", "mixed_invasion", base, vir, n, sex_ratio=0.25, levels=(("parasite", name),))
+            )
     keys = [c.key for c in cells]
     if len(set(keys)) != len(keys):
         raise ConfigurationError("confirmatory cell keys collide.")
@@ -303,8 +338,11 @@ class PoolSchedule:
 
     @classmethod
     def from_record(cls, data: Mapping[str, Any]) -> PoolSchedule:
-        out = cls(int(data["host_n"]), tuple(str(p) for p in data["pools"]),
-                  None if data.get("extinct_at") is None else int(data["extinct_at"]))
+        out = cls(
+            int(data["host_n"]),
+            tuple(str(p) for p in data["pools"]),
+            None if data.get("extinct_at") is None else int(data["extinct_at"]),
+        )
         if out.digest != data.get("digest"):
             raise ConfigurationError("contact archive digest does not match its content; the replay refuses.")
         return out
@@ -396,9 +434,14 @@ def run_hp(
     spec = replace(spec, sex_ratio=float(cell.sex_ratio))
     design = v2_design(cell.host_n, migration=cell.migration)
     arm = rw.build_population(
-        spec, design, int(seed), cell.host_n, mode=mode,
+        spec,
+        design,
+        int(seed),
+        cell.host_n,
+        mode=mode,
         host_mating="obligate_self" if cell.mating == "obligate_self" else "obligate_outcross",
-        uniparental=cell.uniparental, host_mutation=cell.host_mutation,
+        uniparental=cell.uniparental,
+        host_mutation=cell.host_mutation,
         recombination_prob=0.0 if cell.recombination_off else None,
     )
     founders = arm.runner.population.organisms
@@ -420,9 +463,14 @@ def run_hp(
         asexual = {o.id for o in arm.runner.population.organisms if o.asexual_lineage}
         per_mother: dict[str, int] = {}
         step = rw._discrete_step(
-            arm, g, cell.host_n, int(seed),
+            arm,
+            g,
+            cell.host_n,
+            int(seed),
             endowment_atp=design.birth_atp if design.census_reendowment else None,
-            design=design, pool=pool_frozen, per_mother_out=per_mother,
+            design=design,
+            pool=pool_frozen,
+            per_mother_out=per_mother,
         )
         if step["parents_survived"] != 0:
             raise ConfigurationError(f"invariant host_replacement broke at generation {g}: a parent survived.")
@@ -442,8 +490,13 @@ def run_hp(
                 archive.append("".join(contact_pool))
             windows = {o.id: _window(o) for o in hosts}
             seated, infecting = contact_round(
-                int(seed), g, list(windows), windows, contact_pool,
-                infect=cell.parasite != "heat_killed", match=cell.parasite != "uniform_tax",
+                int(seed),
+                g,
+                list(windows),
+                windows,
+                contact_pool,
+                infect=cell.parasite != "heat_killed",
+                match=cell.parasite != "uniform_tax",
             )
             totals["contacts"] += len(contact_pool)
             totals["infections"] += len(seated)
@@ -553,7 +606,11 @@ def to_v2_e2_run(record: Mapping[str, Any]) -> Any:
         return V2E2Run(int(record["seed"]), None, replay_source_extinct_at=int(record["replay_source_extinct_at"]))
     if record["extinct"]:
         return V2E2Run(
-            int(record["seed"]), None, int(record["extinction_generation"]), int(record["last_census_generation"]),
-            int(record["last_census_size"]), float(record["last_census_frequency"]),
+            int(record["seed"]),
+            None,
+            int(record["extinction_generation"]),
+            int(record["last_census_generation"]),
+            int(record["last_census_size"]),
+            float(record["last_census_frequency"]),
         )
     return V2E2Run(int(record["seed"]), float(record["terminal_uniparental_frequency"]))

@@ -80,7 +80,12 @@ def main(argv: list[str] | None = None) -> int:
             lock_check=lock_checker(
                 ROOT, commitments_repo=ROOT, remote=args.commitments_remote, recorded_tip=args.lock_anchor_commit
             ),
-            extra={"commitments_repo": ROOT, "commitments_remote": args.commitments_remote, "pinned_code_sha": head},
+            extra={
+                "commitments_repo": ROOT,
+                "commitments_remote": args.commitments_remote,
+                "pinned_code_sha": head,
+                "lock_anchor_commit": args.lock_anchor_commit,
+            },
         )
         ctx.log("chain_start", head=head, home=str(args.home), results=str(args.results))
         summary = run_chain(ctx, default_stages())

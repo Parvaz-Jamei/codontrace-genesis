@@ -23,9 +23,8 @@ Rules the chain enforces:
 - Seeds are never a parameter: every stage runs its whole registered v2 block,
   and the block is checked with ``check_v2_block_seeds`` under the lock.
 
-``horizon_pilot``, ``e1`` and ``main`` have no reviewed v2 runner yet; their
-default stage refuses, so the chain stops after the realised-w pilot gate
-until those runners are written, reviewed and merged.
+The horizon, E1 and main runners live in jr5_v2_runners; ``default_stages``
+wires them in after the realised-w pilot.
 """
 
 from __future__ import annotations
@@ -263,22 +262,21 @@ def _realised_w_stage(ctx: ChainContext) -> StageOutcome:
     return StageOutcome(passed=passed, output=out / "result.json", detail={"seeds": len(seeds)})
 
 
-def _unbuilt(name: str, what: str) -> Callable[[ChainContext], StageOutcome]:
-    def run(ctx: ChainContext) -> StageOutcome:
-        ctx.seeds(name)
-        raise StageRefused(f"{name} has no reviewed v2 runner yet ({what}); the chain stops here.")
+def default_stages(job_runner: Callable[[dict[str, Any]], dict[str, Any]] | None = None) -> tuple[Stage, ...]:
+    """The four v2 stages: realised-w pilot, horizon pilot, E1 and main (jr5_v2_runners).
 
-    return run
+    ``job_runner`` replaces the engine job of the last three (tests pass a
+    fake engine); the default boots the engine.
+    """
 
+    from codontrace.campaigns import jr5_v2_runners as runners
 
-def default_stages() -> tuple[Stage, ...]:
+    job = runners.real_job if job_runner is None else job_runner
     return (
         Stage("realised_w_pilot", _realised_w_stage),
-        Stage(
-            "horizon_pilot", _unbuilt("horizon_pilot", "PREREG_V2 section 6: copassaged-high probes, gap 4 schedule")
-        ),
-        Stage("e1", _unbuilt("e1", "PREREG_V2 gap 1: the four (N, m) design records and the E1 cell runner")),
-        Stage("main", _unbuilt("main", "PREREG_V2 section 7: E2, E5 and alternative-arm runners for every grid cell")),
+        Stage("horizon_pilot", runners.horizon_stage(job)),
+        Stage("e1", runners.e1_stage(job)),
+        Stage("main", runners.main_stage(job)),
     )
 
 

@@ -1022,7 +1022,9 @@ def build_population(
         diploid_meiosis=sexual.get("diploid_meiosis") is True,
         mating_type_set=tuple(str(t) for t in types.get(host_mating, ())),
         sex_ratio=spec.sex_ratio,
-        **({} if recombination_prob is None else {"recombination_prob": float(recombination_prob)}),
+        recombination_prob=(
+            configs.sexual_recombination.recombination_prob if recombination_prob is None else float(recombination_prob)
+        ),
     )
     life_cfg = replace(
         hp_life_config(configs.closed_loop_hp_life),

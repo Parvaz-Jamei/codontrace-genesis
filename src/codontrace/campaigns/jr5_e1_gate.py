@@ -39,7 +39,7 @@ import hashlib
 import json
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from codontrace._types import JsonValue
@@ -69,6 +69,7 @@ __all__ = [
     "E1Population",
     "evaluate_e1_cell",
     "evaluate_e1_gate",
+    "v2_e1_seed_split",
     "evaluate_e1_pilot_cell",
     "load_e1_gate_spec",
 ]
@@ -611,18 +612,36 @@ class E1GateResult:
         return body
 
 
+def v2_e1_seed_split() -> tuple[tuple[float, int, int], ...]:
+    """The v2 E1 seeds (PREREG_V2 section 5): m = 0.5 on the first 40 of 14101-14180, m = 0.25 on the last 40."""
+
+    from codontrace.campaigns.jr5_v2 import V2_SEED_BLOCKS
+
+    first, last = V2_SEED_BLOCKS["e1_calibration"]
+    half = (last - first + 1) // 2
+    return ((0.5, first, first + half - 1), (0.25, first + half, last))
+
+
 def evaluate_e1_gate(
     spec: E1GateSpec,
     cells: Mapping[tuple[float, int], Sequence[E1Population]],
+    *,
+    v2: bool = False,
 ) -> E1GateResult:
     """Evaluate every cell keyed by (sex ratio, host N).
 
     Every sex ratio by reported host N cell must be present, even when it
     does not gate. Cells at other preregistered host N are evaluated and reported; they do
     not gate, but their exclusion cap counts toward ``instrument_failure``.
+
+    ``v2`` True accepts only the verified settings with the v2 seed split
+    (every other number is the v1 one, PREREG_V2 gap 1).
     """
 
-    if spec != load_e1_gate_spec():
+    verified = load_e1_gate_spec()
+    if v2:
+        verified = replace(verified, seed_split=v2_e1_seed_split())
+    if spec != verified:
         raise ConfigurationError("gate spec does not match the verified prereg settings.")
     expected = {(m, n) for m in spec.sex_ratios for n in spec.host_n_reported}
     actual = set(cells)

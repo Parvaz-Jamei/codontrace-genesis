@@ -1,7 +1,7 @@
 {
   "evidence": [],
   "manifest": {
-    "digest": "845dc9cccf68c9a87afb8b1681948349ff1e99849f78a8fe5ea78b9afb718bda",
+    "digest": "5e1cf9fecbcaa43ae8d081f3c9cc4f397a15e9a5a4b9f77d87b04e473362ad07",
     "files": [
       [
         "docs/prereg/jr5/DEVIATIONS_V2.md",
@@ -56,6 +56,10 @@
         "50720cb9de6a116de4cfbfd6e1d99bfc50b717c09261cca496e7ec434d55ec4e"
       ],
       [
+        "scripts/jr5_v2_chain.py",
+        "ced789653edf27f1ea45523c456d3fe7fce3b8c8e50bbe670f2014ef0fb9aa02"
+      ],
+      [
         "src/codontrace/campaigns/jr5_e1_gate.py",
         "57e2b18886c829d6b71adc515562364d91c5f4e6b0b137e4f3d1eb7f54f8ff7a"
       ],
@@ -66,6 +70,10 @@
       [
         "src/codontrace/campaigns/jr5_v2.py",
         "fd2828cb51cf9afb5a2409199c73cb38a52e263bc994255118a81505e9c4da98"
+      ],
+      [
+        "src/codontrace/campaigns/jr5_v2_chain.py",
+        "7eb999aec51585e10f43a7f458b9e4bcfba5e489a518e07b1ab3e1909639c29e"
       ],
       [
         "src/codontrace/campaigns/jr5_v2_lock.py",

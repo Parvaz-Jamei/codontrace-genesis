@@ -1,7 +1,7 @@
 {
   "evidence": [],
   "manifest": {
-    "digest": "6a45a63c531d265fb11c54370aedc058ba9d14913a056739ae07843354635a8d",
+    "digest": "552a6a17a8284e863b73701b9dd56675bda754406bc1a1c3248480aebb994d73",
     "files": [
       [
         "docs/prereg/jr5/PREREG.md",
@@ -9,7 +9,7 @@
       ],
       [
         "docs/prereg/jr5/PREREG_V2.md",
-        "a84c4a4cb3bf65f0895da6b5406a23223fcfb7ad23b23e8cf75e43c2a5f6d2de"
+        "b4723fd37c6ee18b6d22edc9f7d481467954d6d948d058d6c469896d6450389d"
       ],
       [
         "docs/prereg/jr5/RED_QUEEN_CLAIM_PATH.md",
@@ -30,6 +30,10 @@
       [
         "docs/prereg/jr5/notes/NOTE.md",
         "5bdc287064a17f2866911bd3d3b3843f0966977dbfe8ed267ae975b8432ec1e6"
+      ],
+      [
+        "docs/prereg/jr5/notes/V2_CODE_TESTS.md",
+        "8203dedc7ebcd214736edd1de39e6f4a9aaeb8ff7c9dabab2e1f4df413aaf560"
       ],
       [
         "docs/prereg/jr5/proposals/EC3_HOMOZYGOUS_FOUNDER.md",
@@ -72,6 +76,18 @@
         "7f09fde2c93b2adf93d837336251e09d540bad191d9b011a30ec6541b02e553c"
       ],
       [
+        "src/codontrace/genesis/birth.py",
+        "6f1dad9fe2551f259214b477da401db546f1a55edaf29824870f164b5cd0eb24"
+      ],
+      [
+        "src/codontrace/genesis/closed_loop_hp_arm01.py",
+        "7eada26cce2d035fae673d737b6bf4fa60da34fce63cc0f5a8641c778efa319e"
+      ],
+      [
+        "src/codontrace/genesis/population.py",
+        "9c2f5cd5b22267e7f9c794da55b6bb6df78a674e681a1bc2b8c37722a2049af5"
+      ],
+      [
         "tests/_jr5_e1_fit.py",
         "1fecda121b2dae21e680f95d2ae0fc6671fd82452773b1ad399f92a4b86b2118"
       ],
@@ -82,6 +98,10 @@
       [
         "tests/test_jr5_pilot_diagnosis.py",
         "1bd876fcbd24bec290524fc8228830c59c1c29f1025b8f76bb82163be1260450"
+      ],
+      [
+        "tests/test_jr5_v2_code.py",
+        "13d77fd7cd740d830c4a9689a59c1c74573590582585d106022387ff8828f105"
       ]
     ],
     "title": "JR5 cost of sex prereg v2 draft"

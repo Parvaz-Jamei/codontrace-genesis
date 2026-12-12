@@ -31,8 +31,8 @@ V2 = PREREG_DIR / "PREREG_V2.md"
 V2_RECORD = PREREG_DIR / "PREREG_V2.record.json"
 
 # Freeze of draft v2-d3. Any edit to a hashed file fails until a reviewed commit writes a new record.
-V2_RECORD_DIGEST = "6a45a63c531d265fb11c54370aedc058ba9d14913a056739ae07843354635a8d"
-V2_TEXT_SHA256 = "a84c4a4cb3bf65f0895da6b5406a23223fcfb7ad23b23e8cf75e43c2a5f6d2de"
+V2_RECORD_DIGEST = "552a6a17a8284e863b73701b9dd56675bda754406bc1a1c3248480aebb994d73"
+V2_TEXT_SHA256 = "b4723fd37c6ee18b6d22edc9f7d481467954d6d948d058d6c469896d6450389d"
 V1_PLAN_DIGEST = "577bd4ac643c02da6ab53976afbdbc216cacce95b5c68ba2a348c24cd226c382"
 V1_CONSTANTS_SHA256 = "e27d3d9eae739097b6fa712ba6ae4f12f568c3479197c67db27bef7439fab026"
 
@@ -100,7 +100,10 @@ def test_v2_record_hashes_the_draft_v1_and_the_cited_evidence() -> None:
     constants it inherits, the claim path, the references, the review note whose decisions it carries,
     both proposal files, the v1 power script and the diagnosis script and tests, and (review of 4c310fd,
     L6) the v2 constants, the packaged runtime copy of the v1 constants, the registered fit and the JR5
-    code the v2 runs use. Expected: exactly those 20 paths, and the draft text has the pinned sha256."""
+    code the v2 runs use, and (review of ae35fc0, N3 and N8) the engine files the v2 founder relies on, the v2 code
+    tests and their basis and analysis note. tests/test_jr5_prereg_v2.py itself holds the digest, so it cannot be
+    hashed; every official run binds the checkout commit instead. Expected: exactly those 25 paths, and the draft
+    text has the pinned sha256."""
 
     record = PreregistrationRecord.from_json(V2_RECORD.read_text(encoding="utf-8"))
     assert {path for path, _ in record.manifest.files} == {
@@ -124,6 +127,11 @@ def test_v2_record_hashes_the_draft_v1_and_the_cited_evidence() -> None:
         "src/codontrace/campaigns/jr5_e1_gate.py",
         "src/codontrace/claimgate/jr5_verdict.py",
         "src/codontrace/claimgate/jr5_v2_e2.py",
+        "src/codontrace/genesis/closed_loop_hp_arm01.py",
+        "src/codontrace/genesis/birth.py",
+        "src/codontrace/genesis/population.py",
+        "tests/test_jr5_v2_code.py",
+        "docs/prereg/jr5/notes/V2_CODE_TESTS.md",
     }
     assert hashlib.sha256(V2.read_bytes()).hexdigest() == V2_TEXT_SHA256
 

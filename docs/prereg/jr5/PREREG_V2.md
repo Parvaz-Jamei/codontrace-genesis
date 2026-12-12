@@ -310,7 +310,9 @@ run is re-run on the same seed and never replaced.
    `RED_QUEEN_CLAIM_PATH.md`, `REFERENCES.md`, `notes/NOTE.md`, the two proposal files, the v1 power script,
    `scripts/jr5_pilot_expected_w.py`, the two diagnosis test files and the registered fit (`tests/_jr5_e1_fit.py`),
    and the JR5 code the v2 runs use: `jr5_v2.py`, `jr5_realised_w_pilot.py`, `jr5_e1_gate.py`,
-   `claimgate/jr5_verdict.py` and `claimgate/jr5_v2_e2.py`. The record digest is pinned in two files the record does
+   `claimgate/jr5_verdict.py` and `claimgate/jr5_v2_e2.py`, the engine files the v2 founder and its checks rely on
+   (`genesis/closed_loop_hp_arm01.py`, `genesis/birth.py`, `genesis/population.py`), the v2 code tests
+   (`tests/test_jr5_v2_code.py`) and their basis and analysis note (`notes/V2_CODE_TESTS.md`). The record digest is pinned in two files the record does
    not hash (so no file hashes its own digest): `tests/test_jr5_prereg_v2.py` and
    `src/codontrace/campaigns/jr5_v2_pin.py`. The test also pins the sha256 of this file; any edit fails until a
    reviewed commit writes a new record. A v2 design boots only after the record re-hashes from disk to the pinned

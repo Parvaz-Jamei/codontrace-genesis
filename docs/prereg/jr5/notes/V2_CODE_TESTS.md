@@ -1,8 +1,8 @@
 # JR5 v2 code round: scientific basis and post-run analysis of the new tests
 
 Phase: review of the v2 draft at 4c310fd (findings F1-F5, P1-P4, Lows L1-L8) and the provisional decisions
-OD-V2-1 to OD-V2-3. Written 2026-12-05 (Asia/Amman, UTC+3). This note is not hashed by the v2 record, so the
-post-run analysis can be added after the runs without moving the record. Each test docstring states its own basis
+OD-V2-1 to OD-V2-3. Written 2026-12-05 (Asia/Amman, UTC+3). This note is hashed by the v2 record (review N8)
+since the N1-N9 round. Each test docstring states its own basis
 and derived expected value; this note adds the background (prior practice and published work, in plain words) and
 what the result shows. Engine steps in these tests run only on seed 31411, outside every registered, sealed, v2,
 probe and engine-test range; no census series, asexual count or w is read.
@@ -73,6 +73,33 @@ preregistration asks that a revision state what was known when each rule was wri
 after the outcome was readable can only be adopted prospectively for new data. The tests pin those statements and,
 when the cited commit is present, check that the cited log lines carry the cited entries.
 
+**Build-time v2 check, path inventory and probe seed (review N5;
+`test_build_population_runs_the_v2_boot_check_for_a_v2_design`,
+`test_every_path_named_in_the_diagnosis_script_docstring_exists`, `test_probe_seed_is_unregistered`).** A check that
+lives in a separate boot helper protects only the callers that use it; testing the public build entry point with a
+deliberately wrong input (a heterozygous v2 program) is the standard way to show the check sits on the path every run
+takes. Documentation that names files is checked against the tree because a renamed or deleted file silently breaks
+a reviewer's ability to rerun a diagnosis (reproducibility guidance asks that every artefact a report cites can be
+found). A probe seed is useful only if it cannot collide with a registered or sealed seed, so the test reads the
+ranges from the constants instead of trusting a comment.
+
+**E2 decision rule (review N1 and N4; `test_contrast_cap_applies_to_the_pairs_a_contrast_drops`,
+`test_directional_result_needs_survivor_pairs_and_both_scorings_to_agree`,
+`test_instrument_failure_in_the_control_cell_only_fails_the_contrast`).** When outcomes go missing for reasons that may
+depend on the outcome (a line that crashed after its asexual class spread), an analysis of the survivors alone can be
+biased in either direction. Sensitivity analysis for data missing not at random keeps a conclusion only if it holds
+across the plausible range of the missing values; for a frequency in [0, 1] the two extreme scorings bound that range,
+and regulatory guidance on tipping-point analysis asks that a conclusion survive the assumptions in both arms. A cap
+fixed in advance must bound what the contrast loses, not only what each arm loses, because the paired analysis drops
+the union of both arms' missing seeds.
+
+**Engine-level seed reservation and default-path pin (review N2 and N7;
+`test_engine_boot_refuses_a_v2_seed_with_a_non_default_founder_unless_the_lock_was_checked`,
+`test_default_engine_path_digests_on_an_unsealed_seed_are_pinned`).** Defence in depth puts a reservation in the lowest
+layer that can enforce it, while keeping the dependency direction (the engine holds its own constant and imports no
+campaign). A regression pin hashes a deterministic history before and after a change; only float-free journals are
+hashed so the pin is the same on every supported Python.
+
 ## Post-run analysis
 
 Runs of 2026-12-05 (Asia/Amman), one worker, clean virtual environment with the package installed editable at
@@ -116,3 +143,27 @@ the precondition for any v2 run. No seed of the v2 block, no registered seed and
 
 Update 2026-12-05 (Asia/Amman): the owner approved section 9 the same day. The section-9 test now checks the
 approval statement and that no decision is labelled provisional; it passed on the re-recorded draft v2-d3.
+
+Update 2026-12-05 (Asia/Amman), review of ae35fc0, N1-N7:
+- Build-time check, path inventory, probe seed: the build entry point refused a heterozygous program under a v2
+  design (so the v2 check is on the build path, not only in the boot helper; before that test the mutant that ran the
+  v1 check for a v2 design survived); every path named in the diagnosis script docstring exists; the probe seed lies
+  outside every registered, sealed and v2 range read from the constants.
+- E2 decision rule: the reviewer's case (12 extinct seeds per cell, disjoint sets) kept both cells but dropped 24 of
+  60 pairs against a contrast cap of 12, so the contrast is an instrument failure; with the same 12 seeds in both
+  cells it stayed within the cap. The agreeing case gave +1 in all three analyses (paired 0.4, scorings 0.37 and
+  0.42), the mirror gave -1, the split case (+1, 0, +1) was inconclusive and equal cells were not significant.
+  A failure in the control cell alone failed the contrast. Removing the agreement check or the per-contrast cap each
+  made a test fail (see the commit report for the mutant log).
+- Engine reservation: a non-default founder on 14000, 14501 and 14999 was refused by the engine itself; 13999 and
+  15000 and the lock-checked call reached the next step (stubbed, so no engine run happened on any seed).
+- Default-path pin: on seed 31411 the host-parasite journal digest 20654ddf72903e97 and the arm ledger head
+  518dfff0... equalled the values computed on main 846a9e3 before any v2 engine change, on Python 3.11 and 3.13.
+- This note is now hashed by the v2 record (review N8), so its text at the lock is fixed by the lock record; a later
+  post-run analysis goes into a new note that the next record hashes.
+- Correction (review N9): the two full suites at ae35fc0 had 4779 passed, 16 skipped and 2 xfailed; an earlier
+  report said 18 skipped. The mutant round of that report ran on the working tree just before the commit; the
+  reviewer's own 24 mutants on ae35fc0 cover the committed tree.
+- Review N3: the record now also hashes the engine files the v2 founder relies on (closed_loop_hp_arm01.py, birth.py,
+  population.py) and tests/test_jr5_v2_code.py; tests/test_jr5_prereg_v2.py holds the record digest and cannot be
+  hashed by it, so official runs bind the reviewed checkout commit in their run record.

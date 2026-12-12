@@ -206,3 +206,15 @@ def check_v2_block_seeds(
     if len(set(chosen)) != len(chosen):
         raise ConfigurationError("v2 seeds must not repeat.")
     return tuple(chosen)
+
+
+# V2Lock carries the record digest as a check result, not a replay body, so it
+# is registered as a non-replay-critical digest class, as the claim layer does
+# for its own records.
+def _register_digest_contracts() -> None:
+    from codontrace.genesis.replay_integrity import register_noncritical_digest_class
+
+    register_noncritical_digest_class(V2Lock)
+
+
+_register_digest_contracts()

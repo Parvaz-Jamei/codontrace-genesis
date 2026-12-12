@@ -1,7 +1,7 @@
 {
   "evidence": [],
   "manifest": {
-    "digest": "9b88aaecd869c4c7b257cc66fc2da02598ec59dc6902efb3ee9d1010f43cf628",
+    "digest": "127dcb25158dad3b8e6b9a2522c7558aed2fa4d657778e09edf59de94082ec47",
     "files": [
       [
         "docs/prereg/jr5/DEVIATIONS_V2.md",
@@ -77,7 +77,7 @@
       ],
       [
         "src/codontrace/campaigns/jr5_v2_lock.py",
-        "18f5ee0a7fa3cd240d40a803278783ed59c871ed9706d9089fee043a4e897e1d"
+        "cb31907b012be3b9df4d8fd07f5a33e671ffdf95b47fd88793d5ecb4c721dd4c"
       ],
       [
         "src/codontrace/claimgate/data/jr5_prereg_constants.json",

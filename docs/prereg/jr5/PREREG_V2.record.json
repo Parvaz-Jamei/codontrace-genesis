@@ -1,7 +1,7 @@
 {
   "evidence": [],
   "manifest": {
-    "digest": "392747b8dcdacf67d3df5e2d33b91d23873728a0446d52d6f75fc154a811d44f",
+    "digest": "a55d95a2d5b07061859bc6041685e20ba0e87ce65103a5cc3bf08eec141b0057",
     "files": [
       [
         "docs/prereg/jr5/DEVIATIONS_V2.md",
@@ -37,7 +37,7 @@
       ],
       [
         "docs/prereg/jr5/notes/V2_CODE_TESTS.md",
-        "11043d87333c886d8c9401103ca26f69c16b3c6d295122111f0432260787ab2e"
+        "ec1baec88051e117d74975266d09cbcfdcc84cd8b293b6143add6643ede294ce"
       ],
       [
         "docs/prereg/jr5/proposals/EC3_HOMOZYGOUS_FOUNDER.md",
@@ -65,7 +65,7 @@
       ],
       [
         "src/codontrace/campaigns/jr5_realised_w_pilot.py",
-        "5aecc2ceab0780bb209f4544b534fc8cea412baee9f08706dfa3e76b25826541"
+        "84866a2c0f9ceb954e012c8a7dc090e23347c9dd998127832a9f7648e072f81f"
       ],
       [
         "src/codontrace/campaigns/jr5_v2.py",
@@ -73,7 +73,7 @@
       ],
       [
         "src/codontrace/campaigns/jr5_v2_chain.py",
-        "112e487008e71f50ce4a10057f5d830fdfe208077a6d529a290e5e8666538135"
+        "a1621aa468591aaac901ca08e694c659efcc688eb179483eeb2ced26ae6308d1"
       ],
       [
         "src/codontrace/campaigns/jr5_v2_hp.py",

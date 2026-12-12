@@ -2313,3 +2313,31 @@ def test_the_one_step_shim_is_removed() -> None:
     absent from the runner module."""
 
     assert not hasattr(P, "run_pilot_then_gate")
+
+
+def test_seven_workers_write_the_same_pilot_as_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Basis: parallel execution of independent replicates is reproducible only when each replicate's result
+    depends on its own seed and nothing else (the engine draws every random number from the run seed through
+    RNGManager) and when the merge does not depend on completion order. Here the three-seed synthetic block
+    (30001-30003, N 20, T 3) is run with the real engine and the real fit once serially and once with 7 workers
+    (spawned processes, at most one per seed). Expected: the manifest body digest, every public seed file, every
+    withheld seed file and the commitment digest are equal byte for byte; the worker run logs one parallel_start
+    with 3 seeds and the serial one none. Post-run analysis: see docs/prereg/jr5/notes/V2_CODE_TESTS.md."""
+
+    design = smoke_design()
+    root = make_root(tmp_path, _entry(design.digest()))
+    monkeypatch.setattr(P, "PILOT_POPULATION_DESIGN", design)
+    spec = _synthetic_pilot_spec(root)
+    one, many = tmp_path / "one", tmp_path / "many"
+    s1 = P.run_pilot(one, root=root, spec=spec, workers=1)
+    s7 = P.run_pilot(many, root=root, spec=spec, workers=7)
+    assert s1["body_digest"] == s7["body_digest"] and s1["commitment"] == s7["commitment"]
+    for sub in ("seeds", "withheld"):
+        names = sorted(p.name for p in (one / sub).iterdir())
+        assert names == sorted(p.name for p in (many / sub).iterdir()) and len(names) == 3
+        for name in names:
+            assert (one / sub / name).read_bytes() == (many / sub / name).read_bytes()
+    assert [e["event"] for e in events(many)].count("parallel_start") == 1
+    assert "parallel_start" not in [e["event"] for e in events(one)]
+    with pytest.raises(ConfigurationError, match="workers"):
+        P.run_pilot(tmp_path / "bad", root=root, spec=spec, workers=0)

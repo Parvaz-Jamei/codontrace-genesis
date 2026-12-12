@@ -2822,6 +2822,169 @@ def require_official_pilot_attempt(
         check_tester_approval(tester_approval, test_id=rerun_after_fix, entry=entry)
 
 
+def _write_seed(
+    out: Path,
+    seed: int,
+    index: int,
+    of: int,
+    pilot_spec: RealisedWPilotSpec,
+    run_design: PopulationDesign,
+    run_n: int,
+    run_t: int,
+    fit_module: ModuleType,
+    mode: str,
+    progress: _Progress,
+) -> tuple[dict[str, Any], int]:
+    """Run one seed and write its public and withheld files atomically; return (fit row, rows written).
+
+    Each seed's files depend on that seed alone, so seeds may run in any order or in parallel
+    without changing a byte (``_run_seeds_parallel``).
+    """
+
+    final = _public_seed_path(out, seed)
+    withheld_final = _withheld_seed_path(out, seed)
+    partial = final.with_name(final.name + ".partial")
+    withheld_partial = withheld_final.with_name(withheld_final.name + ".partial")
+    if partial.exists() or withheld_partial.exists():
+        killed = 1
+        while final.with_name(f"{final.name}.killed-{killed}").exists():
+            killed += 1
+        if partial.exists():
+            partial.rename(final.with_name(f"{final.name}.killed-{killed}"))
+        if withheld_partial.exists():
+            withheld_partial.rename(withheld_final.with_name(f"{withheld_final.name}.killed-{killed}"))
+        progress.write("seed_rerun_same_seed", seed=seed, killed_copy=killed)
+    progress.write("seed_start", seed=seed, index=index, of=of)
+    rows_written = 0
+    if mode == MODE_PILOT:
+        withheld_partial.parent.mkdir(parents=True, exist_ok=True)
+        os.chmod(withheld_partial.parent, 0o700)
+        wfd = os.open(withheld_partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        wfh_cm = os.fdopen(wfd, "w", encoding="utf-8")
+    else:
+        wfh_cm = None
+    with partial.open("w", encoding="utf-8") as fh:
+        wfh = wfh_cm.__enter__() if wfh_cm is not None else None
+
+        def on_row(
+            row: dict[str, Any],
+            checked: list[str],
+            _fh: io.TextIOBase = fh,
+            _wfh: io.TextIOBase | None = wfh,
+        ) -> None:
+            nonlocal rows_written
+            if _wfh is not None:
+                _wfh.write(_line(row))
+                _wfh.flush()
+            _fh.write(_line(disk_row(row, mode)))
+            _fh.flush()
+            rows_written += 1
+            shown: dict[str, Any] = {"seed": seed, "generation": row["generation"]}
+            event = "generation" if row["kind"] == "generation" else "population_lost"
+            progress.write(event, invariants_ok=checked, **shown)
+
+        try:
+            _rows, fit_row = _run_seed(pilot_spec, run_design, seed, run_n, run_t, fit_module, on_row, mode)
+            public_fit = public_fit_row(fit_row, mode)
+            if wfh is not None:
+                wfh.write(_line(fit_row))
+                wfh.flush()
+                os.fsync(wfh.fileno())
+            fh.write(_line(public_fit))
+            fh.flush()
+            os.fsync(fh.fileno())
+            rows_written += 1
+        finally:
+            if wfh_cm is not None:
+                wfh_cm.__exit__(None, None, None)
+    if mode == MODE_PILOT:
+        os.chmod(withheld_partial, 0o600)
+        os.replace(withheld_partial, withheld_final)
+        os.chmod(withheld_final, 0o600)
+        _fsync_dir(withheld_final.parent)
+    os.replace(partial, final)
+    _fsync_dir(final.parent)
+    return fit_row, rows_written
+
+
+def _pool_seed(job: tuple[Any, ...]) -> int:
+    """Worker entry: run one seed in a fresh process under the caller's v2 lock scope (if any)."""
+
+    out, seed, index, of, spec, design, host_n, horizon, base, mode, log_path, lock = job
+    fit_module, _sha = load_fit(spec, base)
+    progress = _Progress(Path(log_path))
+    if lock is None:
+        _write_seed(Path(out), seed, index, of, spec, design, host_n, horizon, fit_module, mode, progress)
+    else:
+        from codontrace.campaigns.jr5_v2_lock import v2_lock_scope
+
+        with v2_lock_scope(lock):
+            _write_seed(Path(out), seed, index, of, spec, design, host_n, horizon, fit_module, mode, progress)
+    return int(seed)
+
+
+def _run_seeds_parallel(
+    out: Path,
+    run_seeds: Sequence[int],
+    spec: RealisedWPilotSpec,
+    design: PopulationDesign,
+    host_n: int,
+    horizon: int,
+    base: Path,
+    mode: str,
+    progress: _Progress,
+    workers: int,
+) -> None:
+    """Write the files of every seed that has none, in up to ``workers`` spawned processes.
+
+    The serial loop that follows finds every file, re-verifies it from its rows and builds
+    the fits in seed order, so nothing downstream depends on completion order. The first
+    failure cancels the rest and is raised.
+    """
+
+    import multiprocessing
+    from concurrent.futures import FIRST_EXCEPTION, ProcessPoolExecutor, wait
+
+    todo = [
+        (index, seed)
+        for index, seed in enumerate(run_seeds)
+        if not _withheld_seed_path(out, seed).exists() and not _public_seed_path(out, seed).exists()
+    ]
+    if len(todo) < 2:
+        return
+    lock = active_v2_lock()
+    progress.write("parallel_start", seeds=len(todo), workers=min(workers, len(todo)))
+    jobs = [
+        (
+            str(out),
+            seed,
+            index,
+            len(run_seeds),
+            spec,
+            design,
+            host_n,
+            horizon,
+            str(base),
+            mode,
+            str(progress.path),
+            lock,
+        )
+        for index, seed in todo
+    ]
+    with ProcessPoolExecutor(
+        max_workers=min(workers, len(todo)), mp_context=multiprocessing.get_context("spawn")
+    ) as pool:
+        pending = {pool.submit(_pool_seed, job) for job in jobs}
+        while pending:
+            done, pending = wait(pending, return_when=FIRST_EXCEPTION)
+            for fut in done:
+                exc = fut.exception()
+                if exc is not None:
+                    for other in pending:
+                        other.cancel()
+                    raise exc
+
+
 def run_pilot(
     out_dir: str | Path,
     *,
@@ -2839,8 +3002,14 @@ def run_pilot(
     commitments_remote: str | None = None,
     commitments_branch: str = COMMITMENTS_BRANCH,
     pinned_code_sha: str | None = None,
+    workers: int = 1,
 ) -> dict[str, Any]:
     """Run (or resume) the pilot or a smoke run; return the run summary.
+
+    ``workers`` > 1 (pilot mode only) runs the seeds that have no file yet in
+    that many processes; each seed's files depend on that seed alone, and the
+    gate, the commitment and the manifest are then built in seed order from
+    the kept files exactly as in a serial run, so the body digest is the same.
 
     Pilot mode: ``seeds`` default to the whole registered block,
     ``host_n``/``horizon`` must be left at the registered values and the
@@ -2959,6 +3128,10 @@ def run_pilot(
     fits: dict[int, dict[str, Any]] = {}
     durations: list[float] = []
     try:
+        if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
+            raise ConfigurationError("workers must be a positive integer.")
+        if workers > 1 and mode == MODE_PILOT:
+            _run_seeds_parallel(out, run_seeds, pilot_spec, run_design, run_n, run_t, base, mode, progress, workers)
         for index, seed in enumerate(run_seeds):
             final = _public_seed_path(out, seed)
             withheld_final = _withheld_seed_path(out, seed)
@@ -2981,68 +3154,10 @@ def run_pilot(
                     "seed_kept", seed=seed, sha256=_sha256_file(withheld_final if withheld_final.exists() else final)
                 )
                 continue
-            partial = final.with_name(final.name + ".partial")
-            withheld_partial = withheld_final.with_name(withheld_final.name + ".partial")
-            if partial.exists() or withheld_partial.exists():
-                killed = 1
-                while final.with_name(f"{final.name}.killed-{killed}").exists():
-                    killed += 1
-                if partial.exists():
-                    partial.rename(final.with_name(f"{final.name}.killed-{killed}"))
-                if withheld_partial.exists():
-                    withheld_partial.rename(withheld_final.with_name(f"{withheld_final.name}.killed-{killed}"))
-                progress.write("seed_rerun_same_seed", seed=seed, killed_copy=killed)
             started = time.monotonic()
-            progress.write("seed_start", seed=seed, index=index, of=len(run_seeds))
-            rows_written = 0
-            if mode == MODE_PILOT:
-                withheld_partial.parent.mkdir(parents=True, exist_ok=True)
-                os.chmod(withheld_partial.parent, 0o700)
-                wfd = os.open(withheld_partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-                wfh_cm = os.fdopen(wfd, "w", encoding="utf-8")
-            else:
-                wfh_cm = None
-            with partial.open("w", encoding="utf-8") as fh:
-                wfh = wfh_cm.__enter__() if wfh_cm is not None else None
-
-                def on_row(
-                    row: dict[str, Any],
-                    checked: list[str],
-                    _fh: io.TextIOBase = fh,
-                    _wfh: io.TextIOBase | None = wfh,
-                ) -> None:
-                    nonlocal rows_written
-                    if _wfh is not None:
-                        _wfh.write(_line(row))
-                        _wfh.flush()
-                    _fh.write(_line(disk_row(row, mode)))
-                    _fh.flush()
-                    rows_written += 1
-                    shown: dict[str, Any] = {"seed": seed, "generation": row["generation"]}
-                    event = "generation" if row["kind"] == "generation" else "population_lost"
-                    progress.write(event, invariants_ok=checked, **shown)
-
-                try:
-                    _rows, fit_row = _run_seed(pilot_spec, run_design, seed, run_n, run_t, fit_module, on_row, mode)
-                    public_fit = public_fit_row(fit_row, mode)
-                    if wfh is not None:
-                        wfh.write(_line(fit_row))
-                        wfh.flush()
-                        os.fsync(wfh.fileno())
-                    fh.write(_line(public_fit))
-                    fh.flush()
-                    os.fsync(fh.fileno())
-                    rows_written += 1
-                finally:
-                    if wfh_cm is not None:
-                        wfh_cm.__exit__(None, None, None)
-            if mode == MODE_PILOT:
-                os.chmod(withheld_partial, 0o600)
-                os.replace(withheld_partial, withheld_final)
-                os.chmod(withheld_final, 0o600)
-                _fsync_dir(withheld_final.parent)
-            os.replace(partial, final)
-            _fsync_dir(final.parent)
+            fit_row, rows_written = _write_seed(
+                out, seed, index, len(run_seeds), pilot_spec, run_design, run_n, run_t, fit_module, mode, progress
+            )
             fits[seed] = fit_row
             elapsed = time.monotonic() - started
             durations.append(elapsed)

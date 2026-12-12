@@ -273,10 +273,7 @@ def _realised_w_stage(ctx: ChainContext) -> StageOutcome:
     out = ctx.stage_dir("realised_w_pilot") / "run"
     anchor = ctx.stage_dir("realised_w_pilot") / "commitment.anchor.json"
     spec = pilot.v2_realised_w_pilot_spec(pilot.load_realised_w_pilot_spec(ctx.root))
-    # This stage is serial by design (about 4 minutes): run_pilot keeps one
-    # journal, manifest and withheld directory per run, written seed by seed;
-    # the H stages use ctx.workers.
-    ctx.log("realised_w_run", seeds=len(seeds), first=seeds[0], last=seeds[-1], workers_used=1)
+    ctx.log("realised_w_run", seeds=len(seeds), first=seeds[0], last=seeds[-1], workers_used=ctx.workers)
     pilot.run_pilot(
         out,
         mode=pilot.MODE_PILOT,
@@ -286,6 +283,7 @@ def _realised_w_stage(ctx: ChainContext) -> StageOutcome:
         commitments_repo=repo,
         commitments_remote=remote,
         pinned_code_sha=head,
+        workers=ctx.workers,
     )
     gate = pilot.write_pilot_gate(
         out, anchor=anchor, spec=spec, commitments_repo=repo, commitments_remote=remote, require_remote=True

@@ -285,8 +285,11 @@ Post-run analysis (12 tests in `tests/test_jr5_v2_runners.py`, 4 new or replaced
   E1 plan anchors on the remote before the first E1 job and four fits anchors after; E1 gate passed on the v2 split;
   main wrote 3600 records on 14001-14060, anchored them and called all four E2 contrasts directional; a restart
   re-verified every kept gate and ran no job; a tampered kept E1 record stopped the restart.
-- L2: the realised-w stage stays serial (one journal and manifest per run, about 4 minutes); the horizon, E1 and main
-  stages use the chain's workers (up to 7, spawn pool).
+- L2: the realised-w pilot now uses the chain's workers (`run_pilot(workers=...)`, spawn pool, at most one process per
+  seed without a file). Each seed's files depend on its seed alone; the commitment, manifest and gate are built
+  afterwards in seed order from the kept files. `test_seven_workers_write_the_same_pilot_as_one` (3-seed synthetic block,
+  real engine and fit) gave the same body digest, commitment digest and byte-identical public and withheld seed files
+  with 1 and 7 workers. The horizon, E1 and main stages use the same workers.
 - L3: the chain command now refuses untracked files as well as uncommitted ones.
 - Resume verification: with no kept record, verify mode ran nothing and refused ("missing 1 run records"); the anchor
   helper accepted the commit that added the anchor and refused the lock commit and a changed digest.

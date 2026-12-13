@@ -135,3 +135,30 @@ both pins.
   another cause, and v1 code paths are not changed.
 - Pilot seeds run before this entry: in the failed attempt of 2026-12-13, 14201-14203 and 14205-14215 finished and
   14204 stopped at generation 3; none is used.
+
+## 2026-12-13: v2 attempt binding at the realised-w gate fixed (tooling); lock re-anchored as attempt 3; gate from the committed run
+
+- Type: instrument (tooling) fix. No engine, design, parameter, bound, estimator or analysis change.
+- What happened: under lock anchor 14000-14999 attempt 2 (commitments commit 6460ae5, record digest
+  `6293ec5eae65948035ce18a5049ba96c14511faae1c74f6fb884ca9f2990b79d`, pinned e5f1d7e), the chain started at
+  2026-12-13T00:57:08Z on main 28f8568. All 40 pilot seeds 14201-14240 ran, and the run pushed its withheld
+  commitment `anchors/14201-14240/attempt-1.json` to the commitments branch at c73978399148ad534be6b94d7d5bb790ba82dc1c
+  (digest `jr5_realised_w_pilot_withheld:165be8cdc7447d24c2a4b0d58b7292f3f37865672fa7d12a21d5530cb3b424dd`,
+  pinned code 28f85689996d8bbea2b8212c19dc6f40b19ee28a). The gate step then refused at
+  `check_official_attempt_binding` with "E1 is recorded as an instrument failure; no official 13201-13240 attempt is
+  accepted (no same-seed rerun)".
+- Cause: inside a v2 lock the official block is the v2 pilot block, so the gate called the attempt binding, which held
+  only v1 logic: the v1 E1 decision of 2026-12-05 and the v1 run count, both about 13201-13240. The launch-side check
+  (`require_official_pilot_attempt`) already had the v2 branch; the gate-side binding did not.
+- No pilot result was computed or read: result.json was never written and the withheld files were not opened.
+- Fix: in a v2 lock scope the binding accepts only the v2 pilot block, seeds all within 14201-14240, commitment attempt 1
+  and no rerun fields, and does not consult the v1 E1 decision or the v1 run count. The v1 guard on 13201-13240 is
+  unchanged: no v1 official attempt is accepted. The chain's realised-w stage skips the seed run when the stage already
+  holds a run whose commitment was pushed (sidecar tip, run.json listing exactly the block, pinned code contained in the
+  launched checkout); the gate step then re-verifies every manifest file, the commitment and the remote anchor before it
+  computes the decision.
+- Restart path: this entry, the pilot module, the chain module and script and the lock module are hashed, so the
+  record and both pins are regenerated and the record is locked as 14000-14999 attempt 3
+  (`jr5_v2_lock.V2_LOCK_ATTEMPT`); attempts 1 and 2 stay on the commitments branch. The realised-w gate is then
+  computed from the committed 40-seed run of attempt 2, with no re-run of 14201-14240. This is not the one re-run of
+  `PREREG.md:132`: no seed runs again and no engine changes. If the gate fails, E1 is handled by that rule as before.

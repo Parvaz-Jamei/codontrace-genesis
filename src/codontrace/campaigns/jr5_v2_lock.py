@@ -65,10 +65,11 @@ V1_CONSTANTS_RELPATH = "docs/prereg/jr5/jr5_prereg_constants.json"
 V2_CONSTANTS_RELPATH = "docs/prereg/jr5/jr5_prereg_v2_constants.json"
 V2_LOCKED_STATUS = "locked"
 V2_LOCK_BLOCK: tuple[int, int] = V2_RESERVED_SEED_RANGE
-# Attempt 1 anchored the record before the A3 chamber fix (DEVIATIONS_V2,
-# 2026-12-13); the fixed record is locked under attempt 2. An anchor key is
-# add-only, so attempt 1 stays on the commitments branch as history.
-V2_LOCK_ATTEMPT = 2
+# Attempt 1 anchored the record before the A3 chamber fix and attempt 2 the
+# record before the v2 attempt-binding fix (DEVIATIONS_V2, 2026-12-13); the
+# current record is locked under attempt 3. An anchor key is add-only, so
+# attempts 1 and 2 stay on the commitments branch as history.
+V2_LOCK_ATTEMPT = 3
 V2_LOCK_DIGEST_PREFIX = "prereg_v2_record:"
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
 

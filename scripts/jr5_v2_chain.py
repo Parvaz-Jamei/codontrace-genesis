@@ -6,14 +6,15 @@ lock commit:
     python scripts/jr5_v2_chain.py --lock-anchor-commit <40-hex anchor commit>
 
 The anchor commit is the one ``scripts/jr5_record_commitment.py`` printed when
-the coordinator anchored the v2 record (block 14000-14999, attempt 2, digest
+the coordinator anchored the v2 record (block 14000-14999, attempt ``V2_LOCK_ATTEMPT``, digest
 ``prereg_v2_record:<record digest>``). This script never writes that anchor.
 
 Refused before any stage: a checkout HEAD that ``origin/main`` does not
 contain, an origin that is not the canonical repository, a dirty tracked
 tree, a missing or non-matching lock anchor, an unlocked record, or a second
 instance (flock on ``<home>/chain.lock``). There is no seed option: each stage
-runs its registered v2 block. Re-running the same command resumes.
+runs its registered v2 block. Re-running the same command resumes; a realised-w
+run whose commitment is already anchored is not run again, only its gate is computed.
 """
 
 from __future__ import annotations

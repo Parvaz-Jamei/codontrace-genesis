@@ -168,7 +168,9 @@ def _verified_marker(ctx: ChainContext, stage: Stage) -> dict[str, Any] | None:
     if marker is None:
         return None
     if stage.verify is None:
-        raise ConfigurationError(f"{stage.name} has no verifier, so its kept marker cannot be trusted; the chain stops.")
+        raise ConfigurationError(
+            f"{stage.name} has no verifier, so its kept marker cannot be trusted; the chain stops."
+        )
     again = stage.verify(ctx, Path(str(marker["output"])))
     if again is not marker["passed"]:
         raise ConfigurationError(f"the {stage.name} marker disagrees with its re-verified gate; the chain stops.")
@@ -259,6 +261,43 @@ def run_chain(ctx: ChainContext, stages: Sequence[Stage]) -> dict[str, Any]:
 # ------------------------------------------------------------ real stages
 
 
+def _committed_realised_w_run(
+    ctx: ChainContext, out: Path, anchor: Path, seeds: Sequence[int], head: str
+) -> str | None:
+    """The commitments tip of a finished, anchored realised-w run in ``out``, or None when the block must run.
+
+    A run counts as committed only when the sidecar names a pushed commitment
+    (40-hex tip), run.json, commitment.json and manifest.json exist, run.json
+    lists exactly this stage's seeds, and its pinned code sha is a commit the
+    launched checkout contains. A run with no pushed commitment returns None,
+    so the usual run (or resume) path applies; a malformed sidecar refuses.
+    """
+
+    from codontrace.campaigns import jr5_realised_w_pilot as pilot
+
+    if not anchor.is_file():
+        return None
+    sidecar = json.loads(anchor.read_text(encoding="utf-8"))
+    tip = sidecar.get("commitments_tip") if isinstance(sidecar, dict) else None
+    if tip is None:
+        return None
+    if not isinstance(tip, str) or not pilot._SHA40.match(tip):
+        raise ConfigurationError("the realised-w commitment sidecar has a malformed commitments tip.")
+    if not all((out / name).is_file() for name in ("run.json", "commitment.json", "manifest.json")):
+        raise ConfigurationError("the realised-w commitment was pushed but the run files are missing.")
+    run_info = json.loads((out / "run.json").read_text(encoding="utf-8"))
+    if not isinstance(run_info, dict) or run_info.get("seeds") != [int(s) for s in seeds]:
+        raise ConfigurationError("the committed realised-w run does not list this stage's seeds.")
+    pinned = run_info.get("pinned_code_sha")
+    if (
+        not isinstance(pinned, str)
+        or not pilot._SHA40.match(pinned)
+        or not pilot._is_ancestor(Path(ctx.root), pinned, head)
+    ):
+        raise ConfigurationError("the committed realised-w run was pinned to code the launched checkout lacks.")
+    return tip
+
+
 def _realised_w_stage(ctx: ChainContext) -> StageOutcome:
     """The v2 realised-w pilot: run (or resume) the block, push its commitment, then compute the gate."""
 
@@ -273,18 +312,25 @@ def _realised_w_stage(ctx: ChainContext) -> StageOutcome:
     out = ctx.stage_dir("realised_w_pilot") / "run"
     anchor = ctx.stage_dir("realised_w_pilot") / "commitment.anchor.json"
     spec = pilot.v2_realised_w_pilot_spec(pilot.load_realised_w_pilot_spec(ctx.root))
-    ctx.log("realised_w_run", seeds=len(seeds), first=seeds[0], last=seeds[-1], workers_used=ctx.workers)
-    pilot.run_pilot(
-        out,
-        mode=pilot.MODE_PILOT,
-        root=ctx.root,
-        spec=spec,
-        anchor=anchor,
-        commitments_repo=repo,
-        commitments_remote=remote,
-        pinned_code_sha=head,
-        workers=ctx.workers,
-    )
+    committed = _committed_realised_w_run(ctx, out, anchor, seeds, head)
+    if committed is not None:
+        # The block already ran and its commitment is on the commitments branch:
+        # no seed runs again; write_pilot_gate re-verifies every file, the
+        # commitment and the remote anchor before it computes the decision.
+        ctx.log("realised_w_committed", seeds=len(seeds), commitments_tip=committed)
+    else:
+        ctx.log("realised_w_run", seeds=len(seeds), first=seeds[0], last=seeds[-1], workers_used=ctx.workers)
+        pilot.run_pilot(
+            out,
+            mode=pilot.MODE_PILOT,
+            root=ctx.root,
+            spec=spec,
+            anchor=anchor,
+            commitments_repo=repo,
+            commitments_remote=remote,
+            pinned_code_sha=head,
+            workers=ctx.workers,
+        )
     gate = pilot.write_pilot_gate(
         out, anchor=anchor, spec=spec, commitments_repo=repo, commitments_remote=remote, require_remote=True
     )

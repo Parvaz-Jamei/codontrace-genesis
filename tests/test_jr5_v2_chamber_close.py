@@ -124,13 +124,14 @@ def test_every_eligible_mother_bears_within_its_generation(spec: P.RealisedWPilo
     assert again == steps
 
 
-def test_the_fixed_record_is_locked_under_attempt_2() -> None:
-    """Basis: commitment anchors are add-only per (block, attempt), and attempt 1 of block 14000-14999 names
-    the record digest from before this fix, so the fixed record needs its own key. Expected: the lock check
-    reads attempt 2 of the reserved block. Post-run analysis: attempt 1 stays on the commitments branch as
-    history; a lock check against it fails on the digest, so no v2 seed can run on the old record."""
+def test_the_fixed_record_is_locked_under_attempt_3() -> None:
+    """Basis: commitment anchors are add-only per (block, attempt); attempt 1 of block 14000-14999 names the
+    record from before the chamber fix and attempt 2 the record from before the v2 attempt-binding fix, so the
+    current record needs its own key. Expected: the lock check reads attempt 3 of the reserved block. Post-run
+    analysis: attempts 1 and 2 stay on the commitments branch as history; a lock check against either fails on
+    the digest, so no v2 seed can run on an old record."""
 
     from codontrace.campaigns import jr5_v2_lock
 
-    assert jr5_v2_lock.V2_LOCK_ATTEMPT == 2
+    assert jr5_v2_lock.V2_LOCK_ATTEMPT == 3
     assert jr5_v2_lock.V2_LOCK_BLOCK == (14000, 14999)

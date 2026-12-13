@@ -2277,8 +2277,26 @@ def check_official_attempt_binding(run_info: Mapping[str, Any], attempt: int) ->
     E1 is recorded as an instrument failure. Attempt 2 also needs the
     post-pilot engine-defect entry and a verified tester approval, both
     recorded in run.json at launch and re-checked here.
+
+    Inside a v2 lock scope the official block is the v2 pilot block
+    (14201-14240). It has one commitment attempt and no rerun fields, as at
+    launch (``require_official_pilot_attempt``); the v1 E1 decision and the
+    v1 run count cover 13201-13240 only and are not consulted for it.
     """
 
+    if active_v2_lock() is not None:
+        seeds = run_info.get("seeds")
+        if official_block() != V2_PILOT_BLOCK or not isinstance(seeds, list) or not seeds:
+            raise ConfigurationError("a v2 attempt binding needs the run's seeds on the v2 pilot block.")
+        if len(official_overlap(seeds)) != len(seeds):
+            raise ConfigurationError("a v2 pilot run with seeds outside 14201-14240 is refused.")
+        if attempt != 1:
+            raise ConfigurationError(
+                f"the v2 realised-w pilot has one commitment attempt; attempt {attempt} is refused."
+            )
+        if run_info.get("rerun_after_fix") or run_info.get("tester_approval"):
+            raise ConfigurationError("the v2 realised-w pilot has no rerun path; a second attempt is refused.")
+        return
     if e1_instrument_failure_recorded():
         raise ConfigurationError(
             "E1 is recorded as an instrument failure; no official 13201-13240 attempt is accepted (no same-seed rerun)."

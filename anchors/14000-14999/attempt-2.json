@@ -1,0 +1,10 @@
+{
+ "attempt": 2,
+ "block": [
+  14000,
+  14999
+ ],
+ "digest": "prereg_v2_record:6293ec5eae65948035ce18a5049ba96c14511faae1c74f6fb884ca9f2990b79d",
+ "pinned_code_sha": "e5f1d7e11f0aea4c966ea64beba51ec0ea373665",
+ "schema": "jr5_withheld_commitment_anchor_v2"
+}

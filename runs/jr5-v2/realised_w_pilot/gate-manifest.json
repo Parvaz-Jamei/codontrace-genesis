@@ -1,0 +1,6 @@
+{
+ "commitment": "jr5_realised_w_pilot_withheld:165be8cdc7447d24c2a4b0d58b7292f3f37865672fa7d12a21d5530cb3b424dd",
+ "result_digest": "jr5_realised_w_pilot_result:0fad709d6d3864b6ea0c2d0b912433e8a99abddc68bcead3d28a4027a50319a1",
+ "result_sha256": "cf78b6e24d98260f47cf167417a930bc890e115fc15dfeb977e4054644c85e5c",
+ "schema": "jr5_realised_w_pilot_gate_manifest_v1"
+}

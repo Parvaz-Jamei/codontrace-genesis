@@ -3243,6 +3243,9 @@ def step_population(
     waiting: list[IncipientOffspring] = list(population.birth_chamber.waiting)
     birth_placements: list[BirthPlacementRecord] = []
     chamber_rng = stream.fork("birth_chamber") if sexual_cfg.uses_birth_chamber else None
+    # Males that entered the chamber in this step: the sires a waiting mother
+    # may draw from when the chamber closes at the end of the step.
+    step_sires: list[GenesisOrganism] = []
     if sexual_cfg.uses_birth_chamber and chamber_rng is not None:
         waiting, lineage, births, deaths, _, _ = _drain_chamber_pairs(
             mating_seed=mating_seed,
@@ -3855,6 +3858,13 @@ def step_population(
                         blocked_reproduction=blocked_reproduction,
                         placements=birth_placements,
                     )
+                    if (
+                        sexual_cfg.close_chamber_at_step_end
+                        and reproduction_result is not None
+                        and (reproduction_result.succeeded or "birth_chamber_queued" in reproduction_result.decision.reasons)
+                        and _is_male(organism, mating_seed, sexual_cfg)
+                    ):
+                        step_sires.append(organism)
                     _replace_last_event(trace, queued_event)
                     continue
                 mate = None
@@ -4283,6 +4293,29 @@ def step_population(
             survivors.append(organism)
 
     if sexual_cfg.uses_birth_chamber and chamber_rng is not None:
+        # Closing comes before the wait timeout: under non-overlapping
+        # generations a waiting mother has no later arrival to wait for.
+        if sexual_cfg.close_chamber_at_step_end:
+            waiting, lineage, births, deaths, blocked_reproduction = _close_chamber_at_step_end(
+                mating_seed=mating_seed,
+                waiting=waiting,
+                sires=step_sires,
+                configs=configs,
+                sexual_cfg=sexual_cfg,
+                stream=stream,
+                chamber_rng=chamber_rng,
+                working_world=working_world,
+                live_positions=live_positions,
+                survivors=survivors,
+                pending=organism_clones,
+                children=children,
+                lineage=lineage,
+                births=births,
+                deaths=deaths,
+                blocked_reproduction=blocked_reproduction,
+                current_tick=current_tick,
+                placements=birth_placements,
+            )
         waiting, lineage, births, deaths, blocked_reproduction = _expire_chamber_waiters(
             waiting=waiting,
             configs=configs,
@@ -6483,6 +6516,114 @@ def _drain_chamber_pairs(
             continue
         break
     return waiting, lineage, births, deaths, last_result, placed_ids
+
+
+def _close_chamber_at_step_end(
+    *,
+    mating_seed: int | None,
+    waiting: list[IncipientOffspring],
+    sires: Sequence[GenesisOrganism],
+    configs: PopulationConfigs,
+    sexual_cfg: SexualRecombinationConfig,
+    stream: RNGManager,
+    chamber_rng: RNGManager,
+    working_world: World2D,
+    live_positions: dict[str, tuple[int, int]],
+    survivors: list[GenesisOrganism],
+    pending: Sequence[GenesisOrganism],
+    children: list[GenesisOrganism],
+    lineage: tuple[LineageRecord, ...],
+    births: int,
+    deaths: int,
+    blocked_reproduction: int,
+    current_tick: int,
+    placements: list[BirthPlacementRecord],
+) -> tuple[list[IncipientOffspring], tuple[LineageRecord, ...], int, int, int]:
+    """Close the birth chamber at the end of a step (``close_chamber_at_step_end``).
+
+    Pairing in the chamber is first come, first served, and each organism
+    enters once per reproduction event. A mother that enters last can find
+    no partner left in its own step although males that already sired are
+    still in the mate pool. Under non-overlapping generations no later
+    arrival of the same generation exists, and a slot kept past the step
+    would pair with the next generation (a dead parent in a later brood).
+    So, when no per-generation mate cap applies, each waiting mother takes a
+    sire drawn uniformly (one RNGManager fork per mother slot) from the
+    compatible males that entered the chamber in this step, within the mate
+    search radius; that male sires again and bears nothing. Every slot left
+    afterwards is removed: a sire-only slot without charge, an unpaired
+    mother counted as blocked reproduction. The chamber is empty when the
+    step ends.
+    """
+
+    if not waiting:
+        return waiting, lineage, births, deaths, blocked_reproduction
+    life = configs.closed_loop_hp_life
+    plugin = _life_plugin()
+    mating_types: MatingTypeMap | None = (
+        MatingTypeMap(mating_seed, sexual_cfg) if sexual_cfg.mating_types_enabled else None
+    )
+    if mating_types is not None:
+        for known in (*survivors, *pending, *children, *sires):
+            if known.mating_type is not None or known.selfed:
+                mating_types.pin(known.id, _organism_mating_type(known, mating_seed, sexual_cfg))
+
+    def _sire_only(slot: IncipientOffspring) -> bool:
+        return mating_types is not None and mating_types.assign(slot.parent_id) == MATING_TYPE_MALE
+
+    pool: dict[str, GenesisOrganism] = {}
+    for sire in sires:
+        pool.setdefault(sire.id, sire)
+    for slot in list(waiting):
+        if _sire_only(slot) or life.outcross_mates_per_generation_cap is not None:
+            continue
+        candidates = [
+            sire
+            for sire_id, sire in sorted(pool.items())
+            if sire_id != slot.parent_id
+            and (mating_types is None or mating_types.compatible(slot.parent_id, sire_id))
+            and (not sexual_cfg.same_length_only or len(sire.genome.to_compact()) == len(slot.genome_bits))
+            and plugin.mates_within_search_radius(slot.parent_position, sire.position, radius=life.mate_search_radius)
+        ]
+        if not candidates:
+            continue
+        sire = chamber_rng.fork(f"close/{slot.slot_id}").choice(candidates)
+        sire_slot = IncipientOffspring(
+            slot_id=f"chamber-close-{current_tick}-{sire.id}-{slot.slot_id}",
+            parent_id=sire.id,
+            genome_bits=sire.genome.to_compact(),
+            genome_digest=sire.genome.digest(),
+            entered_tick=current_tick,
+            parent_position=sire.position,
+            offspring_runtime_atp=0.0,
+            parent_generation=slot.parent_generation,
+            codon_width=sire.genome.spec.codon_width,
+            ledger_entry_ids=(),
+        )
+        pair, lineage, births, deaths, _, _ = _drain_chamber_pairs(
+            mating_seed=mating_seed,
+            waiting=[slot, sire_slot],
+            configs=configs,
+            sexual_cfg=sexual_cfg,
+            stream=stream,
+            chamber_rng=chamber_rng,
+            working_world=working_world,
+            live_positions=live_positions,
+            survivors=survivors,
+            pending=pending,
+            children=children,
+            lineage=lineage,
+            births=births,
+            deaths=deaths,
+            current_tick=current_tick,
+            current_organism=None,
+            alive_result=None,
+            placements=placements,
+        )
+        if slot not in pair:
+            waiting.remove(slot)
+    blocked_reproduction += sum(1 for slot in waiting if not _sire_only(slot))
+    return [], lineage, births, deaths, blocked_reproduction
 
 
 def _expire_chamber_waiters(

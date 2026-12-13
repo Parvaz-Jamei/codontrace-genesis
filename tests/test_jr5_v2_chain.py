@@ -65,7 +65,7 @@ def _anchor(env: dict[str, Any]) -> str:
     info = jr5_commitments.record_and_push(
         env["work"],
         block=jr5_v2_lock.V2_LOCK_BLOCK,
-        attempt=1,
+        attempt=jr5_v2_lock.V2_LOCK_ATTEMPT,
         digest=jr5_v2_lock.lock_anchor_digest(FAKE_DIGEST),
         pinned_code_sha=env["lock_sha"],
         remote="origin",

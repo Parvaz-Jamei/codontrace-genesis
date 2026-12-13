@@ -211,6 +211,14 @@ class SexualRecombinationConfig:
     departs from obligate crossover (every meiosis with at least one
     exchange). ``two_fold_cost_sex`` (Avida ``TWO_FOLD_COST_SEX``) already
     places only one recombinant product when True.
+    ``close_chamber_at_step_end`` (opt-in, default off, written only when
+    True) closes the chamber at the end of every engine step, for
+    non-overlapping generations where every parent dies within its step: a
+    mother slot still waiting then takes a sire drawn uniformly from the
+    compatible males that entered the chamber in that step (only when no
+    per-generation mate cap applies, so a male may sire more than once), and
+    every slot left after that is removed, so no slot of a dead parent pairs
+    in a later generation.
     """
 
     enabled: bool = False
@@ -231,6 +239,7 @@ class SexualRecombinationConfig:
     sex_ratio: float = 0.5
     sex_assignment: str = "none"
     hermaphrodite_selfing: bool = False
+    close_chamber_at_step_end: bool = False
 
     def __post_init__(self) -> None:
         finite_float("recombination_prob", self.recombination_prob, probability=True)
@@ -317,6 +326,8 @@ class SexualRecombinationConfig:
             payload["sex_assignment"] = self.sex_assignment
         if self.hermaphrodite_selfing:
             payload["hermaphrodite_selfing"] = True
+        if self.close_chamber_at_step_end:
+            payload["close_chamber_at_step_end"] = True
         return payload
 
     @classmethod
@@ -347,6 +358,9 @@ class SexualRecombinationConfig:
             sex_ratio=same_float(data.get("sex_ratio", 0.5)),
             sex_assignment=str(data.get("sex_assignment", "none")),
             hermaphrodite_selfing=_strict_bool(data.get("hermaphrodite_selfing", False), "hermaphrodite_selfing"),
+            close_chamber_at_step_end=_strict_bool(
+                data.get("close_chamber_at_step_end", False), "close_chamber_at_step_end"
+            ),
         )
 
 

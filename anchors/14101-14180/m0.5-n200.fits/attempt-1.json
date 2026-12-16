@@ -1,0 +1,11 @@
+{
+ "attempt": 1,
+ "block": [
+  14101,
+  14180
+ ],
+ "cell": "m0.5-n200.fits",
+ "digest": "jr5_v2_e1_fits:2be22f3c313b86c7a51b5c2a306274589da56f76b0b965d9e3cb4d22696fc575",
+ "pinned_code_sha": "32a89fa2b724dd420eba75f83c2f0f7364df619e",
+ "schema": "jr5_withheld_commitment_anchor_v2"
+}

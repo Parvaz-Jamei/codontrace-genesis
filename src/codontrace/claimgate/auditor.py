@@ -630,6 +630,50 @@ def _assert_forbidden_still_blocked() -> None:
             raise ConfigurationError(f"{label} must remain blocked.")
 
 
+def _jr5_registered_family_verified(bundle: ClaimgateBundle) -> bool:
+    """True when the bundle body is the verified projection of JR5 run records.
+
+    A JR5 bundle lists its four E2 contrasts as unadjusted display comparisons
+    (``correction`` ``none``). The registered step-down over that family is
+    applied by the JR5 verdict, which is recomputed here from the addressed
+    run records the bundle carries. The display label is therefore not an
+    uncorrected claim family, but only when the verdict record equals the
+    recomputed verdict and every projected field of the bundle equals the
+    projection rebuilt from those records. The outcome itself (proved or not)
+    is not consulted. Any missing, mismatched, or unverifiable record returns
+    False, so every other bundle keeps the full-family multiplicity check.
+    """
+
+    extra = bundle.extra or {}
+    record = extra.get("jr5_verdict")
+    evidence = extra.get("jr5_evidence")
+    if not isinstance(record, Mapping) or not isinstance(evidence, Mapping):
+        return False
+    try:
+        from codontrace.claimgate.jr5_verdict import (
+            Jr5Evidence,
+            jr5_bundle_fields,
+            verify_jr5_verdict,
+        )
+
+        ev = Jr5Evidence.from_dict(evidence)
+        verify_jr5_verdict(record, ev)
+        expected = jr5_bundle_fields(ev)
+        actual = bundle.to_dict()
+        return bool(expected) and all(actual.get(key) == value for key, value in expected.items())
+    except (
+        ConfigurationError,
+        ImportError,
+        OSError,
+        KeyError,
+        TypeError,
+        ValueError,
+        ZeroDivisionError,
+        OverflowError,
+    ):
+        return False
+
+
 def audit_bundle(bundle: Mapping[str, Any] | ClaimgateBundle) -> ClaimAuditReport:
     """Grade a claimgate_bundle_v1. Deterministic. Rules = CLAIMS.md §5 + §8."""
 
@@ -705,7 +749,11 @@ def audit_bundle(bundle: Mapping[str, Any] | ClaimgateBundle) -> ClaimAuditRepor
                 level = 1
                 missing = tuple(sorted({*missing, "multiplicity_family_complete"}))
 
-    if m >= 2:
+    if m >= 2 and _jr5_registered_family_verified(parsed):
+        # Display comparisons of a verified JR5 projection; the registered
+        # family adjustment is recomputed by the JR5 verdict itself.
+        warnings.append("multiplicity_registered_verdict_family")
+    elif m >= 2:
         methods = [comp.correction.strip().lower() for comp in parsed.comparisons]
         if any(method not in SUPPORTED_MULTIPLICITY_CORRECTIONS for method in methods):
             warnings.append("multiplicity_uncorrected")

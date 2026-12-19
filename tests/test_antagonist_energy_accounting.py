@@ -270,7 +270,13 @@ def test_property_balance_identity_and_parents(run_seed: int) -> None:
         "energy invariant failed "
         f"(generation_s={generation_s:.4f} is not the failure; invariant_s={invariant_s:.4f})"
     )
-    assert generation_s >= 0.0 and invariant_s >= -1e-9
+    # Generation time is measured with garbage-collection time subtracted.
+    # When a collection overlaps a draw, including one started by another
+    # thread, the reported generation time can exceed the reported runtime
+    # and can even be negative, so neither reported duration has a reliable
+    # sign. The conservation result is ``interesting`` above. The timing
+    # split is diagnostic only and must merely be finite.
+    assert math.isfinite(generation_s) and math.isfinite(invariant_s)
 
 
 def test_unassigned_payment_and_bad_parents_are_rejected() -> None:

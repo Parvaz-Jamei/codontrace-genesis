@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -215,7 +216,9 @@ def main() -> None:
     parser.add_argument("--role", choices=sorted(ARM_ROLES), default="treatment")
     parser.add_argument("--metric", default=None)
     parser.add_argument("--timeout", type=float, default=120)
-    print(execute(**vars(parser.parse_args())).digest())
+    # Command-line output goes through the stream directly; library modules
+    # under src/codontrace do not call print.
+    sys.stdout.write(f"{execute(**vars(parser.parse_args())).digest()}\n")
 
 
 if __name__ == "__main__":

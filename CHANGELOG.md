@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.3.0b35] — 2026-12-20
+
+Paper-only cut. Does not recut `0.3.0b4` through `0.3.0b34`.
+
+- JOSS paper: state both ESP32 limits in one sentence. `SimEsp32Bridge` remains a test double and does not operate a physical robot. `codontrace.swarm.serial_sensor` can record an external reading as a replayable world event, with companion firmware in a separate repository. Neither path is a completed on-board experiment.
+- Version identity raised from `0.3.0b34` to `0.3.0b35`. The Zenodo DOI for this tag is added after the archive is minted and is not a new release.
+
 ## [0.3.0b34] — 2026-12-20
 
 Research-beta cut. Does not recut `0.3.0b4` through `0.3.0b33`.

@@ -133,8 +133,8 @@ whether a Red Queen dynamic appears in the model, is documented in the
 repository with its negative and inconclusive records; the paper makes no
 claim about its outcome. No external users, citing publications, or non-author
 contributions are documented yet. Readiness signals are limited to what the
-repository can show: tagged releases on PyPI and GitHub (`0.3.0b34`), a Zenodo
-archive (DOI `10.5281/zenodo.20337435`), a test suite run in continuous
+repository can show: tagged releases on PyPI and GitHub (`0.3.0b35`). The Zenodo
+archive DOI for this tag is assigned when the archive is minted. A test suite runs in continuous
 integration on Python 3.11 to 3.14 (with smoke tests on Windows and macOS),
 and a written claim-ladder protocol in the spirit of reporting standards such
 as ODD [@grimm2020odd] and the reproducibility checklist of Pineau et al.

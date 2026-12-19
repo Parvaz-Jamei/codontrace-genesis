@@ -113,13 +113,7 @@ quality-diversity search loop (`qd_search`) and a gate that accepts a candidate
 only if its score exceeds that of three negative controls (a random proposer,
 a proposer given a shuffled archive summary, and a no-op archive) by a
 margin that depends on the run scale. The proposer shipped with the package is
-a deterministic stub, and no foundation model is called. An optional ESP32
-bridge is an engineering stub (`SimEsp32Bridge`): it does not claim that
-physical robots ran and is not a hardware research platform. Alongside that
-stub, an optional serial sensor path (`codontrace.swarm.serial_sensor`) records
-external sensor readings as replayable exogenous world events, with companion
-firmware maintained in a separate repository, though no physical on-board
-campaign has been conducted. Koos et al. [@koos2013transferability] is the intended
+a deterministic stub, and no foundation model is called. The ESP32 interface has two explicit limits. `SimEsp32Bridge` is a test double and does not operate a physical robot. `codontrace.swarm.serial_sensor` can record an external reading as a replayable world event, with companion firmware in a separate repository. Neither path is a completed on-board experiment. Koos et al. [@koos2013transferability] is the intended
 transferability analog, not a completed robot campaign. The project uses
 `pytest` for testing, `ruff` and `mypy` for static checks, and a
 ports-and-adapters architecture for evidence adapters.

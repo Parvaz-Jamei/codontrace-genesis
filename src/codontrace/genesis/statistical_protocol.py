@@ -328,6 +328,8 @@ def _validate_oee(
             raise ConfigurationError("invalid confidence interval.")
         low = finite_float(key, pair[0])
         high = finite_float(key, pair[1])
+        if low is None or high is None:
+            raise ConfigurationError(f"confidence interval bounds for {key} must be finite.")
         if low > high:
             raise ConfigurationError(f"inverted confidence interval for {key}.")
     finite_float("shadow_adjusted_novelty", novelty)

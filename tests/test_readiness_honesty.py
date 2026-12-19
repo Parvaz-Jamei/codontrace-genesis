@@ -1,4 +1,11 @@
-"""Regression tests guarding T06-T10 and T12 ENGINE backend honesty in readiness."""
+"""Regression tests guarding T06-T10 and T12 ENGINE backend honesty in readiness.
+
+Scientific basis: a readiness inventory is a claim about what was actually
+executed. Reporting a reference-track or stub backend as the engine backend
+would overstate the evidence, so each experiment must name the backend that
+ran it and must not be promoted by relabelling. These checks keep reported
+readiness consistent with the executed measurement path.
+"""
 
 from __future__ import annotations
 

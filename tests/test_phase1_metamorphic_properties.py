@@ -242,9 +242,11 @@ def test_full_family_multiplicity_and_negative_control_gating() -> None:
 
     # Negative controls: passing controls preserve level 4
     neg_pass = _level4_bundle_dict()
+    # Every declared negative-control arm reports its own passing result.
     neg_pass["extra"]["negative_controls"] = [
-        {"arm": "capsules_content_null", "p": 0.42, "effect_detected": False},
-        {"arm": "capsules_activity_matched", "p": 0.61, "passed": True},
+        {"arm": arm["name"], "p": 0.42, "effect_detected": False}
+        for arm in neg_pass["arms"]
+        if arm["role"] == "negative_control"
     ]
     assert audit_bundle(neg_pass).achieved_level == 4
 
@@ -372,3 +374,104 @@ def test_console_launch_routing_guards_without_worker_ceiling() -> None:
     )
     assert short_gen["ok"] is False
     assert short_gen["status_code"] == 400
+
+
+def test_review_multiplicity_p_value_blocks_ci_shortcut_and_mixed_methods() -> None:
+    """Regression: adjusted p at or above alpha and mixed corrections cannot reach level 4.
+
+    Scientific basis: when a family-wise or false-discovery correction is
+    declared, the stored p-value already accounts for the family. An interval
+    that excludes zero must not override a non-significant adjusted p-value,
+    and one family must use one correction so the adjustment is well defined.
+    Background: checking only the first comparison, or letting an interval
+    bypass the adjusted p-value, reintroduces multiplicity inflation.
+    Post-run analysis: a level-4 bundle whose comparison has p >= alpha with a
+    zero-excluding interval drops below candidate evidence, and a family that
+    mixes correction methods without declared raw p-values is capped at 1.
+    """
+    base = _level4_bundle_dict()
+    assert audit_bundle(base).achieved_level == 4
+
+    nonsig = deepcopy(base)
+    for comp in nonsig["comparisons"]:
+        comp["p"] = 0.5
+        assert comp["ci_low"] > 0
+    r_ns = audit_bundle(nonsig)
+    assert r_ns.achieved_level <= 1
+
+    mixed = deepcopy(base)
+    mixed["comparisons"][1]["correction"] = "bh"
+    r_mixed = audit_bundle(mixed)
+    assert r_mixed.achieved_level <= 1
+    assert "multiplicity_mixed_methods" in r_mixed.warnings
+
+    omitted = audit_bundle(deepcopy(base))
+    assert omitted.achieved_level == 4
+    assert "multiplicity_raw_p_values_not_declared" in omitted.warnings
+
+
+def test_review_negative_controls_missing_arm_and_status_allowlist() -> None:
+    """Regression: omitted negative-control arms and non-passing statuses cap the claim.
+
+    Scientific basis: a negative control supports specificity only when its
+    null expectation was actually checked. Dropping one control from the
+    reported results, or reporting a pending, skipped, or failed status, leaves
+    specificity unverified and must not support a replicated-effect grade.
+    Background: a denylist of failure statuses lets unknown statuses pass.
+    Post-run analysis: HE01-style bundles without the hook stay at level 4;
+    with the hook, a missing declared control arm, status pending/skipped/error,
+    and an unknown status each cap the level at 1, while allowlisted statuses
+    keep level 4.
+    """
+    base = _level4_bundle_dict()
+    assert "negative_controls" not in base["extra"]
+    assert audit_bundle(base).achieved_level == 4
+    control_arms = [a["name"] for a in base["arms"] if a["role"] == "negative_control"]
+    assert len(control_arms) >= 2
+
+    full = deepcopy(base)
+    full["extra"]["negative_controls"] = [{"arm": name, "p": 0.6} for name in control_arms]
+    assert audit_bundle(full).achieved_level == 4
+
+    partial = deepcopy(base)
+    partial["extra"]["negative_controls"] = [{"arm": name, "p": 0.6} for name in control_arms[:-1]]
+    r_partial = audit_bundle(partial)
+    assert r_partial.achieved_level <= 1
+    assert f"negative_control_failed:{control_arms[-1]}" in r_partial.warnings
+
+    for status in ("pending", "skipped", "error", "unknown_state"):
+        bad = deepcopy(full)
+        bad["extra"]["negative_controls"][0]["status"] = status
+        r_bad = audit_bundle(bad)
+        assert r_bad.achieved_level <= 1, status
+        assert f"negative_control_failed:{control_arms[0]}" in r_bad.warnings
+
+    for status in ("ok", "passed", "null", "no_effect"):
+        good = deepcopy(full)
+        good["extra"]["negative_controls"][0]["status"] = status
+        assert audit_bundle(good).achieved_level == 4, status
+
+
+def test_review_explicit_null_extra_is_accepted_as_empty() -> None:
+    """Regression: an explicit JSON "extra": null parses like an empty envelope.
+
+    Scientific basis: serialization round-trips must be idempotent; a producer
+    that writes a null extension envelope carries no metadata, which is the
+    same evidence as an empty envelope.
+    Background: rejecting null while accepting absence makes equivalent
+    documents parse differently.
+    Post-run analysis: "extra": null and a nested "extra": null both parse to
+    the same bundle digest and audit report as the original bundle.
+    """
+    base = _level4_bundle_dict()
+    original = parse_claimgate_bundle(base)
+    flat = deepcopy(base)
+    flat.update(flat.pop("extra"))
+    flat["extra"] = None
+    parsed = parse_claimgate_bundle(flat)
+    assert parsed.digest() == original.digest()
+    assert audit_bundle(flat) == audit_bundle(base)
+
+    nested = deepcopy(base)
+    nested["extra"]["extra"] = None
+    assert parse_claimgate_bundle(nested).digest() == original.digest()

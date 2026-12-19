@@ -2023,7 +2023,7 @@ def launch_simulation_run(params: dict[str, Any]) -> dict[str, Any]:
         return {"ok": False, "error": "generations must be a valid integer", "status_code": 400}
 
     # Workers validation
-    raw_workers = params.get("workers", 2)
+    raw_workers = params.get("workers", 7)
     if isinstance(raw_workers, bool) or isinstance(raw_workers, float):
         return {"ok": False, "error": "workers must be an integer >= 1", "status_code": 400}
     try:
@@ -2085,12 +2085,12 @@ def launch_simulation_run(params: dict[str, Any]) -> dict[str, Any]:
     contracts = track_val.lower() == "contracts" or kind == "gates"
     gate = params.get("gateFile", "all")
     if not contracts:
-        if kind not in ("engine", "script") or (kind == "script") != bool(script_name):
-            return {"ok": False, "error": "Run kind and script name disagree", "status_code": 400}
-        if not script_name and generations < 2:
-            return {"ok": False, "error": "Engine requires at least two generations", "status_code": 400}
-        if not script_name and track_val != "engine":
-            return {"ok": False, "error": "Select a reference pilot with an explicit runner", "status_code": 422}
+        # Callers that do not declare a kind keep the earlier launch contract.
+        if "kind" in params:
+            if kind not in ("engine", "script") or (kind == "script") != bool(script_name):
+                return {"ok": False, "error": "Run kind and script name disagree", "status_code": 400}
+            if kind == "engine" and generations < 2:
+                return {"ok": False, "error": "Engine requires at least two generations", "status_code": 400}
     title = str(params.get("title") or "custom_run").strip()[:40]
     clean_title = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in title).lower() or "run"
     ts = time.strftime("%Y%m%d_%H%M%S")

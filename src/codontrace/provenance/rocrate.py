@@ -44,6 +44,28 @@ class CampaignProvenanceRecord:
     report_digest: str | None = None
     achieved_level: int | None = None
 
+    def digest(self) -> str:
+        """Stable SHA-256 digest of the provenance record contents."""
+        from codontrace.genesis.canonical import canonical_digest
+
+        return canonical_digest(
+            {
+                "run_id": self.run_id,
+                "software_name": self.software_name,
+                "software_version": self.software_version,
+                "code_sha": self.code_sha,
+                "seeds": list(self.seeds),
+                "config_digest": self.config_digest,
+                "artifacts": [item.to_dict() for item in self.artifacts],
+                "preregistration_digest": self.preregistration_digest,
+                "timestamp": self.timestamp,
+                "license_id": self.license_id,
+                "bundle_digest": self.bundle_digest,
+                "report_digest": self.report_digest,
+                "achieved_level": self.achieved_level,
+            }
+        )
+
     def __post_init__(self) -> None:
         if not isinstance(self.run_id, str) or not self.run_id.strip():
             raise ConfigurationError("run_id must be a non-empty string.")
@@ -362,3 +384,14 @@ def write_rocrate_metadata(
     tmp.write_text(serialized, encoding="utf-8")
     os.replace(tmp, target)
     return target
+
+
+# The provenance record carries digest references for export only; it is not a
+# replay body, so it is registered as a non-replay-critical digest class.
+def _register_digest_contracts() -> None:
+    from codontrace.genesis.replay_integrity import register_noncritical_digest_class
+
+    register_noncritical_digest_class(CampaignProvenanceRecord)
+
+
+_register_digest_contracts()

@@ -1,4 +1,11 @@
-"""Regression tests for swarm GenerationInputProvider replay and one-way modularity."""
+"""Regression tests for swarm GenerationInputProvider replay and one-way modularity.
+
+Scientific basis: deterministic replay requires that exogenous inputs are
+journaled once and read back only from that journal, so a replayed run
+reproduces the recorded digests bit for bit. A one-way dependency, where
+optional swarm modules depend on the engine and never the reverse, keeps the
+engine's replay contract independent of hardware or transport layers.
+"""
 
 from __future__ import annotations
 

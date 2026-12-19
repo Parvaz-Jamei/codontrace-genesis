@@ -1,12 +1,19 @@
-"""Unit tests for Avida, MABE2, and external local-process adapters."""
+"""Unit tests for Avida, MABE2, and external local-process adapters.
+
+Scientific basis: an independent replicate is one run identified by its own
+random seed, so rows of a within-run time series are repeated measures and
+must not be counted as separate replicates. Requiring the external process to
+echo the requested seed, and keeping only the terminal observation of each
+run, keeps the replicate count equal to the number of distinct seeds and
+prevents inflated evidence from pseudoreplication.
+"""
 
 from __future__ import annotations
 
 import json
-import os
-from pathlib import Path
 import stat
 import sys
+from pathlib import Path
 
 import pytest
 

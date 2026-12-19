@@ -2,18 +2,20 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import replace
 import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
+from dataclasses import replace
+from pathlib import Path
 
 from codontrace.claimgate.adapters.avida import (
     PREFERRED_METRICS as AVIDA_SUPPORTED_METRICS,
+)
+from codontrace.claimgate.adapters.avida import (
     bundle_from_avida_runs,
     parse_avida_dat,
 )
@@ -145,6 +147,7 @@ def execute(
     if not data.resolve(strict=True).is_relative_to(work) or data.is_symlink() or data.parent.is_symlink():
         raise ValueError("output must be a local result")
     raw = data.read_text(encoding="utf-8")
+    rows: tuple[tuple[float, ...], ...] | tuple[tuple[str, ...], ...]
     if engine == "avida":
         columns, rows = parse_avida_dat(raw)
         if any(p.is_symlink() for p in data.parent.glob("*.dat")):
@@ -154,7 +157,7 @@ def execute(
             raise ValueError("invalid Avida timeline")
         time_index = columns.index("update")
         if any(len(row) != len(columns) for row in rows) or any(
-            a[time_index] >= b[time_index] for a, b in zip(rows, rows[1:])
+            a[time_index] >= b[time_index] for a, b in zip(rows, rows[1:], strict=False)
         ):
             raise ValueError("ragged or unordered Avida updates")
         if bundle.outcomes[0].metric not in AVIDA_SUPPORTED_METRICS:
@@ -194,7 +197,7 @@ def execute(
             "full_" + engine + "_support": False,
             "rows": len(rows),
             "log_sha256": _sha(output / "process.log"),
-            "executable_sha256": plan["executable_sha256"],
+            "executable_sha256": str(plan["executable_sha256"]),
         },
     )
     report = audit_bundle(result)

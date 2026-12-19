@@ -60,6 +60,10 @@ CLAIM_CEILING_TO_PUBLIC_LEVEL: dict[str, int] = {
     "intervention_supported": 4,
     "claim_ready_research_alpha": 5,
 }
+NEGATIVE_CONTROL_PASS_STATUSES: frozenset[str] = frozenset(
+    {"ok", "pass", "passed", "null", "no_effect", "equivalent"}
+)
+
 
 SUPPORTED_MULTIPLICITY_CORRECTIONS: frozenset[str] = frozenset(
     {
@@ -117,7 +121,9 @@ def _adjust_family(method: str, raw_p_values: Sequence[float]) -> list[float]:
     raise ConfigurationError(f"unsupported multiplicity correction: {method!r}")
 
 
-def _negative_control_failures(extra: Mapping[str, Any]) -> list[str]:
+def _negative_control_failures(
+    extra: Mapping[str, Any], bundle: ClaimgateBundle | None = None
+) -> list[str]:
     """Return failed negative-control arm names; raise ConfigurationError if malformed."""
     raw = extra.get("negative_controls")
     if raw is None:
@@ -175,7 +181,7 @@ def _negative_control_failures(extra: Mapping[str, Any]) -> list[str]:
             status_val = item["status"]
             if not isinstance(status_val, str) or not status_val.strip():
                 raise ConfigurationError(f"negative_controls[{arm_name}].status must be a non-empty string.")
-            if status_val.strip().lower() in {"failed", "fail", "unrun", "missing", "invalid"}:
+            if status_val.strip().lower() not in NEGATIVE_CONTROL_PASS_STATUSES:
                 control_failed = True
 
         for p_key in ("p", "p_value"):
@@ -209,7 +215,15 @@ def _negative_control_failures(extra: Mapping[str, Any]) -> list[str]:
 
         if control_failed:
             failed.append(arm_name)
+    # Every declared negative-control arm needs its own reported result.
+    if bundle is not None:
+        reported = {arm_name for arm_name, _ in entries}
+        for arm in bundle.arms:
+            if arm.role == "negative_control" and arm.name not in reported and arm.name not in failed:
+                failed.append(arm.name)
     return failed
+
+
 NEXT_REQUIREMENTS: dict[int, tuple[str, ...]] = {
     0: (
         "software_version",
@@ -320,10 +334,14 @@ def _comparison_has_difference(item: ClaimgateComparison) -> bool:
         return False
     if item.effect_size == 0.0:
         return False
+    # A reported p-value (adjusted when a correction is declared) at or above
+    # alpha is not evidence of a difference, even if the interval excludes zero.
+    if item.p is not None and not item.p < ALPHA:
+        return False
     if item.ci_low is not None and item.ci_high is not None:
         return _ci_excludes_zero(item.ci_low, item.ci_high)
     if item.p is not None:
-        return item.p < ALPHA
+        return True
     # No interval and no p-value: fail closed. An effect size alone is not
     # evidence of a difference.
     return False
@@ -697,9 +715,21 @@ def audit_bundle(bundle: Mapping[str, Any] | ClaimgateBundle) -> ClaimAuditRepor
             if level > 1:
                 level = 1
                 missing = tuple(sorted({*missing, "multiplicity_valid_p"}))
+        elif len(set(methods)) != 1:
+            warnings.append("multiplicity_mixed_methods")
+            if level > 1:
+                level = 1
+                missing = tuple(sorted({*missing, "multiplicity_correction"}))
         else:
             raw_ps = extra.get("raw_p_values")
-            if raw_ps is not None:
+            if raw_ps is None:
+                # The stored p-values are already adjusted, so the raw family
+                # cannot be recovered and the adjustment is not recomputed.
+                # The omission is recorded; consistency of the declared
+                # correction, valid p-values, one method per family, and the
+                # preregistered family size are still checked above.
+                warnings.append("multiplicity_raw_p_values_not_declared")
+            else:
                 if not isinstance(raw_ps, Sequence) or isinstance(raw_ps, (str, bytes)) or len(raw_ps) != m:
                     raise ConfigurationError("raw_p_values must be a sequence matching comparisons length.")
                 raw_floats: list[float] = []
@@ -707,21 +737,18 @@ def audit_bundle(bundle: Mapping[str, Any] | ClaimgateBundle) -> ClaimAuditRepor
                     if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(float(val)) or not 0.0 <= float(val) <= 1.0:
                         raise ConfigurationError(f"raw_p_values[{idx_p}] must be a finite float in [0, 1].")
                     raw_floats.append(float(val))
-                if len(set(methods)) != 1:
-                    warnings.append("multiplicity_mixed_methods")
+                expected_adj = _adjust_family(methods[0], raw_floats)
+                if any(
+                    abs(float(comp.p) - exp) > 1e-9  # type: ignore[arg-type]
+                    for comp, exp in zip(parsed.comparisons, expected_adj, strict=True)
+                ):
+                    warnings.append("multiplicity_adjustment_mismatch")
                     if level > 1:
                         level = 1
                         missing = tuple(sorted({*missing, "multiplicity_correction"}))
-                else:
-                    expected_adj = _adjust_family(methods[0], raw_floats)
-                    if any(abs(float(comp.p) - exp) > 1e-9 for comp, exp in zip(parsed.comparisons, expected_adj, strict=True)):  # type: ignore[arg-type]
-                        warnings.append("multiplicity_adjustment_mismatch")
-                        if level > 1:
-                            level = 1
-                            missing = tuple(sorted({*missing, "multiplicity_correction"}))
 
     # Optional backward-compatible negative-control result hook.
-    failed_neg_controls = _negative_control_failures(extra)
+    failed_neg_controls = _negative_control_failures(extra, parsed)
     if failed_neg_controls:
         for arm_name in failed_neg_controls:
             warnings.append(f"negative_control_failed:{arm_name}")

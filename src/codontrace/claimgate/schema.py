@@ -385,7 +385,7 @@ def parse_claimgate_bundle(payload: Mapping[str, Any] | ClaimgateBundle) -> Clai
     }
     extra_raw = {str(key): data[key] for key in data if key not in reserved}
     # Accept legacy root extensions and nested to_dict extra envelopes.
-    nested = _as_mapping(data.get("extra", {}), "extra")
+    nested = _as_mapping({} if data.get("extra") is None else data.get("extra"), "extra")
     seen: set[int] = set()
     while nested:
         if id(nested) in seen:
@@ -397,7 +397,8 @@ def parse_claimgate_bundle(payload: Mapping[str, Any] | ClaimgateBundle) -> Clai
             if key in reserved or key in extra_raw:
                 raise ConfigurationError(f"ambiguous bundle extension: {key}")
             extra_raw[str(key)] = value
-        nested = _as_mapping(nested.get("extra", {}), "extra")
+        inner = nested.get("extra")
+        nested = _as_mapping({} if inner is None else inner, "extra")
     extra: Mapping[str, JsonValue] | None = None
     if extra_raw:
         parsed_extra = canonical_payload(extra_raw)

@@ -1454,6 +1454,7 @@ export function NewRunDialog({ onClose }: { onClose: () => void }) {
   const [workers, setWorkers] = useState(opened.workers);
   const [picked, setPicked] = useState<number[]>(opened.cores);
   const [gateFile, setGateFile] = useState<string>(GATE_FILES[0].file);
+  const [experiment, setExperiment] = useState("T01");
   const [scriptName, setScriptName] = useState("check.py");
   const [title, setTitle] = useState("");
   const [track, setTrack] = useState<NonNullable<RunInput["track"]>>("engine");

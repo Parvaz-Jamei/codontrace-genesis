@@ -2153,7 +2153,17 @@ def launch_simulation_run(params: dict[str, Any]) -> dict[str, Any]:
                         raise ValueError("population must be between 2 and 100000")
                     from codontrace.campaigns.readiness import experiment
                     row = experiment(exp)
-                    if not row["run_enabled"] or row["launch_params"]["scriptName"] != script_name:
+                    reference_pilot = row.get("reference_pilot")
+                    pilot_adapter = (
+                        script_name == "genesis_long_board_campaign.py"
+                        and isinstance(reference_pilot, dict)
+                        and reference_pilot["launch_params"]["scriptName"] == script_name
+                    )
+                    if not pilot_adapter and (
+                        not row["run_enabled"]
+                        or not row["launch_params"]
+                        or row["launch_params"]["scriptName"] != script_name
+                    ):
                         raise ValueError("Experiment does not have a runnable adapter for this script")
                 except (ValueError, TypeError, KeyError) as exc:
                     shutil.rmtree(run_dir, ignore_errors=True)

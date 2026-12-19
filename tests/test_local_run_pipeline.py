@@ -264,7 +264,7 @@ def test_readiness_reflects_reference_and_real_engine_routes():
         assert row["backend"] == "REFERENCE"
         assert row["run_enabled"] and not row["long_campaign_ready"]
     assert rows["T11"]["launch_params"]["scriptName"] == "board_long_campaign.py"
-    assert all(rows[f"T{n:02}"]["backend"] == "REFERENCE" for n in (6, 7, 8, 9, 10, 12))
+    assert all(not rows[f"T{n:02}"]["run_enabled"] for n in (6, 7, 8, 9, 10, 12))
     assert Path("docs/campaigns/T01_T12_READINESS.md").read_text() == render_readiness_markdown()
 
 

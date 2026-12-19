@@ -36,7 +36,9 @@ from codontrace.swarm.serial_sensor import stream
 @pytest.mark.parametrize("key", sorted(PILOTS))
 def test_reference_controls_are_real_and_repeatable(key):
     cls = PILOTS[key]
-    assert experiment(key)["launch_params"]["arm"] == cls.arms[0]
+    row = experiment(key)
+    assert row["backend"] == "ENGINE" and row["run_enabled"] is False
+    assert row["reference_pilot"]["launch_params"]["arm"] == cls.arms[0]
     endpoints = []
     for arm in cls.arms:
         history = []
@@ -197,3 +199,32 @@ def test_real_sketch_with_host_shim(tmp_path):
     e = engine()
     stream(e, port, tmp_path / "from_sketch", count=1, clock=lambda: 1700000000000)
     assert e.runner.population.generation == 1
+
+
+def test_t11_endurance_runner_delegates_to_engine_calibration(tmp_path):
+    """Smoke check for the T11 direct API.
+
+    Scientific basis: an endurance calibration is only meaningful if the same
+    uninterrupted run can be reproduced from the same seed, and if a restart
+    into an existing output directory is refused instead of silently
+    overwriting earlier evidence. Unsupported arms must be rejected rather
+    than relabelled.
+
+    Post-run analysis: the direct API must write the same arm directory and
+    end checkpoint as the board calibration route, reproduce the sealed state
+    digest for an identical seed, and reject a repeated output path and a
+    non-calibration arm.
+    """
+    from codontrace.campaigns.board_runner import CampaignRejected
+    from codontrace.experiments.t06_to_t12 import T11EnduranceRunner
+
+    first = T11EnduranceRunner(17, population_size=6, generations=4).run(output=tmp_path / "a")
+    second = T11EnduranceRunner(17, population_size=6, generations=4).run(output=tmp_path / "b")
+    assert first == tmp_path / "a" / "runs" / "T11" / "seed_17" / "arm_uninterrupted"
+    assert (first / "checkpoints" / "end.bin").is_file()
+    assert (first / "events.jsonl").read_bytes() == (second / "events.jsonl").read_bytes()
+    assert (first / "checkpoints" / "end.bin").read_bytes() == (second / "checkpoints" / "end.bin").read_bytes()
+    with pytest.raises(CampaignRejected):
+        T11EnduranceRunner(17, population_size=6, generations=4).run(output=tmp_path / "a")
+    with pytest.raises(ValueError):
+        T11EnduranceRunner(17, arm="RESUME")

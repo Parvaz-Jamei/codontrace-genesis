@@ -1,9 +1,6 @@
 # Phase 3 integration and reproduction notes
 
-Use the phase 3 delta on the published phase 1–2 patch (SHA-256
-ae9350b31c3cf41c0d07c4755f9c2944b66b340fd73f62b27d2ce71b40878c28).
-The cumulative patch starts at 32a89fa2b724dd420eba75f83c2f0f7364df619e.
-Use only one path. Rebuild the static UI before building a wheel.
+Apply phase 3 on top of the phase 1–2 tree. Rebuild the static UI before building a wheel.
 
 ```sh
 (cd console && npm ci && npm test && npm run build)

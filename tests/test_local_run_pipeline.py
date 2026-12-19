@@ -199,7 +199,12 @@ def test_stub_never_complete(env, tmp_path):
     from codontrace.experiments import T06CausalLedgerRunner
 
     orchestrator = CampaignOrchestrator(tmp_path / "campaign", "stub")
-    summary = orchestrator.run_experiment(T06CausalLedgerRunner(seed=7, generations=4, population_size=4))
+    class Stub(T06CausalLedgerRunner):
+        def run(self, on_generation=None):
+            return CompletionSummary("T06", self.track, self.seed, 0, 0, "STUB", "NOT_IMPLEMENTED",
+                                     AssessmentStatus.UNASSESSED, None, {"stub": True})
+
+    summary = orchestrator.run_experiment(Stub(seed=7, generations=4, population_size=4))
     assert summary.status == "FAILED"
     detail = get_run_details(orchestrator.last_run_dir.name)
     assert detail["status"] == "FAILED"
@@ -259,13 +264,13 @@ def test_readiness_reflects_reference_and_real_engine_routes():
         assert row["backend"] == "REFERENCE"
         assert row["run_enabled"] and not row["long_campaign_ready"]
     assert rows["T11"]["launch_params"]["scriptName"] == "board_long_campaign.py"
-    assert all(not rows[f"T{n:02}"]["run_enabled"] for n in (6, 7, 8, 9, 10, 12))
+    assert all(rows[f"T{n:02}"]["backend"] == "REFERENCE" for n in (6, 7, 8, 9, 10, 12))
     assert Path("docs/campaigns/T01_T12_READINESS.md").read_text() == render_readiness_markdown()
 
 
 def test_launcher_validation_and_real_reference_process(env):
     assert (
-        launch_simulation_run({"scriptName": "genesis_long_board_campaign.py", "experiment": "T06", "workers": 1})["ok"]
+        launch_simulation_run({"scriptName": "genesis_long_board_campaign.py", "experiment": "T06", "workers": 1, "arm": "INVALID"})["ok"]
         is False
     )
     assert (
@@ -326,8 +331,8 @@ def test_cleanup_stops_run_when_test_raises_after_launch(env):
     with runs._RUN_LOCK:
         assert response["runId"] not in runs._RUN_PROCESSES
 
-def test_cli_rejects_unknown_and_stub():
-    for experiment in ("INVALID", "T06"):
+def test_cli_rejects_unknown_and_engine_only():
+    for experiment in ("INVALID", "T11"):
         proc = subprocess.run(
             [sys.executable, "scripts/genesis_long_board_campaign.py", "--experiment", experiment], capture_output=True
         )

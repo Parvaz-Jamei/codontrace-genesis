@@ -96,6 +96,7 @@ export type RunInput = {
   gateFile?: string;
   scriptName?: string;
   experiment?: string;
+  arm?: string;
   track?: "engine" | "reference" | "contracts";
   isDemo?: boolean;
   launchParams?: Record<string, unknown>;
@@ -196,7 +197,11 @@ export const useBench = create<BenchState>()(
           cores: input.cores.length ? input.cores : null,
           kind: input.track === "reference" ? "script" : input.kind,
           ...(input.track === "reference"
-            ? { experiment: input.experiment ?? "T01", scriptName: "genesis_long_board_campaign.py" }
+            ? {
+                experiment: input.experiment ?? "T01",
+                ...(input.arm ? { arm: input.arm } : {}),
+                scriptName: "genesis_long_board_campaign.py",
+              }
             : input.kind === "script"
               ? { scriptName: input.scriptName }
               : {}),

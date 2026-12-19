@@ -2208,7 +2208,7 @@ def launch_simulation_run(params: dict[str, Any]) -> dict[str, Any]:
                             pass
                         else:
                             constructor["population_size"] = pop
-                        if exp in ("T01", "T04", "T05"):
+                        if exp not in ("T02", "T03"):
                             constructor["arm"] = arm
                         cli_namespace["RUNNERS"][exp](**constructor)
                     except (ValueError, TypeError) as exc:

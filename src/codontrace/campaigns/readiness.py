@@ -120,83 +120,83 @@ EXPERIMENTS: tuple[dict[str, Any], ...] = (
     },
     {
         "experiment_id": "T06",
-        "backend": "ENGINE",
+        "backend": "REFERENCE",
         "runner": "scripts/genesis_long_board_campaign.py",
-        "features": ["ledger consumed by an action"],
+        "features": ["paired action rewards and held-out context decisions"],
         "runtime_consumer": None,
         "data_path": None,
         "controls": None,
         "measure": "held-out success against a matched ablation",
         "analyst": "scripts/board_campaign_analyst.py",
-        "status": "نیازمند اتصال",
-        "run_enabled": False,
-        "evidence": "T06CausalLedgerRunner is a stub. It does not run, and it does not return NOT_SUPPORTED as a result.",
+        "status": "آمادهٔ پایلوت",
+        "run_enabled": True,
+        "evidence": "Reference assay with paired action rewards and held-out context decisions.",
         "owner": "Coder 3",
-        "gap": "No runner shows ledger change changing the chosen action.",
+        "gap": "The original engine protocol remains unvalidated.",
     },
     {
         "experiment_id": "T07",
-        "backend": "ENGINE",
+        "backend": "REFERENCE",
         "runner": "scripts/genesis_long_board_campaign.py",
-        "features": ["capsule transfer", "held-out task"],
+        "features": ["XOR donor rule and budgeted receiver search"],
         "runtime_consumer": None,
         "data_path": None,
         "controls": None,
         "measure": "evaluations until the locked criterion",
         "analyst": "scripts/board_campaign_analyst.py",
-        "status": "نیازمند اتصال",
-        "run_enabled": False,
-        "evidence": "T07CapsuleTransferRunner is a stub. Capsule config elsewhere is not this experiment.",
+        "status": "آمادهٔ پایلوت",
+        "run_enabled": True,
+        "evidence": "Reference assay with XOR donor rule and budgeted receiver search.",
         "owner": "Coder 3",
-        "gap": "Transfer is not connected to a held-out task.",
+        "gap": "The original engine protocol remains unvalidated.",
     },
     {
         "experiment_id": "T08",
-        "backend": "ENGINE",
+        "backend": "REFERENCE",
         "runner": "scripts/genesis_long_board_campaign.py",
-        "features": ["macro expansion", "ATP account"],
+        "features": ["arithmetic macro and primitive dispatch under assumed ATP costs"],
         "runtime_consumer": None,
         "data_path": None,
         "controls": None,
         "measure": "held-out success per real ATP",
         "analyst": "scripts/board_campaign_analyst.py",
-        "status": "نیازمند اتصال",
-        "run_enabled": False,
-        "evidence": "T08SkillCompressionRunner is a stub. ADF types elsewhere are not this assay.",
+        "status": "آمادهٔ پایلوت",
+        "run_enabled": True,
+        "evidence": "Reference assay with arithmetic macro and primitive dispatch under assumed ATP costs.",
         "owner": "Coder 3",
-        "gap": "Skill compression is not connected to an energy-matched assay.",
+        "gap": "The original engine protocol remains unvalidated.",
     },
     {
         "experiment_id": "T09",
-        "backend": "ENGINE",
+        "backend": "REFERENCE",
         "runner": "scripts/genesis_long_board_campaign.py",
-        "features": ["defined reference space", "independent sampler"],
+        "features": ["uniform 8-bit sampling and exact success fraction"],
         "runtime_consumer": None,
         "data_path": None,
         "controls": None,
         "measure": "functional information in one fixed space",
         "analyst": "scripts/board_campaign_analyst.py",
-        "status": "نیازمند اتصال",
-        "run_enabled": False,
-        "evidence": "T09FunctionalInfoRunner is a stub. The math helper for I(E) is not the locked sampler.",
+        "status": "آمادهٔ پایلوت",
+        "run_enabled": True,
+        "evidence": "Reference assay with uniform 8-bit sampling and exact success fraction.",
         "owner": "Coder 4",
-        "gap": "No sampler writes the successes this measure needs.",
+        "gap": "The original engine protocol remains unvalidated.",
     },
     {
         "experiment_id": "T10",
-        "backend": "ENGINE",
+        "backend": "REFERENCE",
         "runner": "scripts/genesis_long_board_campaign.py",
-        "features": ["resource shock", "recovery assay"],
+        "features": ["single active-pool shock and stochastic recovery"],
         "runtime_consumer": None,
         "data_path": None,
         "controls": None,
         "measure": "area of the functional drop after the first shock",
         "analyst": "scripts/board_campaign_analyst.py",
-        "status": "نیازمند اتصال",
-        "run_enabled": False,
-        "evidence": "T10EcologicalResilienceRunner is a stub. The life-loop's resources are not this shock schedule.",
+        "status": "آمادهٔ پایلوت",
+        "run_enabled": True,
+        "evidence": "Reference assay with single active-pool shock and stochastic recovery.",
         "owner": "Coder 2",
-        "gap": "Ecology in the preset is not the shock experiment.",
+        "gap": "The original engine protocol remains unvalidated.",
     },
     {
         "experiment_id": "T11",
@@ -210,7 +210,7 @@ EXPERIMENTS: tuple[dict[str, Any], ...] = (
         "analyst": "scripts/board_campaign_analyst.py",
         "status": "آمادهٔ پایلوت",
         "run_enabled": True,
-        "evidence": "scripts/board_long_campaign.py runs the life-loop and a real resume. T11EnduranceRunner is a stub and is not that pilot. The 72-hour campaign is not runnable.",
+        "evidence": "scripts/board_long_campaign.py runs the life-loop and a real resume. T11EnduranceRunner delegates to the same calibration. The 72-hour campaign is not runnable.",
         "owner": "Coder 4",
         "gap": "Board rate is unmeasured. UI pressure, multi-day memory, and a second architecture are not in this pilot.",
         "pilot_command": "python scripts/board_long_campaign.py run --experiment T11 --seed 7 --arm uninterrupted --ticks 4 --population 6 --workers 1 --output <dir>",
@@ -218,30 +218,33 @@ EXPERIMENTS: tuple[dict[str, Any], ...] = (
     },
     {
         "experiment_id": "T12",
-        "backend": "ENGINE",
+        "backend": "REFERENCE",
         "runner": "scripts/genesis_long_board_campaign.py",
-        "features": ["resource collection", "sensor failure", "simple baseline"],
+        "features": ["three simulated sensors and a two-depot choice"],
         "runtime_consumer": None,
         "data_path": None,
         "controls": None,
         "measure": "resources delivered on held-out episodes",
         "analyst": "scripts/board_campaign_analyst.py",
-        "status": "نیازمند اتصال",
-        "run_enabled": False,
-        "evidence": "T12SwarmControlRunner is a stub. SimEsp32Bridge remains a stub. Neither is the swarm task.",
+        "status": "آمادهٔ پایلوت",
+        "run_enabled": True,
+        "evidence": "Reference assay with three simulated sensors and a two-depot choice.",
         "owner": "Coder 4",
-        "gap": "The swarm task and its baseline are not implemented.",
+        "gap": "The original engine protocol remains unvalidated.",
     },
 )
 
 
 def inventory() -> dict[str, Any]:
+    from codontrace.experiments.t06_to_t12 import PILOTS
+
     rows = []
     for row in EXPERIMENTS:
         item = dict(row)
         number = int(item["experiment_id"][1:])
-        item["run_enabled"] = number <= 5 or number == 11
-        if number <= 5:
+        pilot = PILOTS.get(item["experiment_id"])
+        item["run_enabled"] = number <= 5 or number == 11 or pilot is not None
+        if number <= 5 or pilot is not None:
             item["backend"] = "REFERENCE"
             item["status"] = "آمادهٔ پایلوت"
             item["run_scope"] = "REFERENCE_PILOT"
@@ -262,6 +265,14 @@ def inventory() -> dict[str, Any]:
                 "population": 96,
                 "workers": 1,
             }
+            if pilot is not None:
+                item["evidence"] = row["evidence"]
+                item["controls"] = list(pilot.arms[1:])
+                item["measure"] = pilot.metric
+                item["data_path"] = "metrics.jsonl"
+                item["runtime_consumer"] = pilot.__name__
+                item["launch_params"]["arm"] = pilot.arms[0]
+                item["gap"] = "Synthetic reference assay only. The original engine protocol remains unvalidated."
         elif number == 11:
             item["run_scope"] = "ENGINE_CALIBRATION"
             item["launch_params"] = {
@@ -302,7 +313,7 @@ def render_readiness_markdown() -> str:
         "# T01–T12 readiness",
         "",
         "Basis: runtime-capability-registry-v2. This table is not a result.",
-        "run_enabled permits an explicitly scoped pilot, not a validated scientific campaign. T01–T05 are REFERENCE; T11 is ENGINE calibration; other stubs remain disabled.",
+        "run_enabled permits an explicitly scoped pilot, not a validated scientific campaign. T01–T10 and T12 are REFERENCE pilots. T11 is ENGINE calibration.",
         "The Orange Pi rate has not been measured.",
         "",
         "| ID | Backend | Status | Runner | Consumer | Owner | Gap |",

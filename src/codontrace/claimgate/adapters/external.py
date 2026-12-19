@@ -219,6 +219,7 @@ def main() -> None:
     # Command-line output goes through the stream directly; library modules
     # under src/codontrace do not call print.
     sys.stdout.write(f"{execute(**vars(parser.parse_args())).digest()}\n")
+    sys.stdout.flush()
 
 
 if __name__ == "__main__":

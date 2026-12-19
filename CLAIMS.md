@@ -1,7 +1,7 @@
 # CodonTrace Genesis Claim Policy
 
 Version source: `pyproject.toml` `[project].version` (currently `0.3.0b35`)
-Release DOI: assigned when Zenodo mints the `v0.3.0b35` archive
+Release DOI: `10.5281/zenodo.25433064`
 License: `AGPL-3.0-or-later`
 Status: Public beta research software
 Repository: `https://github.com/Parvaz-Jamei/codontrace-genesis`

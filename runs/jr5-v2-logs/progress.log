@@ -15,3 +15,38 @@
 {"event": "stage_end", "output_sha256": "cf78b6e24d98260f47cf167417a930bc890e115fc15dfeb977e4054644c85e5c", "passed": true, "stage": "realised_w_pilot", "time": "2026-12-13T02:14:03+00:00"}
 {"event": "stage_start", "stage": "horizon_pilot", "time": "2026-12-13T02:14:03+00:00"}
 {"event": "jobs", "kept": 0, "stage": "horizon_pilot", "time": "2026-12-13T02:14:03+00:00", "todo": 120, "total": 120, "workers": 7}
+{"done": 10, "event": "progress", "stage": "horizon_pilot", "time": "2026-12-16T00:29:32+00:00", "total": 120}
+{"done": 20, "event": "progress", "stage": "horizon_pilot", "time": "2026-12-16T00:29:32+00:00", "total": 120}
+{"done": 30, "event": "progress", "stage": "horizon_pilot", "time": "2026-12-16T00:29:32+00:00", "total": 120}
+{"done": 40, "event": "progress", "stage": "horizon_pilot", "time": "2026-12-16T00:29:32+00:00", "total": 120}
+{"done": 50, "event": "progress", "stage": "horizon_pilot", "time": "2026-12-16T00:29:32+00:00", "total": 120}
+{"done": 60, "event": "progress", "stage": "horizon_pilot", "time": "2026-12-16T00:29:32+00:00", "total": 120}
+{"done": 70, "event": "progress", "stage": "horizon_pilot", "time": "2026-12-16T00:29:32+00:00", "total": 120}
+{"done": 80, "event": "progress", "stage": "horizon_pilot", "time": "2026-12-16T00:29:32+00:00", "total": 120}
+{"done": 90, "event": "progress", "stage": "horizon_pilot", "time": "2026-12-16T00:29:32+00:00", "total": 120}
+{"done": 100, "event": "progress", "stage": "horizon_pilot", "time": "2026-12-16T00:29:32+00:00", "total": 120}
+{"done": 110, "event": "progress", "stage": "horizon_pilot", "time": "2026-12-16T00:29:32+00:00", "total": 120}
+{"done": 120, "event": "progress", "stage": "horizon_pilot", "time": "2026-12-16T00:29:32+00:00", "total": 120}
+{"event": "stage_end", "output_sha256": "1d106e77163f4dc534d65e22238781403bd72565ddf90517f0f103d530b37cc6", "passed": true, "stage": "horizon_pilot", "time": "2026-12-16T00:29:39+00:00"}
+{"event": "stage_start", "stage": "e1", "time": "2026-12-16T00:29:39+00:00"}
+{"cells": ["m0.25-n200", "m0.25-n50", "m0.5-n200", "m0.5-n50"], "event": "e1_plan_anchored", "time": "2026-12-16T00:30:00+00:00"}
+{"event": "jobs", "kept": 0, "stage": "e1", "time": "2026-12-16T00:30:00+00:00", "todo": 160, "total": 160, "workers": 7}
+{"done": 10, "event": "progress", "stage": "e1", "time": "2026-12-16T00:33:02+00:00", "total": 160}
+{"done": 20, "event": "progress", "stage": "e1", "time": "2026-12-16T00:33:02+00:00", "total": 160}
+{"done": 30, "event": "progress", "stage": "e1", "time": "2026-12-16T00:33:02+00:00", "total": 160}
+{"done": 40, "event": "progress", "stage": "e1", "time": "2026-12-16T00:33:02+00:00", "total": 160}
+{"done": 50, "event": "progress", "stage": "e1", "time": "2026-12-16T00:33:02+00:00", "total": 160}
+{"done": 60, "event": "progress", "stage": "e1", "time": "2026-12-16T00:33:02+00:00", "total": 160}
+{"done": 70, "event": "progress", "stage": "e1", "time": "2026-12-16T00:33:02+00:00", "total": 160}
+{"done": 80, "event": "progress", "stage": "e1", "time": "2026-12-16T00:33:02+00:00", "total": 160}
+{"done": 90, "event": "progress", "stage": "e1", "time": "2026-12-16T00:33:02+00:00", "total": 160}
+{"done": 100, "event": "progress", "stage": "e1", "time": "2026-12-16T00:33:02+00:00", "total": 160}
+{"done": 110, "event": "progress", "stage": "e1", "time": "2026-12-16T00:33:02+00:00", "total": 160}
+{"done": 120, "event": "progress", "stage": "e1", "time": "2026-12-16T00:33:02+00:00", "total": 160}
+{"done": 130, "event": "progress", "stage": "e1", "time": "2026-12-16T00:33:02+00:00", "total": 160}
+{"done": 140, "event": "progress", "stage": "e1", "time": "2026-12-16T00:33:02+00:00", "total": 160}
+{"done": 150, "event": "progress", "stage": "e1", "time": "2026-12-16T00:33:02+00:00", "total": 160}
+{"done": 160, "event": "progress", "stage": "e1", "time": "2026-12-16T00:33:02+00:00", "total": 160}
+{"event": "stage_end", "output_sha256": "f103f5e92f8e14e2f225b8233c2334f194c5fb727540055b299717cbb17ac31a", "passed": true, "stage": "e1", "time": "2026-12-16T00:33:24+00:00"}
+{"event": "stage_start", "stage": "main", "time": "2026-12-16T00:33:26+00:00"}
+{"event": "jobs", "kept": 0, "stage": "main", "time": "2026-12-16T00:33:28+00:00", "todo": 3360, "total": 3360, "workers": 7}

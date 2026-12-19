@@ -1,0 +1,14 @@
+{
+ "detail": {
+  "horizon": 100,
+  "jobs": 120
+ },
+ "finished": "2026-12-16T00:29:39+00:00",
+ "lock_anchor": "2518b4df1b8f24bac0393d1983bc42b0b1dbec1b",
+ "lock_record_digest": "ad2d69cf32fae65e1f2c9d890b050bd63f1b589a9fd7366e2ccde32dcd28167b",
+ "output": "/home/box/jr5-v2-chain/stages/horizon_pilot/result.json",
+ "output_sha256": "1d106e77163f4dc534d65e22238781403bd72565ddf90517f0f103d530b37cc6",
+ "passed": true,
+ "schema": "jr5_v2_chain_marker_v1",
+ "stage": "horizon_pilot"
+}

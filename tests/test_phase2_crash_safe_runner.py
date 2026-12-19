@@ -169,7 +169,7 @@ def test_run_jobs_completes_and_writes_completed_status_json(tmp_path: Path) -> 
 
 
 def test_v2_lock_attempt_red_line_and_native_pyproject_launchers() -> None:
-    assert V2_LOCK_ATTEMPT == 3
+    assert V2_LOCK_ATTEMPT == 4
     assert not (REPO_ROOT / "setup.py").exists()
     data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     pkg_data = data["tool"]["setuptools"]["package-data"]

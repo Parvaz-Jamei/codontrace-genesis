@@ -1,11 +1,11 @@
 {
   "evidence": [],
   "manifest": {
-    "digest": "ad2d69cf32fae65e1f2c9d890b050bd63f1b589a9fd7366e2ccde32dcd28167b",
+    "digest": "b1fde8a67a5e838bb27a5777ef4686e3952017fa0600c4e267552b37c437fdcb",
     "files": [
       [
         "docs/prereg/jr5/DEVIATIONS_V2.md",
-        "2f3814e4d8ee5e4882af6117ffd97c322878e010eeef2f95374ef61da83f1bb9"
+        "fbee7ed81cd9e440f672850cd63436f3d534a32ac0bc5f43b657d284084089a3"
       ],
       [
         "docs/prereg/jr5/PREREG.md",
@@ -85,11 +85,11 @@
       ],
       [
         "src/codontrace/campaigns/jr5_v2_lock.py",
-        "d87a2c095195c614c3f3bbb9d786e03488837952ed2b0495568ffde8137445a6"
+        "d5dfd0380c3a6d3b36f8a3c8da03b1d0b6e7333ea602ad8713ee0346848170b0"
       ],
       [
         "src/codontrace/campaigns/jr5_v2_runners.py",
-        "e762d1152c28244ef7916cac86512f69b103b8db98996b5208e8845b34fb48c1"
+        "d13deaf5eb9c3b865d2dae379ec9fcb711e00cfe0e50b94209f9af6be2828df8"
       ],
       [
         "src/codontrace/claimgate/data/jr5_prereg_constants.json",
@@ -113,7 +113,7 @@
       ],
       [
         "src/codontrace/genesis/population.py",
-        "2e346cdb75861cda2a273071a818a1c170a93abcc34bda474a19164a3ffac162"
+        "1df98af6856a26fcc03dd09dcc53d6cf834018705576891311b6f1a760dff2e0"
       ],
       [
         "tests/_jr5_e1_fit.py",
@@ -129,7 +129,7 @@
       ],
       [
         "tests/test_jr5_v2_code.py",
-        "aa34f31c041e2156a06b8cda90254a4435bcd73d2b0ca14e262860cd9c741946"
+        "03fa1de9e7a49a4c0cc16c0512b4770c4e44e563f9482a53185a9b999a2f8bd8"
       ]
     ],
     "title": "JR5 cost of sex prereg v2 draft"

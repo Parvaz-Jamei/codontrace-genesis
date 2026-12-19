@@ -162,3 +162,25 @@ both pins.
   (`jr5_v2_lock.V2_LOCK_ATTEMPT`); attempts 1 and 2 stay on the commitments branch. The realised-w gate is then
   computed from the committed 40-seed run of attempt 2, with no re-run of 14201-14240. This is not the one re-run of
   `PREREG.md:132`: no seed runs again and no engine changes. If the gate fails, E1 is handled by that rule as before.
+
+## 2026-12-19: engine-core birth settlement and crash-safe seed runner (non-estimand); lock re-anchored as attempt 4
+
+- Type: engine and tooling change outside the JR5 v2 estimand. No design, parameter, seed block, bound,
+  estimator, decision rule or analysis change.
+- Change: births are applied as one atomic `BirthTransaction` that rolls back every transfer of a failed birth,
+  so the parent keeps its initial ATP. Generation settlement posts births through the internal `world:clearing`
+  account of the ATP ledger, each ledger reason is classified explicitly, and a per-parent conservation check
+  runs. Duplicate deterministic organism ids under diploid meiosis are kept apart in the settlement keying by
+  runtime account identity. The campaign runner writes each finished seed at once and atomically
+  (`fsync` of the temporary file, `os.replace`, `fsync` of the directory), writes `status.json` atomically and
+  stops the remaining workers at the first exception (`FIRST_COMPLETED`).
+- Estimand: the JR5 v2 design runs with `selfing_birth_atp_endowment == 0.0`, and the locked selfing path adds
+  no ATP endowment and no RNG draw through these changes. Organism counts, ids, genomes, positions and runtime
+  ATP are bit-for-bit identical to the record of attempt 3 on the default arm (seeds 31411 and 900001) and on
+  the v2 scratch seeds 900001-900004. Only the passive ATP ledger head differs, because births now settle
+  through clearing; the pinned ledger head in `tests/test_jr5_v2_code.py` is updated to the new value with that
+  note.
+- Restart path: this entry, `src/codontrace/campaigns/jr5_v2_runners.py`, `src/codontrace/genesis/population.py`,
+  `tests/test_jr5_v2_code.py` and the lock module are hashed, so the record and both pins are regenerated and
+  the record is locked as 14000-14999 attempt 4 (`jr5_v2_lock.V2_LOCK_ATTEMPT`); attempts 1 to 3 stay on the
+  commitments branch. No v2 seed is run again and no result is read by this entry.

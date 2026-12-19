@@ -120,3 +120,24 @@ This contract does not claim a full GENESIS Engine, complete world replay,
 or that every user experiment is deterministic unless seeds, configs, and
 artifacts are preserved. See [`REPLAY_AND_ARTIFACTS.md`](REPLAY_AND_ARTIFACTS.md)
 and [`../REPRODUCIBILITY.md`](../REPRODUCIBILITY.md).
+
+## Swarm and external input boundary
+
+Exogenous inputs from `codontrace.swarm` or hardware/external bridges follow a
+strict one-way boundary into the engine:
+
+1. **One-way dependency (`swarm -> engine`).** Swarm modules may import
+   engine-core modules (`codontrace.engine*`, `codontrace.world`,
+   `codontrace.replay`, `codontrace.rng`, `codontrace.trace`). Engine-core
+   modules never import `codontrace.swarm`, transports, or external adapters.
+2. **No direct world mutation.** Swarm modules must not bypass
+   `GenesisEngine` by calling `world.place_resource(...)` or
+   `world.place_resource_event(...)` directly. Every swarm-derived world
+   change enters through a `GenerationInputProvider` returning validated
+   `WorldEvent` instances before `step_generation`.
+3. **Single source for randomness, journaling, and replay.** Provider-side
+   randomness uses `RNGManager` streams. Applied events are journaled in
+   `GenesisEngine.exogenous_inputs` and `GenesisRunResult.exogenous_inputs`.
+   Offline replay feeds those serialized records to
+   `RecordedInputProvider.from_records(...)`, reproducing identical spec,
+   result, snapshot, and world digests without the live source.

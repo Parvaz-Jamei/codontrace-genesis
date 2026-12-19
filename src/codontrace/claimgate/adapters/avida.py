@@ -145,7 +145,7 @@ def bundle_from_avida_runs(
     artifacts: list[ClaimgateArtifact] = []
     values_by_role: dict[str, list[float]] = {}
     counts_by_role: dict[str, int] = {}
-    metric_name = "ave_fitness"
+    resolved_metric: str | None = None
     for index, raw in enumerate(run_dirs, start=1):
         path = Path(raw)
         if not path.is_dir():
@@ -159,9 +159,15 @@ def bundle_from_avida_runs(
         artifacts.extend(found)
         seeds.append(index)
         name, series = _pick_metric(metrics)
-        metric_name = name
         if not series:
             raise ConfigurationError(f"Avida run directory has an empty metric series: {path}")
+        if resolved_metric is None:
+            resolved_metric = name
+        elif name != resolved_metric:
+            raise ConfigurationError(
+                f"Avida run directories resolved inconsistent metrics: "
+                f"expected {resolved_metric!r}, got {name!r} in {path}."
+            )
         values_by_role.setdefault(role, []).append(series[-1])
         counts_by_role[role] = counts_by_role.get(role, 0) + 1
     digest_source = {
@@ -183,7 +189,7 @@ def bundle_from_avida_runs(
         arms=arms,
         outcomes=(
             ClaimgateOutcome(
-                metric=metric_name,
+                metric=resolved_metric or "ave_fitness",
                 values_by_arm={role: tuple(values) for role, values in values_by_role.items()},
             ),
         ),

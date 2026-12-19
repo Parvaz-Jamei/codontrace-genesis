@@ -79,10 +79,11 @@ def test_mabe2_csv_skeleton_reads_datafile_export() -> None:
         FIXTURES / "mabe2" / "score.csv",
         arm_name="baseline",
         arm_role="treatment",
-        seeds=(1, 2, 3),
+        seeds=(1,),
         metric="mean_score",
     )
     assert bundle.outcomes[0].metric == "mean_score"
+    assert bundle.outcomes[0].values_by_arm["baseline"] == (0.15,)
     assert bundle.extra is not None
     assert bundle.extra["full_mabe2_support"] is False
     report = audit_bundle(bundle)

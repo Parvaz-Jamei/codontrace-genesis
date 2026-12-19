@@ -11,6 +11,43 @@ from typing import Any
 from codontrace.swarm.engine import SwarmEngineLink
 from codontrace.swarm.protocol import decode
 from codontrace.swarm.runtime import SwarmCoordinator
+from codontrace.trace import WORLD_EVENT_RESOURCE_PLACED, WorldEvent
+
+
+class _SensorResourceProvider:
+    """Supplies the mapped sensor resource as an exogenous world event.
+
+    The engine applies and journals the event through its generation input
+    seam before the step, so the placement is replayable from the recorded
+    inputs instead of being a direct world mutation.
+    """
+
+    def __init__(self, cell: tuple[int, int], previous: Any) -> None:
+        self.cell = cell
+        self.previous = previous
+        self.pending: float | None = None
+
+    def __call__(self, *, generation_index: int, world_view: Any) -> list[WorldEvent]:
+        events: list[WorldEvent] = []
+        if self.previous is not None:
+            events.extend(self.previous(generation_index=generation_index, world_view=world_view))
+        if self.pending is None:
+            return events
+        amount, self.pending = self.pending, None
+        before = world_view.resource_amount(self.cell)
+        events.append(WorldEvent(
+            schema_version=1,
+            step=generation_index,
+            sequence=len(events),
+            event_type=WORLD_EVENT_RESOURCE_PLACED,
+            position=self.cell,
+            amount=amount,
+            source="swarm_sensor",
+            reason="serial_adc_mapped_resource",
+            before={"resource": before},
+            after={"resource": amount},
+        ))
+        return events
 
 
 def stream(engine: Any, port: Any, journal: Path, *, count: int,
@@ -46,13 +83,21 @@ def stream(engine: Any, port: Any, journal: Path, *, count: int,
             raise ValueError("coordinator rejected frame")
         return msg
 
+    provider: _SensorResourceProvider | None = None
+    previous_provider = getattr(engine, "generation_input_provider", None)
+
     def map_resource(world: Any, fusion: dict[str, Any]) -> None:
         # Explicit model intervention, overwriting one resource pool before the step.
+        # The placement itself is handed to the engine's generation input seam.
         if resource_cell is None or world.get_custom_cell(resource_cell) is not None:
             raise ValueError("resource mapping requires a non-custom cell")
-        world.place_resource(resource_cell, 1.0 + fusion["value"] / 4095.0)
+        if provider is not None:
+            provider.pending = 1.0 + fusion["value"] / 4095.0
 
     hello = transfer(b"H\n", "hello", 0, clock())
+    if resource_cell is not None:
+        provider = _SensorResourceProvider((resource_cell[0], resource_cell[1]), previous_provider)
+        engine.generation_input_provider = provider
     link = SwarmEngineLink(hub, quantity="adc_code", unit="count", clock_ms=clock, required=True,
                            environment_mapper=map_resource if resource_cell is not None else None).attach(engine)
     try:
@@ -62,6 +107,8 @@ def stream(engine: Any, port: Any, journal: Path, *, count: int,
             link.run_ticks(1)
     finally:
         engine.generation_boundary_observers.remove(link)
+        if provider is not None:
+            engine.generation_input_provider = previous_provider
     return link
 
 

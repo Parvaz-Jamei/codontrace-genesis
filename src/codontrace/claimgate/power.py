@@ -43,7 +43,7 @@ __all__ = [
 
 _N = NormalDist()
 _KINDS = ("one_sample", "paired", "two_sample")
-_ALTS = ("two-sided", "greater")
+_ALTS = ("two-sided", "greater", "less")
 
 
 # ---- Student t ---------------------------------------------------------------
@@ -180,6 +180,10 @@ def power_t_test(
     ncp = effect_size * factor
     if alternative == "greater":
         return _nct_sf(t_ppf(1.0 - alpha, df), df, ncp)
+    if alternative == "less":
+        # The lower-tail test rejects when T < -c. By symmetry of the
+        # noncentral t, P(T' < -c; ncp) = P(T' > c; -ncp).
+        return _nct_sf(t_ppf(1.0 - alpha, df), df, -ncp)
     c = t_ppf(1.0 - alpha / 2.0, df)
     return _nct_sf(c, df, ncp) + _nct_sf(c, df, -ncp)
 
@@ -198,6 +202,10 @@ def sample_size_t_test(
         raise ConfigurationError("a zero effect cannot be detected")
     if not 0.0 < power < 1.0:
         raise ConfigurationError("power must be in (0, 1)")
+    if alternative == "less" and effect_size > 0.0 and power > alpha:
+        raise ConfigurationError("positive effect cannot exceed alpha for one-sided less test")
+    if alternative == "greater" and effect_size < 0.0 and power > alpha:
+        raise ConfigurationError("negative effect cannot exceed alpha for one-sided greater test")
 
     def ok(m: int) -> bool:
         return power_t_test(effect_size, m, alpha=alpha, kind=kind, alternative=alternative) >= power
@@ -230,18 +238,21 @@ def minimum_detectable_effect(
     """Smallest standardized effect detectable with ``power`` at sample size ``n``."""
     if isinstance(power, bool) or not 0.0 < power < 1.0:
         raise ConfigurationError("power must be in (0, 1)")
+    # "less" looks for a decrease, so the detectable effect is negative and
+    # has the same magnitude as the "greater" effect of the opposite sign.
+    sign = -1.0 if alternative == "less" else 1.0
     lo, hi = 0.0, 1.0
-    while power_t_test(hi, n, alpha=alpha, kind=kind, alternative=alternative) < power:
+    while power_t_test(sign * hi, n, alpha=alpha, kind=kind, alternative=alternative) < power:
         hi *= 2.0
         if hi > 1e6:
             raise ConfigurationError("no detectable effect at this sample size")
     for _ in range(80):
         mid = 0.5 * (lo + hi)
-        if power_t_test(mid, n, alpha=alpha, kind=kind, alternative=alternative) < power:
+        if power_t_test(sign * mid, n, alpha=alpha, kind=kind, alternative=alternative) < power:
             lo = mid
         else:
             hi = mid
-    return hi
+    return sign * hi
 
 
 # ---- proportions ---------------------------------------------------------------
@@ -269,6 +280,8 @@ def power_two_proportions(
     z = _cohen_h(p1, p2) * math.sqrt(n1 * m / (n1 + m))
     if alternative == "greater":
         return _N.cdf(z + _N.inv_cdf(alpha))
+    if alternative == "less":
+        return _N.cdf(-z + _N.inv_cdf(alpha))
     c = -_N.inv_cdf(alpha / 2.0)
     return _N.cdf(z - c) + _N.cdf(-c - z)
 
@@ -292,6 +305,8 @@ def sample_size_two_proportions(
         raise ConfigurationError("equal proportions cannot be distinguished")
     if alternative == "greater" and h < 0.0 and power > alpha:
         raise ConfigurationError("negative effect cannot exceed alpha for one-sided greater test")
+    if alternative == "less" and h > 0.0 and power > alpha:
+        raise ConfigurationError("positive effect cannot exceed alpha for one-sided less test")
 
     def ok(n: int) -> bool:
         return power_two_proportions(p1, p2, n, alpha=alpha, alternative=alternative) >= power

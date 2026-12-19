@@ -108,6 +108,12 @@ def _level4_payload():
     payload["replay"] = {"verified": True, "digests": ["d" * 64]}
     payload["seeds"] = list(range(16))
     payload["arms"][0]["n"] = 16
+    # One recorded outcome per declared seed, so the level reflects the
+    # seed count rather than an incomplete replicate set.
+    for outcome in payload["outcomes"]:
+        outcome["values_by_arm"] = {
+            k: [v[i % len(v)] for i in range(16)] for k, v in outcome["values_by_arm"].items()
+        }
     payload["doi"] = "10.5281/zenodo.99999999"
     return payload
 

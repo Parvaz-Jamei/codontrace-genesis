@@ -1566,7 +1566,12 @@ export function NewRunDialog({ onClose }: { onClose: () => void }) {
         </div>
         {track === "reference" && (
           <label className="text-sm text-muted">
-            REFERENCE
+            REFERENCE PILOT
+            <span className="mt-1 block text-xs text-subtle">
+              {lang === "fa"
+                ? "پایلوت مرجع: مدل مرجع مستقل اجرا می‌شود، نه اجرای کامل GenesisEngine."
+                : "Reference pilot: runs a standalone reference model, not a full GenesisEngine run."}
+            </span>
             <select
               className="mt-1 block min-h-11 w-full rounded-lg border border-white/10 bg-[#181a20] px-3 py-2 text-sm text-fg"
               value={experiment}

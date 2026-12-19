@@ -416,6 +416,26 @@ def _pseudoreplicated(bundle: ClaimgateBundle) -> bool:
     return False
 
 
+def _incomplete_seed_rows(bundle: ClaimgateBundle) -> bool:
+    """Fewer outcome rows than declared seeds on a contrasted arm.
+
+    Each declared seed is one experimental unit. When a contrasted arm records
+    fewer rows than there are seeds, some seeds have no recorded outcome, so the
+    comparison rests on an incomplete replicate set and cannot support the
+    top replicated-effect level.
+    """
+
+    n_seeds = len(bundle.seeds)
+    if n_seeds < 1:
+        return False
+    contrasted = {name for item in bundle.comparisons for name in (item.a, item.b)}
+    for outcome in bundle.outcomes:
+        for name, values in outcome.values_by_arm.items():
+            if name in contrasted and len(values) < n_seeds:
+                return True
+    return False
+
+
 def _has_paired_comparison(bundle: ClaimgateBundle) -> bool:
     names = {arm.name for arm in bundle.arms}
     return any(
@@ -526,6 +546,8 @@ def _neighbor_warnings(bundle: ClaimgateBundle) -> list[str]:
         warnings.append("mabe2_adapter_is_a_skeleton_not_full_support")
     if _pseudoreplicated(bundle):
         warnings.append("pseudoreplicated_rows_do_not_carry_the_interval")
+    if _incomplete_seed_rows(bundle):
+        warnings.append("incomplete_seed_rows_on_contrasted_arm")
     return warnings
 
 
@@ -826,6 +848,21 @@ def audit_bundle(bundle: Mapping[str, Any] | ClaimgateBundle) -> ClaimAuditRepor
                 missing = tuple(sorted({*missing, "negative_control_passed"}))
             elif level == 1:
                 missing = tuple(sorted({*missing, "negative_control_passed"}))
+
+    if _incomplete_seed_rows(parsed) and level >= 5:
+        level = 4
+        missing = ("complete_seed_rows",)
+        warnings.append("incomplete_seed_rows_cap_level_4")
+
+    if strict_v2 and extra.get("decision_rule_passed") is None:
+        # Schema v2 bundles carry the preregistered decision verdict. Dropping
+        # it must not grade better than declaring a failed verdict.
+        warnings.append("decision_rule_not_declared")
+        if level > 1:
+            level = 1
+            missing = ("decision_rule_passed",)
+        elif level == 1:
+            missing = tuple(sorted({*missing, "decision_rule_passed"}))
 
     if rejected:
         warnings.append("decision_rule_failed")

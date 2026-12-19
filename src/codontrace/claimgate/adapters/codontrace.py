@@ -7,6 +7,7 @@ or population modules. Does not unlock claims.
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -208,6 +209,33 @@ def _comparisons(data: Mapping[str, Any]) -> tuple[ClaimgateComparison, ...]:
     return tuple(comparisons)
 
 
+def _raw_p_values(data: Mapping[str, Any]) -> list[float] | None:
+    """Extract finite unadjusted p_raw values matching _comparisons order."""
+    raw = data.get("paired_contrasts")
+    if not isinstance(raw, list):
+        return None
+    raw_ps: list[float] = []
+    for item in raw:
+        if not isinstance(item, Mapping):
+            continue
+        treatment = str(item.get("treatment_arm") or "")
+        baseline = str(item.get("baseline_arm") or "")
+        if not treatment or not baseline:
+            continue
+        p_raw = item.get("p_raw")
+        if (
+            p_raw is None
+            or isinstance(p_raw, bool)
+            or not isinstance(p_raw, (int, float))
+        ):
+            return None
+        val = float(p_raw)
+        if not math.isfinite(val) or not 0.0 <= val <= 1.0:
+            return None
+        raw_ps.append(val)
+    return raw_ps if raw_ps else None
+
+
 def _replay(data: Mapping[str, Any]) -> ClaimgateReplay:
     records = data.get("replay_records")
     digests: list[str] = []
@@ -311,13 +339,17 @@ def bundle_from_hard_experiment_01(
         "full_avida_support": False,
         "full_mabe2_support": False,
     }
+    comparisons = _comparisons(data)
+    raw_ps = _raw_p_values(data)
+    if raw_ps is not None and len(raw_ps) == len(comparisons):
+        extra["raw_p_values"] = raw_ps
     bundle = ClaimgateBundle(
         software=_software(data),
         seeds=seeds,
         config_digest=str(config).lower(),
         arms=_arms(data, len(seeds)),
         outcomes=outcomes,
-        comparisons=_comparisons(data),
+        comparisons=comparisons,
         replay=_replay(data),
         artifacts=_artifacts(data, path),
         limitations=_limitations(data),

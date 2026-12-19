@@ -20,6 +20,10 @@ from codontrace.genesis.canonical import (
 )
 
 SCHEMA_VERSION = "claimgate_bundle_v1"
+SCHEMA_VERSION_V2 = "claimgate_bundle_v2"
+SUPPORTED_SCHEMA_VERSIONS: frozenset[str] = frozenset(
+    {SCHEMA_VERSION, SCHEMA_VERSION_V2}
+)
 ARM_ROLES: frozenset[str] = frozenset(
     {
         "treatment",
@@ -362,8 +366,10 @@ def parse_claimgate_bundle(payload: Mapping[str, Any] | ClaimgateBundle) -> Clai
         payload = payload.to_dict()
     data = _as_mapping(payload, "bundle")
     schema = _as_str(data.get("schema", SCHEMA_VERSION), "schema")
-    if schema != SCHEMA_VERSION:
-        raise ConfigurationError(f"bundle schema must be {SCHEMA_VERSION}.")
+    if schema not in SUPPORTED_SCHEMA_VERSIONS:
+        raise ConfigurationError(
+            f"bundle schema must be one of {sorted(SUPPORTED_SCHEMA_VERSIONS)}."
+        )
     prereg = data.get("preregistration_digest")
     prereg_digest = None if prereg in (None, "") else _sha256_hex(prereg, "preregistration_digest")
     doi_raw = data.get("doi")

@@ -16,7 +16,7 @@ authors:
 affiliations:
   - name: Independent researcher
     index: 1
-date: 13 December 2026
+date: 20 December 2026
 bibliography: paper.bib
 ---
 
@@ -83,7 +83,11 @@ controls, and replay evidence support.
 The package is organised around three layers. The simulation core (genome,
 organism, world, capsule-mediated signalling, and an optional multi-stage
 toolchain task) is written in dependency-free Python and produces a
-deterministic, content-addressed digest for every run. The statistical and
+deterministic, content-addressed digest for every run. Every organism's
+energy is recorded in an explicit ledger: reproduction either completes
+atomically, deducting and recording the offspring's energy share from the
+parent, or rolls back completely when the parent has insufficient energy, so
+that a partial birth never corrupts the ledger. The statistical and
 audit layer (`claimgate/`) is a separate subpackage. An automated AST check
 (`tests/release/test_core_boundary_ast_guard.py`) fails if it imports the
 engine or population modules. It does share modules with the rest of the
@@ -111,7 +115,11 @@ a proposer given a shuffled archive summary, and a no-op archive) by a
 margin that depends on the run scale. The proposer shipped with the package is
 a deterministic stub, and no foundation model is called. An optional ESP32
 bridge is an engineering stub (`SimEsp32Bridge`): it does not claim that
-physical robots ran and is not a hardware research platform. Koos et al. [@koos2013transferability] is the intended
+physical robots ran and is not a hardware research platform. Alongside that
+stub, an optional serial sensor path (`codontrace.swarm.serial_sensor`) records
+external sensor readings as replayable exogenous world events, with companion
+firmware maintained in a separate repository, though no physical on-board
+campaign has been conducted. Koos et al. [@koos2013transferability] is the intended
 transferability analog, not a completed robot campaign. The project uses
 `pytest` for testing, `ruff` and `mypy` for static checks, and a
 ports-and-adapters architecture for evidence adapters.
@@ -131,7 +139,7 @@ whether a Red Queen dynamic appears in the model, is documented in the
 repository with its negative and inconclusive records; the paper makes no
 claim about its outcome. No external users, citing publications, or non-author
 contributions are documented yet. Readiness signals are limited to what the
-repository can show: tagged releases on PyPI and GitHub (`0.3.0b33`), a Zenodo
+repository can show: tagged releases on PyPI and GitHub (`0.3.0b34`), a Zenodo
 archive (DOI `10.5281/zenodo.20337435`), a test suite run in continuous
 integration on Python 3.11 to 3.14 (with smoke tests on Windows and macOS),
 and a written claim-ladder protocol in the spirit of reporting standards such

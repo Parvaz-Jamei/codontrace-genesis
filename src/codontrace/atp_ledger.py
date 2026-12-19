@@ -64,8 +64,11 @@ import math
 import weakref
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
+from copy import copy
 from dataclasses import dataclass
+from enum import Enum
 from fractions import Fraction
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -74,8 +77,12 @@ if TYPE_CHECKING:  # pragma: no cover
 __all__ = [
     "CLEARING",
     "GENESIS_SOURCE",
+    "LEDGER_REASON_REGISTRY",
     "RESERVOIR",
     "ATPConservationError",
+    "LedgerReasonClass",
+    "ParentSettlementSummary",
+    "classify_ledger_reason",
     "ATPPosting",
     "ScalarATPBook",
     "WorldATPLedger",
@@ -94,6 +101,118 @@ DEFAULT_CHECKPOINT_EVERY = 256
 
 class ATPConservationError(AssertionError):
     """The closed ATP balance invariant failed."""
+
+
+class LedgerReasonClass(Enum):
+    """Accounting classification for every ATPAccount ledger entry reason."""
+
+    INTERNAL_CLEARING = "internal_clearing"
+    EXTERNAL_SOURCE = "external_source"
+    SINK = "sink"
+    RESERVOIR = "reservoir"
+
+
+LEDGER_REASON_REGISTRY: Mapping[str, LedgerReasonClass] = MappingProxyType(
+    {
+        # Internal clearing transfers (within the world boundary)
+        "offspring_runtime_atp_transfer": LedgerReasonClass.INTERNAL_CLEARING,
+        "selfing_parent_transfer": LedgerReasonClass.INTERNAL_CLEARING,
+        "reproductive_assurance_selfing_birth_atp": LedgerReasonClass.INTERNAL_CLEARING,
+        "brood_child_not_born_refund": LedgerReasonClass.INTERNAL_CLEARING,
+        "vitae_to_learning_transfer": LedgerReasonClass.INTERNAL_CLEARING,
+        "kappa_xfer": LedgerReasonClass.INTERNAL_CLEARING,
+        "chamber_release": LedgerReasonClass.INTERNAL_CLEARING,
+        "chamber_deposit": LedgerReasonClass.INTERNAL_CLEARING,
+        # External sources (boundary inflows)
+        "lumen_consumed": LedgerReasonClass.EXTERNAL_SOURCE,
+        "material_energy_yield": LedgerReasonClass.EXTERNAL_SOURCE,
+        "capsule_memory_atp_bonus": LedgerReasonClass.EXTERNAL_SOURCE,
+        "logic9_reaction_merit": LedgerReasonClass.EXTERNAL_SOURCE,
+        "ledger_contact_energy_restore": LedgerReasonClass.EXTERNAL_SOURCE,
+        "he02_ate_at_signaled_patch": LedgerReasonClass.EXTERNAL_SOURCE,
+        "genesis": LedgerReasonClass.EXTERNAL_SOURCE,
+        "birth_endowment": LedgerReasonClass.EXTERNAL_SOURCE,
+        "debt_writeoff": LedgerReasonClass.EXTERNAL_SOURCE,
+        "balance_rounding": LedgerReasonClass.EXTERNAL_SOURCE,
+        "host_hold": LedgerReasonClass.EXTERNAL_SOURCE,
+        # Sinks (boundary outflows)
+        "parent_reproduction_cost": LedgerReasonClass.SINK,
+        "genesis_runtime_cost": LedgerReasonClass.SINK,
+        "basal_metabolism": LedgerReasonClass.SINK,
+        "basal_energy_cost": LedgerReasonClass.SINK,
+        "basal_partial": LedgerReasonClass.SINK,
+        "birth_energy_cost": LedgerReasonClass.SINK,
+        "capsule_emission_runtime_cost": LedgerReasonClass.SINK,
+        "capsule_emission_learning_cost": LedgerReasonClass.SINK,
+        "capsule_emit_runtime_cost": LedgerReasonClass.SINK,
+        "capsule_emit_learning_cost": LedgerReasonClass.SINK,
+        "capsule_read_runtime_cost": LedgerReasonClass.SINK,
+        "capsule_adoption_learning_cost": LedgerReasonClass.SINK,
+        "outcross_runtime_cost": LedgerReasonClass.SINK,
+        "outcross_runtime_cost_not_payable": LedgerReasonClass.SINK,
+        "task_switch_cost": LedgerReasonClass.SINK,
+        "causal_graph_update": LedgerReasonClass.SINK,
+        "causal_graph_step_update": LedgerReasonClass.SINK,
+        "memory_consolidation": LedgerReasonClass.SINK,
+        "episodic_memory_write": LedgerReasonClass.SINK,
+        "adf_compression": LedgerReasonClass.SINK,
+        "material_toxicity": LedgerReasonClass.SINK,
+        "material_toxicity_lethal": LedgerReasonClass.SINK,
+        "material_reaction": LedgerReasonClass.SINK,
+        "environment_hazard": LedgerReasonClass.SINK,
+        "ledger_contact_energy_burden": LedgerReasonClass.SINK,
+        "death_remainder": LedgerReasonClass.SINK,
+        "unplaced_offspring": LedgerReasonClass.SINK,
+        "two_fold_cost_sex": LedgerReasonClass.SINK,
+        "v3_drop": LedgerReasonClass.SINK,
+        "v4_negative_matched_cost": LedgerReasonClass.SINK,
+        # Reservoir transfers
+        "reservoir_release": LedgerReasonClass.RESERVOIR,
+        "reservoir_deposit": LedgerReasonClass.RESERVOIR,
+        "chamber_reservoir_release": LedgerReasonClass.RESERVOIR,
+        "chamber_reservoir_deposit": LedgerReasonClass.RESERVOIR,
+    }
+)
+
+
+def classify_ledger_reason(reason: str) -> LedgerReasonClass:
+    """Return the accounting class for ``reason``; fail closed if unregistered."""
+
+    classification = LEDGER_REASON_REGISTRY.get(reason)
+    if classification is None:
+        raise ValueError(f"unregistered ATP ledger reason: {reason!r}")
+    return classification
+
+
+@dataclass(frozen=True, slots=True)
+class ParentSettlementSummary:
+    """Exact per-parent clearing settlement in integer units of 2^-1074."""
+
+    parent_id: str
+    transfers_out: int
+    offspring_opened: int
+    reservoir: int
+    two_fold_cost: int
+    unplaced: int
+    refunds: int
+    rounding: int
+
+    def check_conservation(self) -> None:
+        """Verify transfers_out == offspring_opened + reservoir + two_fold_cost + unplaced + refunds + rounding."""
+
+        accounted = (
+            self.offspring_opened
+            + self.reservoir
+            + self.two_fold_cost
+            + self.unplaced
+            + self.refunds
+            + self.rounding
+        )
+        if self.transfers_out != accounted:
+            raise ATPConservationError(
+                f"per-parent ATP conservation violated for {self.parent_id!r}: "
+                f"transfers_out={self.transfers_out} != accounted={accounted}"
+            )
 
 
 def _u(value: float | int | Fraction) -> int:
@@ -434,9 +553,125 @@ class WorldATPLedger:
                 self.close_agent(aid, tick=tick, to=f"sink:{reason}", memo=reason)
         return self.sync_accounts(accounts, tick=tick, open_from=f"source:{reason}", close_to=f"sink:{reason}")
 
+    def settle_generation(
+        self,
+        terminal: Mapping[str, ATPAccount],
+        living: Mapping[str, ATPAccount],
+        parents: Mapping[str, str],
+        before: Iterable[tuple[str, float]],
+        after: Iterable[tuple[str, float]],
+        *,
+        tick: int,
+        two_fold_cost: Iterable[tuple[str, float]] = (),
+    ) -> dict[str, ParentSettlementSummary]:
+        """Stage a complete pull-mode generation with per-parent conservation checks."""
+
+        if self._accounts or self._scope is not None or not self._agents.issubset(terminal):
+            raise ATPConservationError("incomplete generation or incompatible ledger mode")
+        staged = object.__new__(type(self))
+        staged.__dict__ = {
+            k: copy(v) if isinstance(v, (dict, set, list)) else v
+            for k, v in vars(self).items()
+        }
+        transfers_out: dict[str, int] = {}
+        offspring_opened: dict[str, int] = {}
+        reservoir_map: dict[str, int] = {}
+        two_fold_map: dict[str, int] = {}
+        refunds_map: dict[str, int] = {}
+        tolerance: dict[str, int] = {}
+        owners: set[str] = set()
+
+        def add_bucket(bucket: dict[str, int], owner: str, amount: float) -> None:
+            owners.add(owner)
+            bucket[owner] = bucket.get(owner, 0) + _u(amount)
+            tolerance[owner] = tolerance.get(owner, 0) + _ulp_units(amount)
+
+        for owner, amount in before:
+            if amount <= 0.0:
+                continue
+            add_bucket(transfers_out, owner, amount)
+            staged.post(RESERVOIR, CLEARING, amount, tick=tick, memo="chamber_release")
+        for aid, account in terminal.items():
+            if aid not in self._agents:
+                child_owner = parents.get(aid)
+                if child_owner is None:
+                    raise ATPConservationError(f"no parent for {aid}")
+                add_bucket(offspring_opened, child_owner, account.initial_atp)
+                staged.open_agent(
+                    aid,
+                    account.initial_atp,
+                    tick=tick,
+                    funded_from=CLEARING,
+                    memo=f"offspring_from:{child_owner}",
+                )
+                staged._cursors[aid] = (0, None)
+            for entry in account.entries_since(staged._cursors[aid][0]):
+                classify_ledger_reason(entry.reason)
+                if entry.reason in ("offspring_runtime_atp_transfer", "selfing_parent_transfer"):
+                    add_bucket(transfers_out, aid, entry.amount)
+                elif entry.reason == "reproductive_assurance_selfing_birth_atp":
+                    selfed_owner = parents.get(aid)
+                    if selfed_owner is None:
+                        raise ATPConservationError(f"no parent for selfed child {aid}")
+                    add_bucket(offspring_opened, selfed_owner, entry.amount)
+                elif entry.reason == "brood_child_not_born_refund":
+                    add_bucket(refunds_map, aid, entry.amount)
+        staged.sync_accounts(terminal, tick=tick, _births=True, _strict_reasons=True)
+        for owner, amount in after:
+            if amount <= 0.0:
+                continue
+            add_bucket(reservoir_map, owner, amount)
+            staged.post(CLEARING, RESERVOIR, amount, tick=tick, memo="chamber_deposit")
+        for owner, amount in two_fold_cost:
+            if amount <= 0.0:
+                continue
+            add_bucket(two_fold_map, owner, amount)
+            staged.post(CLEARING, "sink:two_fold_cost_sex", amount, tick=tick, memo="two_fold_cost_sex")
+        summaries: dict[str, ParentSettlementSummary] = {}
+        for owner in sorted(owners):
+            t_out = transfers_out.get(owner, 0)
+            o_open = offspring_opened.get(owner, 0)
+            res_u = reservoir_map.get(owner, 0)
+            tf_u = two_fold_map.get(owner, 0)
+            ref_u = refunds_map.get(owner, 0)
+            delta = t_out - (o_open + res_u + tf_u + ref_u)
+            tol = tolerance.get(owner, 0)
+            if delta < -tol:
+                raise ATPConservationError(f"unfunded offspring for {owner}")
+            if abs(delta) <= tol:
+                rounding_u = delta
+                unplaced_u = 0
+                staged._post_rounding(delta, tick=tick, memo="offspring_rounding")
+            else:
+                rounding_u = 0
+                unplaced_u = delta
+                staged._post_u(CLEARING, "sink:unplaced_offspring", delta, tick, owner)
+            summary = ParentSettlementSummary(
+                parent_id=owner,
+                transfers_out=t_out,
+                offspring_opened=o_open,
+                reservoir=res_u,
+                two_fold_cost=tf_u,
+                unplaced=unplaced_u,
+                refunds=ref_u,
+                rounding=rounding_u,
+            )
+            summary.check_conservation()
+            summaries[owner] = summary
+        if staged._bal.get(CLEARING, 0) != 0:
+            raise ATPConservationError(f"non-zero clearing balance after settle_generation: {staged._bal[CLEARING]}")
+        if not living.keys() <= terminal.keys():
+            raise ATPConservationError("unbooked survivor")
+        mirrors = staged.sync_accounts(living, tick=tick, _strict_reasons=True)
+        staged.close_tick(tick, mirrors)
+        self.__dict__.update(vars(staged))
+        return summaries
+
     def sync_accounts(self, accounts: Mapping[str, ATPAccount], *, tick: int,
                       open_from: str = "source:birth_endowment",
-                      close_to: str = "sink:death_remainder") -> dict[str, float]:
+                      close_to: str = "sink:death_remainder",
+                      _births: bool = False,
+                      _strict_reasons: bool = False) -> dict[str, float]:
         """Book every ``ATPAccount`` entry not yet booked, by agent id.
 
         For engines that rebuild organisms each step (``to_dict``/``from_dict``
@@ -479,7 +714,7 @@ class WorldATPLedger:
                 mark = self._mark()
                 try:
                     for entry in account.entries_since(start):
-                        self._book_entry(aid, entry)
+                        self._book_entry(aid, entry, births=_births, strict_reasons=_strict_reasons)
                 except BaseException:
                     self._revert(mark)
                     raise
@@ -528,21 +763,47 @@ class WorldATPLedger:
         if account is not None:
             self._inflight = (mark, account, account.entry_count())
 
-    def _book_entry(self, agent_id: str, entry: ATPLedgerEntry) -> None:
+    def _book_entry(
+        self,
+        agent_id: str,
+        entry: ATPLedgerEntry,
+        *,
+        births: bool = False,
+        strict_reasons: bool = False,
+    ) -> None:
         # The nominal amount moves against the counterparty; ATPAccount's
         # 10-digit rounding of the balance is booked separately against
         # source:rounding / sink:rounding, so it is accounted for, not hidden.
+        reason_class = classify_ledger_reason(entry.reason) if strict_reasons else None
         key = agent_account(agent_id)
         label = (entry.action or entry.reason).split(":", 1)[0]
         nominal = _u(entry.amount)
         realised = _u(entry.balance_after) - _u(entry.balance_before)
         self._check_balance_rounding(entry)
         if entry.kind == "credit":
-            src = CLEARING if self._scope is not None else f"source:{label}"
+            internal = births and entry.reason in (
+                "reproductive_assurance_selfing_birth_atp",
+                "brood_child_not_born_refund",
+            )
+            if internal or self._scope is not None:
+                src = CLEARING
+            elif reason_class is LedgerReasonClass.RESERVOIR:
+                src = RESERVOIR
+            else:
+                src = f"source:{label}"
             self._post_u(src, key, nominal, entry.tick, entry.reason)
             drift = realised - nominal
         else:
-            dst = CLEARING if self._scope is not None else f"sink:{label}"
+            internal = births and entry.reason in (
+                "offspring_runtime_atp_transfer",
+                "selfing_parent_transfer",
+            )
+            if internal or self._scope is not None:
+                dst = CLEARING
+            elif reason_class is LedgerReasonClass.RESERVOIR:
+                dst = RESERVOIR
+            else:
+                dst = f"sink:{label}"
             self._post_u(key, dst, nominal, entry.tick, entry.reason)
             drift = realised + nominal
         if drift > 0:
@@ -642,6 +903,9 @@ class WorldATPLedger:
 
         if self._scope is None:
             raise ATPConservationError("book_rounding outside a transfer scope")
+        self._post_rounding(err_units, tick=tick, memo=memo)
+
+    def _post_rounding(self, err_units: int, *, tick: int, memo: str) -> None:
         if err_units > 0:
             self._post_u(CLEARING, "sink:rounding", err_units, tick, memo)
         elif err_units < 0:

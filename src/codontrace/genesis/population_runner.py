@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from codontrace.atp_ledger import WorldATPLedger
 from codontrace.genesis.atp import organism_atp_accounts
 from codontrace.genesis.capsule import NexusStigmergyLayer
+from codontrace.genesis.organism import GenesisOrganism
 from codontrace.genesis.population import (
     GenerationResult,
     PopulationConfigs,
@@ -42,7 +43,13 @@ class PopulationRunner:
         """Book every ATP change since the last call; close the tick if asked."""
 
         tick = int(self.population.generation)
-        mirrors = self.atp_ledger.sync_accounts(organism_atp_accounts(self.population.organisms), tick=tick)
+        if not self.atp_ledger.ticks_checked and not self.atp_ledger.open_agents:
+            for slot in self.population.birth_chamber.waiting:
+                if slot.offspring_runtime_atp > 0.0:
+                    self.atp_ledger.fund_reservoir(slot.offspring_runtime_atp, tick=tick)
+        mirrors = self.atp_ledger.sync_accounts(
+            organism_atp_accounts(self.population.organisms), tick=tick, open_from="source:genesis"
+        )
         if close:
             return self.atp_ledger.close_tick(tick, mirrors)
         self.atp_ledger.check(mirrors)
@@ -69,6 +76,8 @@ class PopulationRunner:
         # Changes made between generations (observers, experiment code) are
         # booked under their own entry names before the step runs.
         self.settle_atp(close=False)
+        terminal: list[GenesisOrganism] = []
+        two_fold_cost: list[tuple[str, float]] = []
         result = step_population(
             self.population,
             self.world,
@@ -76,9 +85,22 @@ class PopulationRunner:
             seed=seed,
             rng=rng,
             nexus_layer=self.nexus_layer,
+            _settlement=terminal,
+            _two_fold_cost_shares=two_fold_cost,
+        )
+        next_state = result.population
+        parents = {row.organism_id: row.parent_id for row in next_state.lineage if row.parent_id is not None}
+        parents.update({key + "/learning": owner for key, owner in parents.items()})
+        self.atp_ledger.settle_generation(
+            organism_atp_accounts(terminal),
+            organism_atp_accounts(next_state.organisms),
+            parents,
+            ((s.parent_id, s.offspring_runtime_atp) for s in self.population.birth_chamber.waiting),
+            ((s.parent_id, s.offspring_runtime_atp) for s in next_state.birth_chamber.waiting),
+            tick=next_state.generation,
+            two_fold_cost=two_fold_cost,
         )
         self.population = result.population
         self.world = result.world_after
         self.nexus_layer = result.nexus_layer
-        self.settle_atp()
         return result

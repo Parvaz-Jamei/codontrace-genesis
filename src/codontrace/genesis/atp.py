@@ -5,11 +5,13 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterable
 from dataclasses import dataclass
+from types import TracebackType
 from typing import cast
 
 from codontrace._numeric import finite_float, finite_json_dumps
 from codontrace._types import JsonValue
 from codontrace.energy import ATPAccount
+from codontrace.errors import ConfigurationError
 
 
 @dataclass(slots=True)
@@ -308,3 +310,61 @@ def organism_atp_accounts(organisms: Iterable[object]) -> dict[str, ATPAccount]:
         if state.learning is not None:
             accounts[f"{oid}/learning"] = state.learning
     return accounts
+
+
+class BirthTransaction:
+    """Atomic ATP transaction over detached population runtime accounts.
+
+    Snapshots every participating ``ATPAccount`` via ``_state()`` and restores
+    all watched accounts via ``_restore()`` unless ``commit()`` is called
+    before exit. Refuses accounts with a live world-ledger observer, since
+    observed accounts must transact inside a ledger transfer scope instead of
+    rewinding locally.
+    """
+
+    def __init__(self, *accounts: ATPAccount) -> None:
+        self._snapshots: list[tuple[ATPAccount, tuple[float, int, tuple[int, float]]]] = []
+        self._watched_ids: set[int] = set()
+        self._committed = False
+        for account in accounts:
+            self.watch(account)
+
+    @property
+    def committed(self) -> bool:
+        """Return whether the transaction has been committed."""
+
+        return self._committed
+
+    def watch(self, account: ATPAccount) -> None:
+        """Include ``account`` in the rollback set if not already watched."""
+
+        if account._observer is not None:
+            raise ConfigurationError("birth transaction requires detached population accounts")
+        ident = id(account)
+        if ident not in self._watched_ids:
+            self._watched_ids.add(ident)
+            self._snapshots.append((account, account._state()))
+
+    def commit(self) -> None:
+        """Finalize all mutations performed inside this transaction."""
+
+        self._committed = True
+
+    def rollback(self) -> None:
+        """Restore every watched account to its exact pre-transaction state."""
+
+        for account, state in reversed(self._snapshots):
+            account._restore(state)
+        self._committed = False
+
+    def __enter__(self) -> BirthTransaction:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        if exc_type is not None or not self._committed:
+            self.rollback()

@@ -8,9 +8,10 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
+"codontrace" = ["py.typed"]
 "codontrace.genesis.rag" = ["corpus/*.jsonl", "corpus/*.md"]
 "codontrace.genesis.ilw" = ["INTEGRATION_DAG.json"]
-"codontrace.console" = ["static/**/*"]
+"codontrace.console" = ["static/**/*", "_launchers/*.py"]
 "codontrace.claimgate" = ["data/*.json", "data/*.md"]
 
 [project]

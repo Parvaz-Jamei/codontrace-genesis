@@ -12,6 +12,7 @@ Birth energy partition itself lives in population.reproduce (engine-owned).
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
@@ -19,7 +20,7 @@ from codontrace._types import JsonValue
 from codontrace.atp_ledger import ATPConservationError, WorldATPLedger
 from codontrace.dynvalues import same_int
 from codontrace.errors import ConfigurationError
-from codontrace.genesis.atp import organism_atp_accounts
+from codontrace.genesis.atp import BirthTransaction, organism_atp_accounts
 from codontrace.genesis.life_plugins import register_life_plugin
 from codontrace.genesis.organism import GenesisOrganism
 from codontrace.rng import RNGManager
@@ -97,7 +98,7 @@ class ClosedLoopHPLifeConfig:
             raise ConfigurationError("outcross_runtime_atp must be >= 0")
         if self.match_bit_start < 0 or self.match_bit_width <= 0:
             raise ConfigurationError("match window must start at >= 0 and have width > 0")
-        if self.selfing_birth_atp_endowment < 0.0:
+        if not math.isfinite(self.selfing_birth_atp_endowment) or self.selfing_birth_atp_endowment < 0.0:
             raise ConfigurationError("selfing_birth_atp_endowment must be >= 0")
         if self.mate_search_radius is not None and int(self.mate_search_radius) < 0:
             raise ConfigurationError("mate_search_radius must be >= 0 when set")
@@ -618,29 +619,50 @@ def apply_mating_locus_lock(
 def apply_selfing_birth_endowment(
     child: GenesisOrganism,
     *,
+    parent: GenesisOrganism,
     config: ClosedLoopHPLifeConfig,
     tick: int,
-) -> None:
-    """Top up selfing offspring ATP to the locked endowment (reproductive assurance)."""
+) -> bool:
+    """Transfer runtime ATP from ``parent`` to ``child`` up to ``config.selfing_birth_atp_endowment``.
 
+    Executes inside a ``BirthTransaction`` so any shortfall or fault leaves
+    both ``parent`` and ``child`` at their exact pre-transfer ATP state.
+    Returns ``True`` when the endowment is satisfied or disabled, and ``False``
+    when the parent lacks sufficient runtime ATP (preventing generation abort).
+    """
+
+    if not config.enabled:
+        return True
     endowment = float(config.selfing_birth_atp_endowment)
     if endowment <= 0.0:
-        return
+        return True
     if resolve_copy_self_mode(child.genome.to_compact(), config) != "asexual":
-        return
+        return True
     current = float(child.atp_state.runtime_available)
     if current + 1e-12 >= endowment:
-        return
-    child.atp_state.credit_runtime(
-        endowment - current,
-        tick=tick,
-        organism_id=child.id,
-        codon="000",
-        action="SELFING_BIRTH_ENDOWMENT",
-        reason="reproductive_assurance_selfing_birth_atp",
-    )
-
-
+        return True
+    topup = endowment - current
+    with BirthTransaction(parent.atp_state.runtime, child.atp_state.runtime) as txn:
+        paid = parent.atp_state.debit_runtime(
+            topup,
+            tick=tick,
+            organism_id=parent.id,
+            codon="000",
+            action="SELFING_BIRTH_ENDOWMENT",
+            reason="selfing_parent_transfer",
+        )
+        if paid is None:
+            return False
+        child.atp_state.credit_runtime(
+            topup,
+            tick=tick,
+            organism_id=child.id,
+            codon="000",
+            action="SELFING_BIRTH_ENDOWMENT",
+            reason="reproductive_assurance_selfing_birth_atp",
+        )
+        txn.commit()
+    return True
 def mates_within_search_radius(
     position_a: tuple[int, int],
     position_b: tuple[int, int],
@@ -741,9 +763,14 @@ class HostParasiteLifePlugin:
         apply_mating_locus_lock(child, parent=parent, config=config)
 
     def apply_selfing_birth_endowment(
-        self, child: GenesisOrganism, *, config: ClosedLoopHPLifeConfig, tick: int
-    ) -> None:
-        apply_selfing_birth_endowment(child, config=config, tick=tick)
+        self,
+        child: GenesisOrganism,
+        *,
+        parent: GenesisOrganism,
+        config: ClosedLoopHPLifeConfig,
+        tick: int,
+    ) -> bool:
+        return apply_selfing_birth_endowment(child, parent=parent, config=config, tick=tick)
 
     def mates_compatible(self, parent_a_id: str, parent_b_id: str, config: ClosedLoopHPLifeConfig) -> bool:
         return outcross_mates_compatible(parent_a_id, parent_b_id, config)

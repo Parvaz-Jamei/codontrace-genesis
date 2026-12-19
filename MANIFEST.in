@@ -49,3 +49,5 @@ prune console/node_modules
 recursive-include paper *.md
 recursive-include paper *.bib
 recursive-include firmware *
+recursive-include src/codontrace/console/_launchers *.py
+include scripts/board_long_campaign.py scripts/genesis_long_board_campaign.py scripts/rq_full_engine_parallel.py

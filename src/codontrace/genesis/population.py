@@ -19,7 +19,7 @@ from codontrace._numeric import finite_float, finite_json_dumps
 from codontrace._types import JsonValue
 from codontrace.dynvalues import same_float, same_int
 from codontrace.errors import ConfigurationError
-from codontrace.genesis.atp import GenesisATPState
+from codontrace.genesis.atp import BirthTransaction, GenesisATPState
 from codontrace.genesis.behavior import BehaviorDescriptor, describe_behavior
 from codontrace.genesis.birth import (
     DIPLOID_FERTILISATION_MECHANISM,
@@ -2686,44 +2686,63 @@ def reproduce(
                 reproduction_gate_result=reproduction_gate_result,
                 ai_birth_intervention_records=ai_birth_records,
             )
-        debit_id = parent_after.atp_state.debit_runtime(
-            config.parent_atp_cost,
-            tick=birth_tick,
-            organism_id=parent.id,
-            codon="111",
-            action="COPY_SELF",
-            reason="parent_reproduction_cost",
-        )
-        if debit_id is None and config.parent_atp_cost > 0:
-            blocked = ReproductionDecision(False, ("parent_atp_cost_not_payable",))
-            return ReproductionResult(
-                attempted=True,
-                succeeded=False,
-                parent_before_id=parent.id,
-                parent_after=parent_after,
-                child=None,
-                mutation=None,
-                lineage=None,
-                decision=blocked,
-                event_id=None,
-                ledger_entry_ids=(),
-                birth_intent=birth_intent,
-                birth_request=birth_request,
-                reproduction_gate_result=reproduction_gate_result,
-                ai_birth_intervention_records=ai_birth_records,
+        with BirthTransaction(parent_after.atp_state.runtime) as txn:
+            debit_id = parent_after.atp_state.debit_runtime(
+                config.parent_atp_cost,
+                tick=birth_tick,
+                organism_id=parent.id,
+                codon="111",
+                action="COPY_SELF",
+                reason="parent_reproduction_cost",
             )
-        if debit_id is not None:
-            ledger_ids.append(debit_id)
-        transfer_id = parent_after.atp_state.debit_runtime(
-            offspring_atp,
-            tick=birth_tick,
-            organism_id=parent.id,
-            codon="111",
-            action="COPY_SELF",
-            reason="offspring_runtime_atp_transfer",
-        )
-        if transfer_id is not None:
+            if debit_id is None and config.parent_atp_cost > 0:
+                blocked = ReproductionDecision(False, ("parent_atp_cost_not_payable",))
+                return ReproductionResult(
+                    attempted=True,
+                    succeeded=False,
+                    parent_before_id=parent.id,
+                    parent_after=parent_after,
+                    child=None,
+                    mutation=None,
+                    lineage=None,
+                    decision=blocked,
+                    event_id=None,
+                    ledger_entry_ids=(),
+                    birth_intent=birth_intent,
+                    birth_request=birth_request,
+                    reproduction_gate_result=reproduction_gate_result,
+                    ai_birth_intervention_records=ai_birth_records,
+                )
+            if debit_id is not None:
+                ledger_ids.append(debit_id)
+            transfer_id = parent_after.atp_state.debit_runtime(
+                offspring_atp,
+                tick=birth_tick,
+                organism_id=parent.id,
+                codon="111",
+                action="COPY_SELF",
+                reason="offspring_runtime_atp_transfer",
+            )
+            if transfer_id is None:
+                blocked = ReproductionDecision(False, ("offspring_atp_transfer_failed",))
+                return ReproductionResult(
+                    attempted=True,
+                    succeeded=False,
+                    parent_before_id=parent.id,
+                    parent_after=parent_after,
+                    child=None,
+                    mutation=None,
+                    lineage=None,
+                    decision=blocked,
+                    event_id=None,
+                    ledger_entry_ids=(),
+                    birth_intent=birth_intent,
+                    birth_request=birth_request,
+                    reproduction_gate_result=reproduction_gate_result,
+                    ai_birth_intervention_records=ai_birth_records,
+                )
             ledger_ids.append(transfer_id)
+            txn.commit()
     recombination = recombination_record
     source_genome = parent.genome
     if recombination is not None:
@@ -3177,6 +3196,8 @@ def step_population(
     seed: int | None = None,
     rng: RNGManager | None = None,
     nexus_layer: NexusStigmergyLayer | None = None,
+    _settlement: list[GenesisOrganism] | None = None,
+    _two_fold_cost_shares: list[tuple[str, float]] | None = None,
 ) -> GenerationResult:
     """Step one deterministic generation without mutating caller-owned inputs."""
 
@@ -3266,6 +3287,7 @@ def step_population(
             current_organism=None,
             alive_result=None,
             placements=birth_placements,
+            two_fold_cost_shares=_two_fold_cost_shares,
         )
     stigmergy_enabled = configs.enable_nexus_stigmergy or (
         configs.capsule_transfer is not None and configs.capsule_transfer.enabled
@@ -3857,6 +3879,7 @@ def step_population(
                         deaths=deaths,
                         blocked_reproduction=blocked_reproduction,
                         placements=birth_placements,
+                        two_fold_cost_shares=_two_fold_cost_shares,
                     )
                     if (
                         sexual_cfg.close_chamber_at_step_end
@@ -3973,6 +3996,7 @@ def step_population(
                         ),
                     )
                     continue
+                organism_before = organism
                 reproduction_result = reproduce(
                     organism,
                     repro,
@@ -4031,6 +4055,47 @@ def step_population(
                         )
                         continue
                     child.position = placement
+                    reproduction_result = _finalize_reproduction_placement(
+                        reproduction_result,
+                        placement=placement,
+                        policy=configs.reproduction.offspring_placement,
+                    )
+                    placed_child = reproduction_result.child
+                    if placed_child is None:
+                        raise RuntimeError("finalized reproduction unexpectedly lost child")
+                    child = placed_child
+                    if hermaphrodite_selfs:
+                        child.selfed = True
+                    life = configs.closed_loop_hp_life
+                    plugin = _life_plugin()
+                    plugin.silence_locus(child, life)
+                    plugin.apply_mating_locus_lock(child, parent=organism, config=life)
+                    if copy_mode == "asexual" and not plugin.apply_selfing_birth_endowment(
+                        child, parent=organism, config=life, tick=current_tick
+                    ):
+                        organism = organism_before
+                        live_positions[organism.id] = organism.position
+                        blocked_reproduction += 1
+                        births -= 1
+                        reproduction_result = _mark_reproduction_placement_blocked(
+                            reproduction_result,
+                            reason="insufficient_parent_atp_for_selfing_endowment",
+                            policy=configs.reproduction.offspring_placement,
+                        )
+                        _replace_last_event(
+                            trace,
+                            _with_reproduction_delta(
+                                event,
+                                parent_after=organism,
+                                reproduction_result=reproduction_result,
+                                succeeded=False,
+                                reason="insufficient_parent_atp_for_selfing_endowment",
+                                parent_id=organism.id,
+                                child_id=None,
+                                event_id=None,
+                            ),
+                        )
+                        continue
                     if (
                         configs.reproduction.offspring_placement
                         is OffspringPlacementPolicy.REPLACE_OCCUPIED
@@ -4048,26 +4113,7 @@ def step_population(
                             survivors[:] = [item for item in survivors if item.id != occupant_id]
                             deaths += 1
                             lineage = _mark_death(lineage, occupant_id, current_tick)
-                    reproduction_result = _finalize_reproduction_placement(
-                        reproduction_result,
-                        placement=placement,
-                        policy=configs.reproduction.offspring_placement,
-                    )
-                    placed_child = reproduction_result.child
-                    if placed_child is None:
-                        raise RuntimeError("finalized reproduction unexpectedly lost child")
-                    child = placed_child
-                    if hermaphrodite_selfs:
-                        child.selfed = True
                     children.append(child)
-                    life = configs.closed_loop_hp_life
-                    plugin = _life_plugin()
-                    plugin.silence_locus(child, life)
-                    plugin.apply_mating_locus_lock(child, parent=organism, config=life)
-                    if copy_mode == "asexual":
-                        plugin.apply_selfing_birth_endowment(
-                            child, config=life, tick=current_tick
-                        )
                     live_positions[child.id] = child.position
                     if reproduction_result.lineage is not None:
                         record = reproduction_result.lineage
@@ -4285,6 +4331,8 @@ def step_population(
             death_classification=death_classification,
         )
         records.append(step_record)
+        if _settlement is not None:
+            _settlement.append(organism)
         if death_classification.actual_death_removed_from_population:
             deaths += 1
             lineage = _mark_death(lineage, organism.id, current_tick)
@@ -4315,6 +4363,7 @@ def step_population(
                 blocked_reproduction=blocked_reproduction,
                 current_tick=current_tick,
                 placements=birth_placements,
+                two_fold_cost_shares=_two_fold_cost_shares,
             )
         waiting, lineage, births, deaths, blocked_reproduction = _expire_chamber_waiters(
             waiting=waiting,
@@ -4352,12 +4401,15 @@ def step_population(
             current_organism=None,
             alive_result=None,
             placements=birth_placements,
+            two_fold_cost_shares=_two_fold_cost_shares,
         )
 
     reproduction_capacity = configs.reproduction.max_population
     effective_capacity = reproduction_capacity
     if configs.evolution is not None and configs.evolution.max_population is not None:
         effective_capacity = min(reproduction_capacity, configs.evolution.max_population)
+    if _settlement is not None:
+        _settlement.extend(children)
     candidates = tuple(survivors + children)
     newborn_protection_records: list[dict[str, JsonValue]] = []
     if configs.evolution is not None and len(candidates) > effective_capacity:
@@ -5766,63 +5818,31 @@ def _apply_parent_reproduction_costs(
     offspring_atp = round(remaining_after_cost * config.offspring_atp_fraction, 10)
     if offspring_atp <= 0:
         return [], 0.0, "offspring_atp_zero"
-    debit_id = organism.atp_state.debit_runtime(
-        config.parent_atp_cost,
-        tick=birth_tick,
-        organism_id=organism.id,
-        codon="111",
-        action="COPY_SELF",
-        reason="parent_reproduction_cost",
-    )
-    if debit_id is None and config.parent_atp_cost > 0:
-        return [], 0.0, "parent_atp_cost_not_payable"
-    if debit_id is not None:
-        ledger_ids.append(debit_id)
-    if not endow_offspring:
-        offspring_atp = 0.0
+    charges: list[tuple[float, str, str]] = [(config.parent_atp_cost, "111", "parent_reproduction_cost")]
+    if endow_offspring:
+        charges.append((offspring_atp, "111", "offspring_runtime_atp_transfer"))
     else:
-        transfer_id = organism.atp_state.debit_runtime(
-            offspring_atp,
-            tick=birth_tick,
-            organism_id=organism.id,
-            codon="111",
-            action="COPY_SELF",
-            reason="offspring_runtime_atp_transfer",
-        )
-        if transfer_id is not None:
-            ledger_ids.append(transfer_id)
-    for amount, codon, reason in extra_debits:
-        if amount <= 0.0:
-            continue
-        extra_id = organism.atp_state.debit_runtime(
-            amount,
-            tick=birth_tick,
-            organism_id=organism.id,
-            codon=codon,
-            action="COPY_SELF",
-            reason=reason,
-        )
-        if extra_id is None:
-            if config.parent_atp_cost > 0.0:
-                organism.atp_state.credit_runtime(
-                    config.parent_atp_cost,
-                    tick=birth_tick,
-                    organism_id=organism.id,
-                    codon="111",
-                    action="COPY_SELF",
-                    reason="extra_birth_debit_reversal",
-                )
-            if offspring_atp > 0.0:
-                organism.atp_state.credit_runtime(
-                    offspring_atp,
-                    tick=birth_tick,
-                    organism_id=organism.id,
-                    codon="111",
-                    action="COPY_SELF",
-                    reason="extra_birth_debit_reversal",
-                )
-            return [], 0.0, reason
-        ledger_ids.append(extra_id)
+        offspring_atp = 0.0
+    charges.extend(item for item in extra_debits if item[0] > 0.0)
+    failure_reasons = {
+        "parent_reproduction_cost": "parent_atp_cost_not_payable",
+        "offspring_runtime_atp_transfer": "offspring_atp_transfer_failed",
+    }
+    with BirthTransaction(organism.atp_state.runtime) as txn:
+        for amount, codon, reason in charges:
+            entry_id = organism.atp_state.debit_runtime(
+                amount,
+                tick=birth_tick,
+                organism_id=organism.id,
+                codon=codon,
+                action="COPY_SELF",
+                reason=reason,
+            )
+            if entry_id is None and amount > 0.0:
+                return [], 0.0, failure_reasons.get(reason, reason)
+            if entry_id is not None:
+                ledger_ids.append(entry_id)
+        txn.commit()
     return ledger_ids, offspring_atp, None
 
 
@@ -5894,6 +5914,26 @@ def _commit_newborn(
         )
         return False, blocked, lineage, deaths
     child.position = placement
+    reproduction_result = _finalize_reproduction_placement(
+        reproduction_result,
+        placement=placement,
+        policy=configs.reproduction.offspring_placement,
+    )
+    placed_child = reproduction_result.child
+    if placed_child is None:
+        raise RuntimeError("finalized reproduction unexpectedly lost child")
+    child = placed_child
+    life = configs.closed_loop_hp_life
+    plugin = _life_plugin()
+    plugin.silence_locus(child, life)
+    plugin.apply_mating_locus_lock(child, parent=parent, config=life)
+    if not plugin.apply_selfing_birth_endowment(child, parent=parent, config=life, tick=current_tick):
+        blocked = _mark_reproduction_placement_blocked(
+            reproduction_result,
+            reason="insufficient_parent_atp_for_selfing_endowment",
+            policy=configs.reproduction.offspring_placement,
+        )
+        return False, blocked, lineage, deaths
     if configs.reproduction.offspring_placement is OffspringPlacementPolicy.REPLACE_OCCUPIED:
         occupant_id = next(
             (
@@ -5908,21 +5948,7 @@ def _commit_newborn(
             survivors[:] = [item for item in survivors if item.id != occupant_id]
             deaths += 1
             lineage = _mark_death(lineage, occupant_id, current_tick)
-    reproduction_result = _finalize_reproduction_placement(
-        reproduction_result,
-        placement=placement,
-        policy=configs.reproduction.offspring_placement,
-    )
-    placed_child = reproduction_result.child
-    if placed_child is None:
-        raise RuntimeError("finalized reproduction unexpectedly lost child")
-    child = placed_child
     children.append(child)
-    life = configs.closed_loop_hp_life
-    plugin = _life_plugin()
-    plugin.silence_locus(child, life)
-    plugin.apply_mating_locus_lock(child, parent=parent, config=life)
-    plugin.apply_selfing_birth_endowment(child, config=life, tick=current_tick)
     live_positions[child.id] = child.position
     placements.append(_birth_placement_record(parent, child))
     if reproduction_result.lineage is not None:
@@ -6127,11 +6153,15 @@ def _reproduce_brood_direct(
             raise RuntimeError("finalized reproduction unexpectedly lost child")
         if selfs:
             child.selfed = True
-        children.append(child)
         plugin.silence_locus(child, life)
         plugin.apply_mating_locus_lock(child, parent=parent, config=life)
-        if copy_mode == "asexual":
-            plugin.apply_selfing_birth_endowment(child, config=life, tick=current_tick)
+        if copy_mode == "asexual" and not plugin.apply_selfing_birth_endowment(
+            child, parent=parent, config=life, tick=current_tick
+        ):
+            _refund_unborn_share(parent, share, current_tick)
+            last = last or result
+            continue
+        children.append(child)
         live_positions[child.id] = child.position
         if result.lineage is not None:
             record = result.lineage
@@ -6300,6 +6330,7 @@ def _drain_chamber_pairs(
     current_organism: GenesisOrganism | None,
     alive_result: AliveGateResult | None,
     placements: list[BirthPlacementRecord],
+    two_fold_cost_shares: list[tuple[str, float]] | None = None,
 ) -> tuple[list[IncipientOffspring], tuple[LineageRecord, ...], int, int, ReproductionResult | None, list[str]]:
     last_result: ReproductionResult | None = None
     placed_ids: list[str] = []
@@ -6513,6 +6544,15 @@ def _drain_chamber_pairs(
             births += 1
             placed_this_pair += 1
         else:
+            if (
+                placed_this_pair > 0
+                and deferred_second is not None
+                and two_fold_cost_shares is not None
+                and deferred_second[0].offspring_runtime_atp > 0.0
+            ):
+                two_fold_cost_shares.append(
+                    (deferred_second[0].parent_id, deferred_second[0].offspring_runtime_atp)
+                )
             continue
         break
     return waiting, lineage, births, deaths, last_result, placed_ids
@@ -6538,6 +6578,7 @@ def _close_chamber_at_step_end(
     blocked_reproduction: int,
     current_tick: int,
     placements: list[BirthPlacementRecord],
+    two_fold_cost_shares: list[tuple[str, float]] | None = None,
 ) -> tuple[list[IncipientOffspring], tuple[LineageRecord, ...], int, int, int]:
     """Close the birth chamber at the end of a step (``close_chamber_at_step_end``).
 
@@ -6619,6 +6660,7 @@ def _close_chamber_at_step_end(
             current_organism=None,
             alive_result=None,
             placements=placements,
+            two_fold_cost_shares=two_fold_cost_shares,
         )
         if slot not in pair:
             waiting.remove(slot)
@@ -6745,6 +6787,7 @@ def _handle_chamber_copy_self(
     deaths: int,
     blocked_reproduction: int,
     placements: list[BirthPlacementRecord],
+    two_fold_cost_shares: list[tuple[str, float]] | None = None,
 ) -> tuple[
     GenesisOrganism,
     ReproductionResult | None,
@@ -6964,6 +7007,7 @@ def _handle_chamber_copy_self(
         current_organism=organism,
         alive_result=alive_result,
         placements=placements,
+        two_fold_cost_shares=two_fold_cost_shares,
     )
     extra: dict[str, JsonValue] = {
         "birth_chamber_queued": True,

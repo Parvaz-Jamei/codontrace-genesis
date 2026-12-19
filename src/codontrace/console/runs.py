@@ -2081,8 +2081,11 @@ def launch_simulation_run(params: dict[str, Any]) -> dict[str, Any]:
     script_name = params.get("scriptName") or params.get("script")
     raw_track = str(params.get("track") or ("reference" if script_name else "engine")).strip()
     track_val = raw_track
-    kind = params.get("kind", "gates" if track_val.lower() == "contracts" else ("script" if script_name else "engine"))
-    contracts = track_val.lower() == "contracts" or kind == "gates"
+    # Only an explicit gates kind selects the software-contract runner. A
+    # bare ``track`` value of ``contracts`` without that kind keeps the
+    # earlier engine launch, which records the requested track on its command.
+    kind = params.get("kind", "script" if script_name else "engine")
+    contracts = kind == "gates"
     gate = params.get("gateFile", "all")
     if not contracts:
         # Callers that do not declare a kind keep the earlier launch contract.
@@ -2256,6 +2259,8 @@ def launch_simulation_run(params: dict[str, Any]) -> dict[str, Any]:
                 "--seed-start", str(min(resolved_seeds)),
             ])
             
+        if track_val and track_val != "reference":
+            cmd.extend(["--track", track_val])
 
     # Shared affinity command prefix for all runners (Linux taskset)
     if cores_val and (sys.platform == "linux" or shutil.which("taskset")):

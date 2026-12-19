@@ -25,7 +25,8 @@ import pytest
 
 from codontrace.campaigns.jr5_v2_chain import ChainContext
 from codontrace.campaigns.jr5_v2_lock import V2_LOCK_ATTEMPT, V2Lock
-from codontrace.campaigns.jr5_v2_runners import E1_RUN_SCHEMA, _atomic, _seal, run_jobs
+from codontrace.campaigns.jr5_v2_runners import E1_RUN_SCHEMA, _atomic, run_jobs
+from tests._phase2_runner_worker import fast_runner, staggered_runner
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -47,49 +48,6 @@ def _make_e1_job(seed: int) -> dict[str, Any]:
         "seed": seed,
         "horizon": 10,
     }
-
-
-def _staggered_runner(job: dict[str, Any]) -> dict[str, Any]:
-    seed = int(job["seed"])
-    if seed == 1:
-        return _seal(
-            {
-                "schema": E1_RUN_SCHEMA,
-            "kind": "e1",
-                "cell_key": job["cell_key"],
-                "seed": seed,
-                "horizon": job["horizon"],
-                "value": 1.0,
-            }
-        )
-    if seed == 2:
-        time.sleep(0.35)
-        raise RuntimeError("injected worker failure on seed 2")
-    # Slow sibling that must be terminated fail-fast rather than awaited for 30s.
-    time.sleep(30.0)
-    return _seal(
-        {
-            "schema": E1_RUN_SCHEMA,
-            "kind": "e1",
-            "cell_key": job["cell_key"],
-            "seed": seed,
-            "horizon": job["horizon"],
-            "value": 3.0,
-        }
-    )
-
-
-def _fast_runner(job: dict[str, Any]) -> dict[str, Any]:
-    return _seal(
-        {
-            "schema": E1_RUN_SCHEMA,
-            "kind": "e1",
-            "cell_key": job["cell_key"],
-            "seed": int(job["seed"]),
-            "horizon": int(job["horizon"]),
-            "value": float(job["seed"]),
-        }
-    )
 
 
 def test_atomic_writes_valid_json_fsyncs_and_leaves_no_tmp_files(
@@ -127,7 +85,7 @@ def test_run_jobs_first_completed_persists_completed_seed_and_fails_fast(tmp_pat
 
     t0 = time.monotonic()
     with pytest.raises(RuntimeError, match="injected worker failure on seed 2"):
-        run_jobs(ctx, "e1", jobs, _staggered_runner)
+        run_jobs(ctx, "e1", jobs, staggered_runner)
     elapsed = time.monotonic() - t0
 
     # Must terminate the 30s sibling promptly instead of waiting for it.
@@ -158,7 +116,7 @@ def test_run_jobs_completes_and_writes_completed_status_json(tmp_path: Path) -> 
         workers=2,
     )
     jobs = [_make_e1_job(10), _make_e1_job(11), _make_e1_job(12)]
-    out = run_jobs(ctx, "e1", jobs, _fast_runner)
+    out = run_jobs(ctx, "e1", jobs, fast_runner)
 
     assert len(out) == 3
     status = json.loads((ctx.stage_dir("e1") / "status.json").read_text(encoding="utf-8"))

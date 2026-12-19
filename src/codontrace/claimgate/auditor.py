@@ -22,6 +22,7 @@ from codontrace.claimgate.ladder import (
 )
 from codontrace.claimgate.power import minimum_detectable_effect, power_t_test
 from codontrace.claimgate.schema import (
+    SCHEMA_VERSION_V2,
     SOFTWARE_PACKAGE_DOI,
     ClaimgateBundle,
     ClaimgateComparison,
@@ -678,6 +679,7 @@ def audit_bundle(bundle: Mapping[str, Any] | ClaimgateBundle) -> ClaimAuditRepor
 
     parsed = parse_claimgate_bundle(bundle)
     _assert_forbidden_still_blocked()
+    strict_v2 = parsed.schema == SCHEMA_VERSION_V2
     extra = parsed.extra or {}
     for field in ("assay_failed", "assay_invalid", "decision_rule_passed", "falsification_rules_passed"):
         if extra.get(field) is not None and type(extra[field]) is not bool:
@@ -771,12 +773,18 @@ def audit_bundle(bundle: Mapping[str, Any] | ClaimgateBundle) -> ClaimAuditRepor
         else:
             raw_ps = extra.get("raw_p_values")
             if raw_ps is None:
-                # The stored p-values are already adjusted, so the raw family
-                # cannot be recovered and the adjustment is not recomputed.
-                # The omission is recorded; consistency of the declared
-                # correction, valid p-values, one method per family, and the
-                # preregistered family size are still checked above.
-                warnings.append("multiplicity_raw_p_values_not_declared")
+                if strict_v2:
+                    warnings.append("multiplicity_raw_p_values_required")
+                    if level > 1:
+                        level = 1
+                        missing = tuple(sorted({*missing, "multiplicity_raw_p_values"}))
+                    elif level == 1:
+                        missing = tuple(sorted({*missing, "multiplicity_raw_p_values"}))
+                else:
+                    # Legacy v1 archived bundles store adjusted p-values without
+                    # raw inputs. Record the omission while checking correction
+                    # validity, single-method consistency, and family size above.
+                    warnings.append("multiplicity_raw_p_values_not_declared")
             else:
                 if not isinstance(raw_ps, Sequence) or isinstance(raw_ps, (str, bytes)) or len(raw_ps) != m:
                     raise ConfigurationError("raw_p_values must be a sequence matching comparisons length.")
@@ -795,16 +803,29 @@ def audit_bundle(bundle: Mapping[str, Any] | ClaimgateBundle) -> ClaimAuditRepor
                         level = 1
                         missing = tuple(sorted({*missing, "multiplicity_correction"}))
 
-    # Optional backward-compatible negative-control result hook.
-    failed_neg_controls = _negative_control_failures(extra, parsed)
-    if failed_neg_controls:
-        for arm_name in failed_neg_controls:
-            warnings.append(f"negative_control_failed:{arm_name}")
-        if level > 1:
-            level = 1
-            missing = tuple(sorted({*missing, "negative_control_passed"}))
-        elif level == 1:
-            missing = tuple(sorted({*missing, "negative_control_passed"}))
+    # Negative-control result checks: strict arm coverage on v2, backward-compatible on v1.
+    if strict_v2 and extra.get("negative_controls") is None:
+        declared_neg_arms = [
+            arm.name for arm in parsed.arms if arm.role == "negative_control"
+        ]
+        if declared_neg_arms:
+            for arm_name in declared_neg_arms:
+                warnings.append(f"negative_control_missing:{arm_name}")
+            if level > 1:
+                level = 1
+                missing = tuple(sorted({*missing, "negative_control_passed"}))
+            elif level == 1:
+                missing = tuple(sorted({*missing, "negative_control_passed"}))
+    else:
+        failed_neg_controls = _negative_control_failures(extra, parsed)
+        if failed_neg_controls:
+            for arm_name in failed_neg_controls:
+                warnings.append(f"negative_control_failed:{arm_name}")
+            if level > 1:
+                level = 1
+                missing = tuple(sorted({*missing, "negative_control_passed"}))
+            elif level == 1:
+                missing = tuple(sorted({*missing, "negative_control_passed"}))
 
     if rejected:
         warnings.append("decision_rule_failed")

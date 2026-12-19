@@ -5,6 +5,12 @@ journaled once and read back only from that journal, so a replayed run
 reproduces the recorded digests bit for bit. A one-way dependency, where
 optional swarm modules depend on the engine and never the reverse, keeps the
 engine's replay contract independent of hardware or transport layers.
+
+Post-run analysis: a passing suite verifies bit-exact digest reproduction
+for swarm-mapped GenerationInputProvider runs under RecordedInputProvider
+and confirms that swarm modules do not mutate world resources directly or
+invert the engine dependency; any failure indicates a replay or modularity
+boundary violation.
 """
 
 from __future__ import annotations

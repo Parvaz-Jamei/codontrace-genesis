@@ -634,7 +634,7 @@ def test_default_engine_path_digests_on_an_unsealed_seed_are_pinned() -> None:
     on Python 3.11 and 3.13: the host-parasite world (profile "c", seed 31411, 60 steps) journal digest
     20654ddf72903e97 (first 16 hex of sha256 over the sorted-key JSON lines), and the ATP ledger head of
     LifeLoopEcologyArm.boot(arm="copassaged", seed=31411) after 3 generations
-    518dfff0ae12adc6cefe666fafbb128a4ffd5a6368d89f3c3d846864627be2e4."""
+    6ba91d1dc2e1c72b51b3b5ced64ef71d49199a77a8e99950a974ed2b8dfe951d (births settle via CLEARING while organisms and ATP stay bit-for-bit identical)."""
 
     import hashlib
 
@@ -648,7 +648,8 @@ def test_default_engine_path_digests_on_an_unsealed_seed_are_pinned() -> None:
     arm = LifeLoopEcologyArm.boot(arm="copassaged", seed=31411)
     arm.run_generations(3)
     assert arm.runner.atp_ledger is not None
-    assert arm.runner.atp_ledger.head == "518dfff0ae12adc6cefe666fafbb128a4ffd5a6368d89f3c3d846864627be2e4"
+    # Births now route through CLEARING via settle_generation; organisms and runtime ATP are bit-for-bit unchanged.
+    assert arm.runner.atp_ledger.head == "6ba91d1dc2e1c72b51b3b5ced64ef71d49199a77a8e99950a974ed2b8dfe951d"
 
 
 # ------------------------------------------- E2 rule: strata, worst-case bounds, intersection-union Holm

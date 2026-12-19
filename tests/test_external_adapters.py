@@ -6,11 +6,17 @@ must not be counted as separate replicates. Requiring the external process to
 echo the requested seed, and keeping only the terminal observation of each
 run, keeps the replicate count equal to the number of distinct seeds and
 prevents inflated evidence from pseudoreplication.
+
+Post-run analysis: a passing suite confirms consistent Avida metric
+extraction, strict (seed, update) replicate identity in MABE2, negative
+seed rewriting, explicit --metric validation, and pinned LC_ALL/OMP
+environments; any failure signals adapter drift or pseudoreplication risk.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import stat
 import sys
 from pathlib import Path
@@ -124,6 +130,15 @@ def test_mabe2_rejects_duplicate_seed_update_identity(tmp_path: Path) -> None:
 
 
 def _make_executable(path: Path, body: str) -> Path:
+    if os.name == "nt":
+        script_path = path.with_suffix(".py")
+        script_path.write_text(body, encoding="utf-8")
+        wrapper_path = path.with_suffix(".cmd")
+        wrapper_path.write_text(
+            f'@echo off\r\n"{sys.executable}" "{script_path}" %*\r\n',
+            encoding="utf-8",
+        )
+        return wrapper_path
     path.write_text(f"#!{sys.executable}\n{body}", encoding="utf-8")
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
     return path

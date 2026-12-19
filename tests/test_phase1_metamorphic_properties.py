@@ -405,7 +405,9 @@ def test_review_multiplicity_p_value_blocks_ci_shortcut_and_mixed_methods() -> N
     assert r_mixed.achieved_level <= 1
     assert "multiplicity_mixed_methods" in r_mixed.warnings
 
-    omitted = audit_bundle(deepcopy(base))
+    omitted_dict = deepcopy(base)
+    omitted_dict["extra"].pop("raw_p_values", None)
+    omitted = audit_bundle(omitted_dict)
     assert omitted.achieved_level == 4
     assert "multiplicity_raw_p_values_not_declared" in omitted.warnings
 

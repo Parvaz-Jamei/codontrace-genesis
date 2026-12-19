@@ -5,6 +5,11 @@ executed. Reporting a reference-track or stub backend as the engine backend
 would overstate the evidence, so each experiment must name the backend that
 ran it and must not be promoted by relabelling. These checks keep reported
 readiness consistent with the executed measurement path.
+
+Post-run analysis: a passing suite confirms that T06-T10 and T12 remain
+tagged as ENGINE in definitions, inventory rows, and rendered Markdown
+without silent relabelling to REFERENCE; any failure indicates a backend
+classification regression that would misrepresent execution evidence.
 """
 
 from __future__ import annotations

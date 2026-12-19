@@ -36,13 +36,16 @@ chain (jr5_v2_chain).
 
 from __future__ import annotations
 
+import errno
 import json
 import math
 import multiprocessing
 import os
+import secrets
 import statistics
+import time
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import FIRST_EXCEPTION, ProcessPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -191,11 +194,54 @@ def _verify_job_record(record: Mapping[str, Any], job: Mapping[str, Any]) -> Non
         raise ConfigurationError(f"run record {job['job_id']} was run at another horizon.")
 
 
+def _fsync_dir(directory: Path) -> None:
+    """Flush directory metadata so an atomic replace survives power loss on POSIX."""
+
+    if os.name == "nt":
+        return
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    fd = os.open(str(directory), flags)
+    try:
+        os.fsync(fd)
+    except OSError as exc:
+        if exc.errno not in (errno.EINVAL, errno.EBADF, errno.EROFS):
+            raise
+    finally:
+        os.close(fd)
+
+
 def _atomic(path: Path, payload: Mapping[str, Any]) -> None:
+    """Persist JSON atomically via fsync(tmp) -> os.replace -> fsync(dir)."""
+
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_bytes(json.dumps(payload, sort_keys=True, allow_nan=False).encode("utf-8") + b"\n")
-    os.replace(tmp, path)
+    data = json.dumps(payload, sort_keys=True, allow_nan=False).encode("utf-8") + b"\n"
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{time.monotonic_ns()}.{secrets.token_hex(6)}.tmp")
+    try:
+        with tmp.open("wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp, path)
+        _fsync_dir(path.parent)
+    except BaseException:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def _shutdown_pool_fail_fast(pool: ProcessPoolExecutor) -> None:
+    """Stop a worker pool immediately on failure without blocking on sibling jobs."""
+
+    pool.shutdown(wait=False, cancel_futures=True)
+    procs = getattr(pool, "_processes", None)
+    if isinstance(procs, Mapping):
+        for proc in list(procs.values()):
+            if proc.is_alive():
+                proc.terminate()
+        for proc in list(procs.values()):
+            proc.join(timeout=2.0)
 
 
 def _load(path: Path) -> dict[str, Any]:
@@ -243,44 +289,121 @@ def run_jobs(
         if todo:
             raise ConfigurationError(f"{stage} is missing {len(todo)} run records; its gate cannot be re-verified.")
         return out
-    ctx.log("jobs", stage=stage, total=len(jobs), kept=len(out), todo=len(todo), workers=ctx.workers)
+    status_path = ctx.stage_dir(stage) / "status.json"
+    initial_kept = len(out)
+
+    def write_status(
+        state: str,
+        *,
+        last_job_id: str | None = None,
+        failed_job_id: str | None = None,
+        error: str | None = None,
+        message: str | None = None,
+    ) -> None:
+        payload: dict[str, Any] = {
+            "stage": stage,
+            "state": state,
+            "total": len(jobs),
+            "done": len(out),
+            "kept": initial_kept,
+            "remaining": len(jobs) - len(out),
+            "workers": ctx.workers,
+        }
+        if last_job_id is not None:
+            payload["last_job_id"] = last_job_id
+        if failed_job_id is not None:
+            payload["failed_job_id"] = failed_job_id
+        if error is not None:
+            payload["error"] = error
+        if message is not None:
+            payload["message"] = message
+        _atomic(status_path, payload)
+
+    ctx.log("jobs", stage=stage, total=len(jobs), kept=initial_kept, todo=len(todo), workers=ctx.workers)
+    write_status("completed" if not todo else "running")
 
     def keep(job: Mapping[str, Any], record: dict[str, Any]) -> None:
         _verify_job_record(record, job)
-        _atomic(runs / f"{job['job_id']}.json", record)
-        out[str(job["job_id"])] = record
+        job_id = str(job["job_id"])
+        _atomic(runs / f"{job_id}.json", record)
+        out[job_id] = record
+        write_status("completed" if len(out) == len(jobs) else "running", last_job_id=job_id)
         if len(out) % 10 == 0 or len(out) == len(jobs):
             ctx.log("progress", stage=stage, done=len(out), total=len(jobs))
 
+    if not todo:
+        return out
     if ctx.workers == 1 or len(todo) <= 1:
         _init_worker(ctx.lock, block)
         for job in todo:
-            keep(job, runner(job))
+            try:
+                record = runner(job)
+            except BaseException as exc:
+                job_id = str(job["job_id"])
+                write_status(
+                    "failed",
+                    failed_job_id=job_id,
+                    error=type(exc).__name__,
+                    message=str(exc)[:500],
+                )
+                ctx.log(
+                    "job_failed",
+                    stage=stage,
+                    job=job_id,
+                    error=type(exc).__name__,
+                    message=str(exc)[:500],
+                )
+                raise
+            keep(job, record)
         return out
-    with ProcessPoolExecutor(
+    pool = ProcessPoolExecutor(
         max_workers=min(ctx.workers, len(todo)),
         mp_context=multiprocessing.get_context("spawn"),
         initializer=_init_worker,
         initargs=(ctx.lock, block),
-    ) as pool:
-        futures = {pool.submit(runner, job): job for job in todo}
+    )
+    pending: set[Future[dict[str, Any]]] = set()
+    failed = False
+    try:
+        futures: dict[Future[dict[str, Any]], dict[str, Any]] = {
+            pool.submit(runner, job): job for job in todo
+        }
         pending = set(futures)
         while pending:
-            done, pending = wait(pending, return_when=FIRST_EXCEPTION)
+            done, pending = wait(pending, return_when=FIRST_COMPLETED)
             for fut in done:
-                exc = fut.exception()
-                if exc is not None:
+                fut_exc = fut.exception()
+                if fut_exc is not None:
+                    failed = True
                     for other in pending:
                         other.cancel()
+                    job_id = str(futures[fut]["job_id"])
+                    write_status(
+                        "failed",
+                        failed_job_id=job_id,
+                        error=type(fut_exc).__name__,
+                        message=str(fut_exc)[:500],
+                    )
                     ctx.log(
                         "job_failed",
                         stage=stage,
-                        job=futures[fut]["job_id"],
-                        error=type(exc).__name__,
-                        message=str(exc)[:500],
+                        job=job_id,
+                        error=type(fut_exc).__name__,
+                        message=str(fut_exc)[:500],
                     )
-                    raise exc
+                    _shutdown_pool_fail_fast(pool)
+                    raise fut_exc
                 keep(futures[fut], fut.result())
+    except BaseException:
+        if not failed:
+            failed = True
+            for other in pending:
+                other.cancel()
+            _shutdown_pool_fail_fast(pool)
+        raise
+    finally:
+        if not failed:
+            pool.shutdown(wait=True)
     return out
 
 

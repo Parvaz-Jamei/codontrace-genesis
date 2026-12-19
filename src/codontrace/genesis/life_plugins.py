@@ -118,7 +118,9 @@ class LifePlugin(Protocol):
     def resolve_copy_self_mode(self, genome_bits: str, config: Any) -> str: ...
     def copy_self_chamber_refusal(self, genome_bits: str, config: Any, *, chamber_available: bool) -> str | None: ...
     def apply_mating_locus_lock(self, child: GenesisOrganism, *, parent: GenesisOrganism, config: Any) -> None: ...
-    def apply_selfing_birth_endowment(self, child: GenesisOrganism, *, config: Any, tick: int) -> None: ...
+    def apply_selfing_birth_endowment(
+        self, child: GenesisOrganism, *, parent: GenesisOrganism, config: Any, tick: int
+    ) -> bool: ...
     def mates_compatible(self, parent_a_id: str, parent_b_id: str, config: Any) -> bool: ...
     def mates_within_search_radius(
         self, position_a: tuple[int, int], position_b: tuple[int, int], *, radius: int | None
@@ -288,8 +290,10 @@ class _DisabledLifePlugin:
     def apply_mating_locus_lock(self, child: GenesisOrganism, *, parent: GenesisOrganism, config: Any) -> None:
         return None
 
-    def apply_selfing_birth_endowment(self, child: GenesisOrganism, *, config: Any, tick: int) -> None:
-        return None
+    def apply_selfing_birth_endowment(
+        self, child: GenesisOrganism, *, parent: GenesisOrganism, config: Any, tick: int
+    ) -> bool:
+        return True
 
     def mates_compatible(self, parent_a_id: str, parent_b_id: str, config: Any) -> bool:
         # outcross_same_role_only with an empty role map: no role, not compatible.

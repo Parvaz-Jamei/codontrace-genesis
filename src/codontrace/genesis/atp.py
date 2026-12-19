@@ -323,7 +323,7 @@ class BirthTransaction:
     """
 
     def __init__(self, *accounts: ATPAccount) -> None:
-        self._snapshots: list[tuple[ATPAccount, tuple[float, int, tuple[int, float]]]] = []
+        self._saved_states: list[tuple[ATPAccount, tuple[float, int, tuple[int, float]]]] = []
         self._watched_ids: set[int] = set()
         self._committed = False
         for account in accounts:
@@ -343,7 +343,7 @@ class BirthTransaction:
         ident = id(account)
         if ident not in self._watched_ids:
             self._watched_ids.add(ident)
-            self._snapshots.append((account, account._state()))
+            self._saved_states.append((account, account._state()))
 
     def commit(self) -> None:
         """Finalize all mutations performed inside this transaction."""
@@ -353,7 +353,7 @@ class BirthTransaction:
     def rollback(self) -> None:
         """Restore every watched account to its exact pre-transaction state."""
 
-        for account, state in reversed(self._snapshots):
+        for account, state in reversed(self._saved_states):
             account._restore(state)
         self._committed = False
 

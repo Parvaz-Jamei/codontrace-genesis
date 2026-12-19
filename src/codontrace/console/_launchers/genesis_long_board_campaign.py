@@ -5,10 +5,8 @@ from __future__ import annotations
 
 import argparse
 import math
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from codontrace.experiments import (
     CampaignOrchestrator,
     T01OEERunner,

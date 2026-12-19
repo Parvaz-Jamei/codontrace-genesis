@@ -5,6 +5,11 @@ replicate immediately using crash-safe atomic replacement so a late failure
 or power loss never discards completed seeds or leaves partial JSON files.
 Fail-fast shutdown on the first worker exception prevents wasted compute
 and hanging pools while recording terminal failure state atomically.
+
+Post-run analysis: a passing suite confirms durable fsync atomic replacement,
+immediate FIRST_COMPLETED seed persistence, fail-fast worker termination,
+atomic status.json updates, untouched V2_LOCK_ATTEMPT, and native packaging;
+any failure indicates a crash-recovery or runner-shutdown regression.
 """
 
 from __future__ import annotations

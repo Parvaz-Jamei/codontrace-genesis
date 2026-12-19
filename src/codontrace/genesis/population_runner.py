@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 from codontrace.atp_ledger import WorldATPLedger
+from codontrace.energy import ATPAccount
 from codontrace.genesis.atp import organism_atp_accounts
 from codontrace.genesis.capsule import NexusStigmergyLayer
 from codontrace.genesis.organism import GenesisOrganism
@@ -17,6 +18,56 @@ from codontrace.genesis.population import (
 )
 from codontrace.rng import RNGManager
 from codontrace.world import World2D
+
+
+def _account_sig(org: GenesisOrganism) -> tuple[float, float, int]:
+    rt = org.atp_state.runtime
+    return (rt.initial_atp, rt.current_atp, rt.entry_count())
+
+
+def _settlement_atp_accounts(
+    terminal: Iterable[GenesisOrganism],
+    living: Iterable[GenesisOrganism],
+    parents: dict[str, str],
+) -> dict[str, ATPAccount]:
+    """Build terminal ATPAccount mapping aligned with PopulationState #k ID disambiguation."""
+
+    terminal_list = list(terminal)
+    living_list = list(living)
+    living_by_base: dict[str, list[GenesisOrganism]] = {}
+    for org in living_list:
+        base = org.id.split("#", 1)[0]
+        living_by_base.setdefault(base, []).append(org)
+    id_counts: dict[str, int] = {}
+    for org in terminal_list:
+        id_counts[org.id] = id_counts.get(org.id, 0) + 1
+    accounts: dict[str, ATPAccount] = {}
+    claimed_living: set[str] = set()
+    for org in terminal_list:
+        oid = org.id
+        key = oid
+        if id_counts[oid] > 1 or oid in accounts:
+            matched_key: str | None = None
+            sig = _account_sig(org)
+            for candidate in living_by_base.get(oid, ()):
+                if candidate.id not in claimed_living and _account_sig(candidate) == sig:
+                    matched_key = candidate.id
+                    claimed_living.add(candidate.id)
+                    break
+            if matched_key is not None:
+                key = matched_key
+            elif key in accounts:
+                k = 1
+                while f"{oid}#{k}" in accounts or f"{oid}#{k}" in claimed_living:
+                    k += 1
+                key = f"{oid}#{k}"
+            if key not in parents and oid in parents:
+                parents[key] = parents[oid]
+                parents[f"{key}/learning"] = parents[oid]
+        accounts[key] = org.atp_state.runtime
+        if org.atp_state.learning is not None:
+            accounts[f"{key}/learning"] = org.atp_state.learning
+    return accounts
 
 
 @dataclass(slots=True)
@@ -91,8 +142,9 @@ class PopulationRunner:
         next_state = result.population
         parents = {row.organism_id: row.parent_id for row in next_state.lineage if row.parent_id is not None}
         parents.update({key + "/learning": owner for key, owner in parents.items()})
+        terminal_accounts = _settlement_atp_accounts(terminal, next_state.organisms, parents)
         self.atp_ledger.settle_generation(
-            organism_atp_accounts(terminal),
+            terminal_accounts,
             organism_atp_accounts(next_state.organisms),
             parents,
             ((s.parent_id, s.offspring_runtime_atp) for s in self.population.birth_chamber.waiting),

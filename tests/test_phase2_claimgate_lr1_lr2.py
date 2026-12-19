@@ -13,6 +13,11 @@ Scientific basis:
 - Metamorphic and property-based checks verify monotonicity under tightening
   constraints, invariance under order permutations, and exact serialization
   round-trips across randomized parameter families.
+
+Post-run analysis: a passing suite confirms strict schema v2 raw-p-value and
+negative-control completeness enforcement alongside v1 compatibility and
+metamorphic invariance; any failure indicates a ClaimGate audit or schema
+validation regression.
 """
 
 from __future__ import annotations

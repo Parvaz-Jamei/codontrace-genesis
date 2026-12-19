@@ -7,6 +7,11 @@ reversal credits introduce synthetic ledger entries and can abort a generation
 when a parent cannot fund a selfing top-up. Snapshotting and restoring
 detached ATPAccount state guarantees exact pre-birth invariants on any
 shortfall or injected fault.
+
+Post-run analysis: a passing suite confirms atomic rollback on extra-debit
+shortfalls and injected credit faults, zero reversal-credit artifacts, and
+non-aborting selfing shortfalls; any failure indicates a partial-debit or
+transaction-boundary regression.
 """
 
 from __future__ import annotations

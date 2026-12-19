@@ -6,6 +6,11 @@ or reservoir and fail closed on unknown reasons. Per-parent settlement must
 account for every unit leaving a parent into offspring endowments, chamber
 reservoirs, explicit sexual two-fold cost sinks, unplaced sinks, refunds,
 and bounded rounding with zero silent creation or destruction.
+
+Post-run analysis: a passing suite confirms fail-closed reason classification,
+internal clearing treatment of brood refunds, dedicated two-fold-cost sink
+booking, duplicate-ID culled-sibling accounting, and exact per-parent energy
+conservation; any failure indicates a ledger conservation or classification bug.
 """
 
 from __future__ import annotations
@@ -178,3 +183,36 @@ def test_population_runner_opens_offspring_from_parent_funds_and_handles_two_fol
     assert runner.atp_ledger.totals()["sources_in"] == 40.0
     assert runner.atp_ledger.balance("sink:unplaced_offspring") == 0.0
     assert runner.atp_ledger.balance("sink:two_fold_cost_sex") > 0.0
+
+def test_settlement_atp_accounts_preserves_duplicate_id_culled_siblings() -> None:
+    from codontrace.genesis.population_runner import _settlement_atp_accounts
+
+    ledger = WorldATPLedger()
+    parent = GenesisOrganism.from_bits("p1", "111", initial_runtime_atp=20.0, position=(0, 0))
+    ledger.sync_accounts({"p1": parent.atp_state.runtime}, tick=0, open_from="source:genesis")
+    parent.atp_state.debit_runtime(
+        15.0,
+        tick=1,
+        organism_id="p1",
+        codon="111",
+        action="COPY_SELF",
+        reason="offspring_runtime_atp_transfer",
+    )
+    survivor = GenesisOrganism.from_bits("dup_child", "111", initial_runtime_atp=10.0, position=(1, 1))
+    culled = GenesisOrganism.from_bits("dup_child", "111", initial_runtime_atp=5.0, position=(1, 1))
+    parents = {"dup_child": "p1"}
+    terminal_accounts = _settlement_atp_accounts([parent, survivor, culled], [parent, survivor], parents)
+    summaries = ledger.settle_generation(
+        terminal_accounts,
+        {"p1": parent.atp_state.runtime, "dup_child": survivor.atp_state.runtime},
+        parents,
+        [],
+        [],
+        tick=1,
+    )
+
+    assert ledger.totals()["sources_in"] == 20.0
+    assert ledger.balance("sink:death_remainder") == 5.0
+    assert ledger.balance("sink:unplaced_offspring") == 0.0
+    summaries["p1"].check_conservation()
+    assert verify_ledger_chain(ledger.journal_records()) == ledger.head

@@ -1,4 +1,4 @@
-"""Calibration runner for the one experiment that can actually run.
+"""Calibration runner for the T11 engine track.
 
 T11's long endurance campaign is not this module. This module runs a short
 life-loop, writes a checkpoint, and can continue that checkpoint. It does not

@@ -119,6 +119,12 @@ def test_level_4_requires_ci_and_at_least_16_seeds() -> None:
     assert "seed_count_ge_16" in report.missing_for_next
     payload["seeds"] = list(range(16))
     payload["arms"][0]["n"] = 16
+    # One recorded outcome per declared seed, so the level reflects the
+    # seed count rather than an incomplete replicate set.
+    base_rows = {k: list(v) for k, v in payload["outcomes"][0]["values_by_arm"].items()}
+    payload["outcomes"][0]["values_by_arm"] = {
+        k: [v[i % len(v)] for i in range(16)] for k, v in base_rows.items()
+    }
     report = audit_bundle(payload)
     assert report.achieved_level == 4
     assert "archived_artifact_or_doi" in report.missing_for_next

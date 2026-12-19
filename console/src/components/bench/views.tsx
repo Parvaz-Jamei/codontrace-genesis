@@ -1455,6 +1455,15 @@ export function NewRunDialog({ onClose }: { onClose: () => void }) {
   const [picked, setPicked] = useState<number[]>(opened.cores);
   const [gateFile, setGateFile] = useState<string>(GATE_FILES[0].file);
   const [experiment, setExperiment] = useState("T01");
+  const [arm, setArm] = useState("");
+  const pilotArms: Record<string, string[]> = {
+    T06: ["TRUE_KNOWLEDGE", "SHUFFLED_LEDGER"],
+    T07: ["VALID_TRANSFER", "NO_TRANSFER"],
+    T08: ["ADF_ON", "ADF_OFF"],
+    T09: ["UNIFORM"],
+    T10: ["SHOCK", "NO_SHOCK"],
+    T12: ["MAJORITY", "SINGLE_SENSOR"],
+  };
   const [scriptName, setScriptName] = useState("check.py");
   const [title, setTitle] = useState("");
   const [track, setTrack] = useState<NonNullable<RunInput["track"]>>("engine");
@@ -1500,6 +1509,7 @@ export function NewRunDialog({ onClose }: { onClose: () => void }) {
               gateFile: effectiveGate,
               scriptName: effectiveKind === "script" ? scriptName : undefined,
               experiment: track === "reference" ? experiment : undefined,
+              arm: track === "reference" ? arm || undefined : undefined,
               track,
             });
             if (!id) {
@@ -1556,18 +1566,40 @@ export function NewRunDialog({ onClose }: { onClose: () => void }) {
         </div>
         {track === "reference" && (
           <label className="text-sm text-muted">
-            REFERENCE
+            REFERENCE PILOT
+            <span className="mt-1 block text-xs text-subtle">
+              {lang === "fa"
+                ? "پایلوت مرجع: مدل مرجع مستقل اجرا می‌شود، نه اجرای کامل GenesisEngine."
+                : "Reference pilot: runs a standalone reference model, not a full GenesisEngine run."}
+            </span>
             <select
               className="mt-1 block min-h-11 w-full rounded-lg border border-white/10 bg-[#181a20] px-3 py-2 text-sm text-fg"
               value={experiment}
-              onChange={(event) => setExperiment(event.target.value)}
+              onChange={(event) => {
+                setExperiment(event.target.value);
+                setArm("");
+              }}
             >
-              {["T01", "T02", "T03", "T04", "T05"].map((id) => (
+              {["T01", "T02", "T03", "T04", "T05", ...Object.keys(pilotArms)].map((id) => (
                 <option key={id} value={id} className="bg-[#181a20] text-fg">
                   {id}
                 </option>
               ))}
             </select>
+            {pilotArms[experiment] && (
+              <select
+                aria-label="Reference arm"
+                className="mt-2 block min-h-11 w-full rounded-lg border border-white/10 bg-[#181a20] px-3 py-2 text-sm text-fg"
+                value={arm || pilotArms[experiment][0]}
+                onChange={(event) => setArm(event.target.value)}
+              >
+                {pilotArms[experiment].map((name) => (
+                  <option key={name} value={name} className="bg-[#181a20] text-fg">
+                    {name}
+                  </option>
+                ))}
+              </select>
+            )}
           </label>
         )}
         {track !== "contracts" && kind === "engine" ? (

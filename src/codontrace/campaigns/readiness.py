@@ -210,7 +210,7 @@ EXPERIMENTS: tuple[dict[str, Any], ...] = (
         "analyst": "scripts/board_campaign_analyst.py",
         "status": "آمادهٔ پایلوت",
         "run_enabled": True,
-        "evidence": "scripts/board_long_campaign.py runs the life-loop and a real resume. T11EnduranceRunner is a stub and is not that pilot. The 72-hour campaign is not runnable.",
+        "evidence": "scripts/board_long_campaign.py runs the life-loop and a real resume. T11EnduranceRunner delegates to the same calibration. The 72-hour campaign is not runnable.",
         "owner": "Coder 4",
         "gap": "Board rate is unmeasured. UI pressure, multi-day memory, and a second architecture are not in this pilot.",
         "pilot_command": "python scripts/board_long_campaign.py run --experiment T11 --seed 7 --arm uninterrupted --ticks 4 --population 6 --workers 1 --output <dir>",
@@ -235,12 +235,44 @@ EXPERIMENTS: tuple[dict[str, Any], ...] = (
 )
 
 
+def _reference_pilot(experiment_id: str) -> dict[str, Any] | None:
+    """Describe a Phase 3 reference assay without changing the experiment's engine row."""
+    from codontrace.experiments.t06_to_t12 import PILOTS
+
+    pilot = PILOTS.get(experiment_id)
+    if pilot is None:
+        return None
+    return {
+        "backend": "REFERENCE",
+        "run_scope": "REFERENCE_PILOT",
+        "runner": "scripts/genesis_long_board_campaign.py",
+        "runtime_consumer": pilot.__name__,
+        "arms": list(pilot.arms),
+        "controls": list(pilot.arms[1:]),
+        "measure": pilot.metric,
+        "data_path": "metrics.jsonl",
+        "launch_params": {
+            "scriptName": "genesis_long_board_campaign.py",
+            "experiment": experiment_id,
+            "track": "REFERENCE",
+            "arm": pilot.arms[0],
+            "seeds": [42],
+            "generations": 50,
+            "population": 96,
+            "workers": 1,
+        },
+        "evidence": "Synthetic reference assay only. It does not execute the original engine protocol.",
+        "gap": "The original engine protocol remains unvalidated.",
+    }
+
+
 def inventory() -> dict[str, Any]:
     rows = []
     for row in EXPERIMENTS:
         item = dict(row)
         number = int(item["experiment_id"][1:])
         item["run_enabled"] = number <= 5 or number == 11
+        item["reference_pilot"] = _reference_pilot(item["experiment_id"])
         if number <= 5:
             item["backend"] = "REFERENCE"
             item["status"] = "آمادهٔ پایلوت"
@@ -314,6 +346,23 @@ def render_readiness_markdown() -> str:
         lines.append(
             f"| {row['experiment_id']} | {row['backend']} | {row['status']} | `{runner}` | {consumer} | {row['owner']} | {row['gap']} |"
         )
+    lines.extend(
+        [
+            "",
+            "## Reference pilots (separate from the engine rows above)",
+            "",
+            "These synthetic reference assays run through the reference launcher. They do not change the backend, run_enabled, or run_scope of the engine rows.",
+            "",
+            "| ID | Pilot | Arms | Measure |",
+            "|---|---|---|---|",
+        ]
+    )
+    for row in inventory()["experiments"]:
+        pilot = row["reference_pilot"]
+        if pilot is not None:
+            lines.append(
+                f"| {row['experiment_id']} reference pilot | {pilot['runtime_consumer']} | {', '.join(pilot['arms'])} | {pilot['measure']} |"
+            )
     lines.extend(
         [
             "",

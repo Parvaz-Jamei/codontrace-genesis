@@ -7,6 +7,7 @@ import argparse
 import math
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from codontrace.experiments import (
@@ -17,8 +18,10 @@ from codontrace.experiments import (
     T04ContingencyRunner,
     T05RedQueenRunner,
 )
+from codontrace.experiments.t06_to_t12 import PILOTS
 
 RUNNERS = {
+    **PILOTS,
     "T01": T01OEERunner,
     "T02": T02MLSPriceRunner,
     "T03": T03MutualismRunner,
@@ -26,6 +29,7 @@ RUNNERS = {
     "T05": T05RedQueenRunner,
 }
 ARMS = {
+    **{key: cls.arms for key, cls in PILOTS.items()},
     "T01": ("REAL_SELECTION_WITH_QD", "REAL_SELECTION_NO_QD", "QD_RANDOM_DESCRIPTOR", "NEUTRAL_DRIFT_CONTROL"),
     "T02": ("GROUP_SELECTION", "NO_GROUP_SELECTION", "HIGH_MIGRATION"),
     "T03": ("VERTICAL", "HORIZONTAL", "LOW_VERTICAL"),
@@ -63,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("generations >= 1 and population >= 2 required")
     if args.experiment == "all" and (args.arm or args.console_run_id):
         parser.error("--arm and --console-run-id require a single experiment")
-    targets = list(RUNNERS) if args.experiment == "all" else [args.experiment]
+    targets = sorted(RUNNERS) if args.experiment == "all" else [args.experiment]
     orchestrator = CampaignOrchestrator(
         Path(args.base_dir).resolve(),
         args.campaign_id,
@@ -106,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
                 except ValueError:
                     parser.error("snapshot-generations must contain comma-separated integers")
         try:
-            runner = RUNNERS[exp_id](**kwargs)
+            runner: Any = RUNNERS[exp_id](**kwargs)
         except ValueError as exc:
             parser.error(str(exc))
         runner.experiment_id = exp_id

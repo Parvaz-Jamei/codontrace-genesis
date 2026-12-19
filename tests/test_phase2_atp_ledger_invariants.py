@@ -16,6 +16,7 @@ conservation; any failure indicates a ledger conservation or classification bug.
 from __future__ import annotations
 
 from dataclasses import replace
+from fractions import Fraction
 
 import pytest
 
@@ -216,3 +217,101 @@ def test_settlement_atp_accounts_preserves_duplicate_id_culled_siblings() -> Non
     assert ledger.balance("sink:unplaced_offspring") == 0.0
     summaries["p1"].check_conservation()
     assert verify_ledger_chain(ledger.journal_records()) == ledger.head
+
+
+def _dup_sibling_case(
+    order: list[str], living_which: str, amounts: tuple[float, float] = (10.0, 5.0)
+) -> tuple[dict[str, Fraction], dict[str, str]]:
+    from codontrace.genesis.population_runner import _settlement_atp_accounts
+
+    ledger = WorldATPLedger()
+    parent = GenesisOrganism.from_bits("p1", "111", initial_runtime_atp=20.0, position=(0, 0))
+    ledger.sync_accounts({"p1": parent.atp_state.runtime}, tick=0, open_from="source:genesis")
+    parent.atp_state.debit_runtime(
+        15.0,
+        tick=1,
+        organism_id="p1",
+        codon="111",
+        action="COPY_SELF",
+        reason="offspring_runtime_atp_transfer",
+    )
+    kids = {
+        "a": GenesisOrganism.from_bits("dup_child", "111", initial_runtime_atp=amounts[0], position=(1, 1)),
+        "b": GenesisOrganism.from_bits("dup_child", "111", initial_runtime_atp=amounts[1], position=(1, 1)),
+    }
+    living = [parent, kids[living_which]]
+    parents = {"dup_child": "p1"}
+    terminal_accounts = _settlement_atp_accounts([parent, *(kids[k] for k in order)], living, parents)
+    for kid in kids.values():
+        assert any(v is kid.atp_state.runtime for v in terminal_accounts.values())
+    living_accounts: dict[str, object] = {}
+    for org in living:
+        living_accounts[org.id] = org.atp_state.runtime
+        if org.atp_state.learning is not None:
+            living_accounts[f"{org.id}/learning"] = org.atp_state.learning
+    summaries = ledger.settle_generation(terminal_accounts, living_accounts, parents, [], [], tick=1)  # type: ignore[arg-type]
+    summaries["p1"].check_conservation()
+    assert verify_ledger_chain(ledger.journal_records()) == ledger.head
+    balances = {
+        "death_remainder": ledger.balance("sink:death_remainder"),
+        "unplaced_offspring": ledger.balance("sink:unplaced_offspring"),
+        "agents": ledger.totals()["agents"],
+    }
+    keys = {kids_name: k for kids_name, kid in kids.items() for k, v in terminal_accounts.items() if v is kid.atp_state.runtime}
+    return balances, keys
+
+
+@pytest.mark.parametrize(
+    ("order", "living_which", "culled_atp"),
+    [
+        (["a", "b"], "a", 5.0),
+        (["b", "a"], "a", 5.0),
+        (["a", "b"], "b", 10.0),
+        (["b", "a"], "b", 10.0),
+    ],
+)
+def test_culled_duplicate_sibling_books_death_remainder_in_either_list_order(
+    order: list[str], living_which: str, culled_atp: float
+) -> None:
+    """A culled duplicate-id sibling is opened from its parent's funds and closed to death.
+
+    Post-run analysis: both [living, culled] and [culled, living] orders must give the
+    same keys and book the culled sibling's endowment to sink:death_remainder with
+    sink:unplaced_offspring == 0; any other outcome means the settlement keying depends
+    on list order or drops a terminal account.
+    """
+
+    balances, keys = _dup_sibling_case(order, living_which)
+    assert balances["death_remainder"] == culled_atp
+    assert balances["unplaced_offspring"] == 0.0
+    assert keys[living_which] == "dup_child"
+    culled_which = "b" if living_which == "a" else "a"
+    assert keys[culled_which] == "dup_child#1"
+
+
+def test_inherited_hash_suffix_ids_under_capacity_selection_conserve_energy() -> None:
+    """Diploid P5 with capacity selection where organism ids inherit an earlier '#1'.
+
+    Post-run analysis: the run must finish every generation without an
+    ATPConservationError, keep the ledger chain intact, and leave the clearing account
+    at zero; a failure means a living organism whose id already contains '#' was not
+    matched to its own terminal account.
+    """
+
+    from codontrace.genesis.closed_loop_p5 import ClosedLoopP5Session
+    from codontrace.genesis.selection import EvolutionConfig
+
+    session = ClosedLoopP5Session.boot(
+        seed=900008,
+        diploid_meiosis=True,
+        initial_atp=200.0,
+        basal_atp_cost=0.0,
+        max_population=64,
+    )
+    session.runner.configs = replace(session.runner.configs, evolution=EvolutionConfig(max_population=24))
+    session.run_ticks(40)
+
+    ledger = session.runner.atp_ledger
+    assert any("#" in org.id for org in session.runner.population.organisms)
+    assert verify_ledger_chain(ledger.journal_records()) == ledger.head
+    assert ledger.totals()["clearing"] == 0

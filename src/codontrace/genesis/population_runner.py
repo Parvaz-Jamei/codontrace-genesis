@@ -20,50 +20,65 @@ from codontrace.rng import RNGManager
 from codontrace.world import World2D
 
 
-def _account_sig(org: GenesisOrganism) -> tuple[float, float, int]:
-    rt = org.atp_state.runtime
-    return (rt.initial_atp, rt.current_atp, rt.entry_count())
-
-
 def _settlement_atp_accounts(
     terminal: Iterable[GenesisOrganism],
     living: Iterable[GenesisOrganism],
     parents: dict[str, str],
 ) -> dict[str, ATPAccount]:
-    """Build terminal ATPAccount mapping aligned with PopulationState #k ID disambiguation."""
+    """Key terminal ATP accounts for ``settle_generation`` by ledger identity.
+
+    ``terminal`` holds every organism that lived through the generation,
+    including newborns later removed by replacement or selection, and its ids
+    may repeat. ``living`` is ``next_state.organisms``, whose ids are already
+    unique. Organisms are rebuilt between the two lists, so a terminal
+    organism is matched to its living self by the identity of its runtime
+    ``ATPAccount``, which the rebuild keeps. Every living id is reserved
+    before any other key is handed out, so a removed organism never takes a
+    living organism's key, whatever the list order. A removed organism keeps
+    its own id when that id is free, otherwise it gets the first unused
+    ``<id>#<k>``; its parent attribution follows the new key so it is opened
+    from its parent's funds and closed to ``sink:death_remainder``.
+    """
 
     terminal_list = list(terminal)
     living_list = list(living)
-    living_by_base: dict[str, list[GenesisOrganism]] = {}
+    living_key_by_account: dict[int, str] = {}
     for org in living_list:
-        base = org.id.split("#", 1)[0]
-        living_by_base.setdefault(base, []).append(org)
-    id_counts: dict[str, int] = {}
+        living_key_by_account[id(org.atp_state.runtime)] = org.id
+    used_keys: set[str] = {org.id for org in living_list}
+    keys: dict[int, str] = {}
+    removed: list[GenesisOrganism] = []
     for org in terminal_list:
-        id_counts[org.id] = id_counts.get(org.id, 0) + 1
-    accounts: dict[str, ATPAccount] = {}
-    claimed_living: set[str] = set()
-    for org in terminal_list:
+        live_key = living_key_by_account.get(id(org.atp_state.runtime))
+        if live_key is not None:
+            keys[id(org)] = live_key
+            if live_key != org.id and org.id in parents:
+                parents.setdefault(live_key, parents[org.id])
+                parents.setdefault(f"{live_key}/learning", parents[org.id])
+        else:
+            removed.append(org)
+
+    def content_order(org: GenesisOrganism) -> tuple[str, float, float, int]:
+        rt = org.atp_state.runtime
+        return (org.id, rt.initial_atp, rt.current_atp, rt.entry_count())
+
+    for org in sorted(removed, key=content_order):
         oid = org.id
         key = oid
-        if id_counts[oid] > 1 or oid in accounts:
-            matched_key: str | None = None
-            sig = _account_sig(org)
-            for candidate in living_by_base.get(oid, ()):
-                if candidate.id not in claimed_living and _account_sig(candidate) == sig:
-                    matched_key = candidate.id
-                    claimed_living.add(candidate.id)
-                    break
-            if matched_key is not None:
-                key = matched_key
-            elif key in accounts:
-                k = 1
-                while f"{oid}#{k}" in accounts or f"{oid}#{k}" in claimed_living:
-                    k += 1
-                key = f"{oid}#{k}"
-            if key not in parents and oid in parents:
-                parents[key] = parents[oid]
-                parents[f"{key}/learning"] = parents[oid]
+        if key in used_keys:
+            k = 1
+            while f"{oid}#{k}" in used_keys:
+                k += 1
+            key = f"{oid}#{k}"
+        used_keys.add(key)
+        keys[id(org)] = key
+        if key != oid and oid in parents:
+            parents.setdefault(key, parents[oid])
+            parents.setdefault(f"{key}/learning", parents[oid])
+
+    accounts: dict[str, ATPAccount] = {}
+    for org in terminal_list:
+        key = keys[id(org)]
         accounts[key] = org.atp_state.runtime
         if org.atp_state.learning is not None:
             accounts[f"{key}/learning"] = org.atp_state.learning

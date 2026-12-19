@@ -113,13 +113,7 @@ quality-diversity search loop (`qd_search`) and a gate that accepts a candidate
 only if its score exceeds that of three negative controls (a random proposer,
 a proposer given a shuffled archive summary, and a no-op archive) by a
 margin that depends on the run scale. The proposer shipped with the package is
-a deterministic stub, and no foundation model is called. An optional ESP32
-bridge is an engineering stub (`SimEsp32Bridge`): it does not claim that
-physical robots ran and is not a hardware research platform. Alongside that
-stub, an optional serial sensor path (`codontrace.swarm.serial_sensor`) records
-external sensor readings as replayable exogenous world events, with companion
-firmware maintained in a separate repository, though no physical on-board
-campaign has been conducted. Koos et al. [@koos2013transferability] is the intended
+a deterministic stub, and no foundation model is called. The ESP32 interface has two explicit limits. `SimEsp32Bridge` is a test double and does not operate a physical robot. `codontrace.swarm.serial_sensor` can record an external reading as a replayable world event, with companion firmware in a separate repository. Neither path is a completed on-board experiment. Koos et al. [@koos2013transferability] is the intended
 transferability analog, not a completed robot campaign. The project uses
 `pytest` for testing, `ruff` and `mypy` for static checks, and a
 ports-and-adapters architecture for evidence adapters.
@@ -139,8 +133,8 @@ whether a Red Queen dynamic appears in the model, is documented in the
 repository with its negative and inconclusive records; the paper makes no
 claim about its outcome. No external users, citing publications, or non-author
 contributions are documented yet. Readiness signals are limited to what the
-repository can show: tagged releases on PyPI and GitHub (`0.3.0b34`), a Zenodo
-archive (DOI `10.5281/zenodo.20337435`), a test suite run in continuous
+repository can show: tagged releases on PyPI and GitHub (`0.3.0b35`). The Zenodo
+archive DOI for this tag is assigned when the archive is minted. A test suite runs in continuous
 integration on Python 3.11 to 3.14 (with smoke tests on Windows and macOS),
 and a written claim-ladder protocol in the spirit of reporting standards such
 as ODD [@grimm2020odd] and the reproducibility checklist of Pineau et al.

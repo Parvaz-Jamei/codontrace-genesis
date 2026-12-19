@@ -2,6 +2,47 @@
 
 ## Unreleased
 
+## [0.3.0b34] — 2026-12-20
+
+Research-beta cut. Does not recut `0.3.0b4` through `0.3.0b33`.
+
+- Phase 1 (JOSS preparation): ClaimGate keeps claim levels monotone and adds
+  multiplicity guards (family size, a single correction method, valid
+  p-values, adjusted significance) and negative-control guards. The console
+  worker count is configurable with a default of 7, and campaign records can
+  be exported as RO-Crate / PROV-DM provenance registered with the replay
+  digest policy. The Avida adapter checks metric consistency, the MABE2
+  adapter identifies replicates by (seed, update), and a local-process runner
+  drives external adapters. The swarm replay contract records mapped inputs
+  through the engine input boundary. Metamorphic and property tests cover the
+  new guards.
+
+- Phase 2 (core): reproduction runs inside an atomic `BirthTransaction`, so a
+  birth either commits with the offspring's energy share debited and recorded
+  from the parent or rolls back to the exact pre-birth ledger state. ATP
+  ledger reasons are classified fail-closed, settlement checks conservation,
+  and settlement accounts are keyed by runtime account identity so duplicate
+  organism ids settle independently of list order. The JR5 v2 runner persists
+  each seed atomically and stops workers on the first failure. ClaimGate
+  bundle schema v2 requires `raw_p_values` and full negative-control arm
+  coverage at level 4 and above, with v1 bundles graded as before.
+
+- Phase 3 (external adapters and pilots): local external-process adapters for
+  Avida and MABE2, an ESP32 serial sensor bridge with host fixtures, and
+  reference pilot implementations for T06-T12 that are labelled as reference
+  pilots and not as full engine runs. Power, minimum detectable effect and
+  sample size accept `alternative="less"`. A bundle is capped at level 4 when
+  a contrasted arm records fewer outcome rows than declared seeds, and a
+  schema v2 bundle is capped at level 1 when `decision_rule_passed` is
+  omitted; legacy v1 grading is unchanged. The serial sensor resource mapping
+  is supplied as an exogenous world event through the engine generation input
+  seam, so it is recorded in `exogenous_inputs` and replays exactly.
+
+- JOSS paper: version `0.3.0b34`, date 20 December 2026, and a note in
+  Software design on the atomic energy ledger for reproduction.
+
+- Version identity raised from `0.3.0b33` to `0.3.0b34`.
+
 ## [0.3.0b33] — 2026-12-13
 
 Research-beta cut. Does not recut `0.3.0b4` through `0.3.0b32`.

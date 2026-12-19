@@ -2,7 +2,7 @@
 
 > Note: this guide was written for the `0.3.0b3` public beta, and its pins and
 > version strings below are kept as the record of that release. The current
-> version is `0.3.0b33` (see `pyproject.toml` and `CHANGELOG.md`); the steps
+> version is `0.3.0b34` (see `pyproject.toml` and `CHANGELOG.md`); the steps
 > apply unchanged, with the version pin replaced. The DOI below belongs to an
 > early software archive, not to a specific later release.
 

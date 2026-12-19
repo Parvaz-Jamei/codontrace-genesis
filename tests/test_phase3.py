@@ -228,3 +228,52 @@ def test_t11_endurance_runner_delegates_to_engine_calibration(tmp_path):
         T11EnduranceRunner(17, population_size=6, generations=4).run(output=tmp_path / "a")
     with pytest.raises(ValueError):
         T11EnduranceRunner(17, arm="RESUME")
+
+
+def test_sensor_resource_event_is_recorded_and_replays_bit_exact(tmp_path):
+    """The mapped serial reading is journaled as an exogenous input and replays exactly.
+
+    Scientific basis: deterministic replay of a hardware-in-the-loop run needs
+    every external world change to pass through one recorded input seam. If a
+    sensor mapping were applied directly, or silently dropped, the recorded
+    inputs would not explain the world state and a replay could not reproduce
+    the run. Recording the placement as an exogenous event, then feeding the
+    recorded events back through the same seam, checks both that the input took
+    effect and that it fully determines the outcome.
+
+    Post-run analysis: a passing run shows the sensor placement appears in the
+    engine's exogenous inputs, changes the world relative to the same run
+    without sensor mapping, and that replaying the recorded inputs on a fresh
+    engine reproduces the same run digest, world digest and exogenous records.
+    """
+    import json
+
+    from codontrace.replay import RecordedInputProvider
+    from codontrace.trace import WORLD_EVENT_RESOURCE_PLACED
+
+    base = engine()
+    stream(base, Port(), tmp_path / "plain", count=1, clock=lambda: 1700000000000)
+    baseline = base.run_ticks(0)
+
+    live = engine()
+    stream(live, Port(), tmp_path / "mapped", count=1, resource_cell=(0, 0), clock=lambda: 1700000000000)
+    live_result = live.run_ticks(0)
+
+    records = live.exogenous_inputs
+    assert len(records) == 1
+    events = records[0].events
+    assert [(e.event_type, e.position) for e in events] == [(WORLD_EVENT_RESOURCE_PLACED, (0, 0))]
+    assert events[0].amount == pytest.approx(1.0 + 2048 / 4095.0)
+    assert records[0].world_digest_before != records[0].world_digest_after
+    assert not base.exogenous_inputs
+    assert live_result.digest() != baseline.digest()
+
+    serialized = json.loads(json.dumps(live_result.to_dict()["exogenous_inputs"]))
+    replay = GenesisEngine.from_spec(
+        GenesisRuntimeProfile.life_loop_world(seed=7, tick_count=1, population=6),
+        generation_input_provider=RecordedInputProvider.from_records(serialized),
+    )
+    replay_result = replay.run_ticks()
+    assert replay_result.digest() == live_result.digest()
+    assert replay.world_digest() == live.world_digest()
+    assert replay.exogenous_inputs == live.exogenous_inputs

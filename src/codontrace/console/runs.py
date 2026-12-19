@@ -2078,7 +2078,19 @@ def launch_simulation_run(params: dict[str, Any]) -> dict[str, Any]:
             return {"ok": False, "error": f"cores contains IDs not in allowed_cpu_ids: {sorted(set(cores_val) - allowed_cpus)}", "status_code": 400}
         cores_val = sorted(cores_val)
 
-    track_val = str(params.get("track") or "reference").strip()
+    script_name = params.get("scriptName") or params.get("script")
+    raw_track = str(params.get("track") or ("reference" if script_name else "engine")).strip()
+    track_val = raw_track
+    kind = params.get("kind", "gates" if track_val.lower() == "contracts" else ("script" if script_name else "engine"))
+    contracts = track_val.lower() == "contracts" or kind == "gates"
+    gate = params.get("gateFile", "all")
+    if not contracts:
+        if kind not in ("engine", "script") or (kind == "script") != bool(script_name):
+            return {"ok": False, "error": "Run kind and script name disagree", "status_code": 400}
+        if not script_name and generations < 2:
+            return {"ok": False, "error": "Engine requires at least two generations", "status_code": 400}
+        if not script_name and track_val != "engine":
+            return {"ok": False, "error": "Select a reference pilot with an explicit runner", "status_code": 422}
     title = str(params.get("title") or "custom_run").strip()[:40]
     clean_title = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in title).lower() or "run"
     ts = time.strftime("%Y%m%d_%H%M%S")
@@ -2095,8 +2107,19 @@ def launch_simulation_run(params: dict[str, Any]) -> dict[str, Any]:
     repo_root = Path(__file__).resolve().parents[3]
     cmd = [sys.executable]
 
-    script_name = params.get("scriptName") or params.get("script")
-    if script_name:
+    if contracts:
+        from codontrace.console.contracts import selection
+
+        try:
+            if script_name:
+                raise ValueError("contract runs cannot launch scripts")
+            selection(str(gate))
+        except ValueError as exc:
+            shutil.rmtree(run_dir, ignore_errors=True)
+            return {"ok": False, "error": str(exc), "status_code": 422}
+        track_val = "contracts"
+        cmd.extend(["-m", "codontrace.console.contracts", str(gate), str(engine_dir), run_id])
+    elif script_name:
         if not isinstance(script_name, str) or not script_name.endswith(".py") or Path(script_name).name != script_name:
             shutil.rmtree(run_dir, ignore_errors=True)
             return {"ok": False, "error": "Invalid scriptName", "status_code": 400}
@@ -2194,6 +2217,7 @@ def launch_simulation_run(params: dict[str, Any]) -> dict[str, Any]:
                     else:
                         cmd.extend(["--max-seconds", str(max_seconds)])
                 else:
+                    track_val = "engine"
                     try:
                         if isinstance(params.get("ticks"), (bool, float)):
                             raise ValueError("ticks must be an integer")
@@ -2232,8 +2256,6 @@ def launch_simulation_run(params: dict[str, Any]) -> dict[str, Any]:
                 "--seed-start", str(min(resolved_seeds)),
             ])
             
-        if track_val and track_val != "reference":
-            cmd.extend(["--track", track_val])
 
     # Shared affinity command prefix for all runners (Linux taskset)
     if cores_val and (sys.platform == "linux" or shutil.which("taskset")):
@@ -2241,7 +2263,11 @@ def launch_simulation_run(params: dict[str, Any]) -> dict[str, Any]:
             cmd = ["taskset", "-c", ",".join(map(str, cores_val))] + cmd
 
     started_at = time.time()
-    if script_name:
+    if contracts:
+        engine_backend = "pytest"
+        model_scope = "software_contracts"
+        boundary_notice = "Software tests only."
+    elif script_name:
         s_lower = script_name.lower()
         if s_lower == "genesis_long_board_campaign.py":
             engine_backend = "reference_experiment"
@@ -2286,6 +2312,7 @@ def launch_simulation_run(params: dict[str, Any]) -> dict[str, Any]:
     effective_affinity = list(cores_val) if cores_val is not None else None
 
     param_record = {
+        "gateFile": gate if contracts else None,
         "generations": generations,
         "experiment": params.get("experiment"),
         "population": pop if script_name in ("genesis_long_board_campaign.py", "board_long_campaign.py") else params.get("population"),
@@ -2394,4 +2421,6 @@ def launch_simulation_run(params: dict[str, Any]) -> dict[str, Any]:
         "pid": proc.pid,
         "path": str(run_dir),
     }
+
+
 

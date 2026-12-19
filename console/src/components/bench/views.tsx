@@ -1477,7 +1477,7 @@ export function NewRunDialog({ onClose }: { onClose: () => void }) {
         onSubmit={async (event) => {
           event.preventDefault();
           const effectiveKind = track === "contracts" ? "gates" : kind;
-          const effectiveGate = track === "contracts" ? "all" : gateFile;
+          const effectiveGate = gateFile;
           const message = validate(
             { title, kind: effectiveKind, preset, seedsText, generations, workers, cores: picked, gateFile: effectiveGate, scriptName, track },
             text,
@@ -1497,7 +1497,8 @@ export function NewRunDialog({ onClose }: { onClose: () => void }) {
               workers,
               cores: picked,
               gateFile: effectiveGate,
-              scriptName,
+              scriptName: effectiveKind === "script" ? scriptName : undefined,
+              experiment: track === "reference" ? experiment : undefined,
               track,
             });
             if (!id) {
@@ -1552,6 +1553,22 @@ export function NewRunDialog({ onClose }: { onClose: () => void }) {
             ))}
           </div>
         </div>
+        {track === "reference" && (
+          <label className="text-sm text-muted">
+            REFERENCE
+            <select
+              className="mt-1 block min-h-11 w-full rounded-lg border border-white/10 bg-[#181a20] px-3 py-2 text-sm text-fg"
+              value={experiment}
+              onChange={(event) => setExperiment(event.target.value)}
+            >
+              {["T01", "T02", "T03", "T04", "T05"].map((id) => (
+                <option key={id} value={id} className="bg-[#181a20] text-fg">
+                  {id}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {track !== "contracts" && kind === "engine" ? (
           <>
             <div>
@@ -2203,6 +2220,7 @@ export function HomeView() {
     </div>
   );
 }
+
 
 
 

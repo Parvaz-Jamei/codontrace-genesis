@@ -85,6 +85,7 @@ class ClaimgateArm:
     n: int
 
     def __post_init__(self) -> None:
+        _as_str(self.name, "arm.name")
         if self.role not in ARM_ROLES:
             raise ConfigurationError(
                 "arm role must be treatment, mechanism_ablation, "
@@ -101,6 +102,13 @@ class ClaimgateArm:
 class ClaimgateOutcome:
     metric: str
     values_by_arm: Mapping[str, tuple[float, ...]]
+
+    def __post_init__(self) -> None:
+        _as_str(self.metric, "metric")
+        for arm, values in self.values_by_arm.items():
+            _as_str(arm, "arm")
+            for value in values:
+                require_finite_float(self.metric, value)
 
     def to_dict(self) -> dict[str, JsonValue]:
         return {
@@ -121,6 +129,14 @@ class ClaimgateComparison:
     p: float | None
     test: str
     correction: str
+
+    def __post_init__(self) -> None:
+        _as_str(self.a, "comparison.a")
+        _as_str(self.b, "comparison.b")
+        for name in ("effect_size", "ci_low", "ci_high", "p"):
+            _optional_finite(getattr(self, name), name)
+        if self.p is not None and not 0.0 <= self.p <= 1.0:
+            raise ConfigurationError("p must be in [0, 1].")
 
     def to_dict(self) -> dict[str, JsonValue]:
         return {
@@ -171,6 +187,14 @@ class ClaimgateBundle:
     extra: Mapping[str, JsonValue] | None = None
     schema: str = SCHEMA_VERSION
 
+    def __post_init__(self) -> None:
+        if self.extra is not None:
+            canonical_payload(self.extra)
+            for key in ("assay_failed", "assay_invalid", "decision_rule_passed", "falsification_rules_passed"):
+                value = self.extra.get(key)
+                if value is not None and type(value) is not bool:
+                    raise ConfigurationError(f"{key} must be a boolean or null.")
+
     def to_dict(self) -> dict[str, JsonValue]:
         payload: dict[str, JsonValue] = {
             "schema": self.schema,
@@ -211,6 +235,8 @@ def _parse_seeds(raw: object) -> tuple[int, ...]:
     seeds: list[int] = []
     for index, item in enumerate(raw):
         seeds.append(_as_int(item, f"seeds[{index}]"))
+    if len(set(seeds)) != len(seeds):
+        raise ConfigurationError("seeds must be unique within a bundle.")
     return tuple(seeds)
 
 
@@ -250,7 +276,7 @@ def _parse_outcomes(raw: object) -> tuple[ClaimgateOutcome, ...]:
                         f"outcomes[{index}].values_by_arm[{arm}][{pos}]", value
                     )
                 )
-            values[str(arm)] = tuple(parsed)
+            values[_as_str(arm, "arm")] = tuple(parsed)
         outcomes.append(
             ClaimgateOutcome(
                 metric=_as_str(data.get("metric"), f"outcomes[{index}].metric"),
@@ -333,7 +359,7 @@ def parse_claimgate_bundle(payload: Mapping[str, Any] | ClaimgateBundle) -> Clai
     """Parse and validate a claimgate_bundle_v1 mapping."""
 
     if isinstance(payload, ClaimgateBundle):
-        return payload
+        payload = payload.to_dict()
     data = _as_mapping(payload, "bundle")
     schema = _as_str(data.get("schema", SCHEMA_VERSION), "schema")
     if schema != SCHEMA_VERSION:
@@ -355,8 +381,23 @@ def parse_claimgate_bundle(payload: Mapping[str, Any] | ClaimgateBundle) -> Clai
         "artifacts",
         "limitations",
         "doi",
+        "extra",
     }
     extra_raw = {str(key): data[key] for key in data if key not in reserved}
+    # Accept legacy root extensions and nested to_dict extra envelopes.
+    nested = _as_mapping(data.get("extra", {}), "extra")
+    seen: set[int] = set()
+    while nested:
+        if id(nested) in seen:
+            raise ConfigurationError("cyclic extra mapping.")
+        seen.add(id(nested))
+        for key, value in nested.items():
+            if key == "extra":
+                continue
+            if key in reserved or key in extra_raw:
+                raise ConfigurationError(f"ambiguous bundle extension: {key}")
+            extra_raw[str(key)] = value
+        nested = _as_mapping(nested.get("extra", {}), "extra")
     extra: Mapping[str, JsonValue] | None = None
     if extra_raw:
         parsed_extra = canonical_payload(extra_raw)

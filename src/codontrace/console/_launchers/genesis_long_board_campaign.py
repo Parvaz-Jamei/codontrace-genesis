@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import sys
 from pathlib import Path
 
 from codontrace.experiments import (
@@ -110,7 +111,8 @@ def main(argv: list[str] | None = None) -> int:
         runner.experiment_id = exp_id
         runner.arm = arm
         result = orchestrator.run_experiment(runner)
-        print(f"{exp_id}: status={result.status}, assessment={result.scientific_assessment.value}", flush=True)
+        sys.stdout.write(f"{exp_id}: status={result.status}, assessment={result.scientific_assessment.value}\n")
+        sys.stdout.flush()
         if result.status == "FAILED":
             return 1
     return 0

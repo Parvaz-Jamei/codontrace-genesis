@@ -41,8 +41,9 @@ import json
 import math
 import multiprocessing
 import os
+import secrets
 import statistics
-import uuid
+import time
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from dataclasses import replace
@@ -214,7 +215,7 @@ def _atomic(path: Path, payload: Mapping[str, Any]) -> None:
 
     path.parent.mkdir(parents=True, exist_ok=True)
     data = json.dumps(payload, sort_keys=True, allow_nan=False).encode("utf-8") + b"\n"
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{time.monotonic_ns()}.{secrets.token_hex(6)}.tmp")
     try:
         with tmp.open("wb") as stream:
             stream.write(data)

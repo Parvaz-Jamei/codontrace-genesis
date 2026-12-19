@@ -25,15 +25,21 @@ __all__ = ["no_engine_boot_on_registered_seeds"]
 ROOT = Path(__file__).resolve().parents[1]
 
 # default_off_digests(ROOT) on main 3ca25fc (merge of PR 140), before the options existed.
+# The six runner digests (ecology arms, JR5 discrete and overlapping) are re-pinned after
+# births started to settle through the ledger's clearing account: each digest hashes the
+# ledger state digest and head as well as the organisms. Generation, organisms, organism
+# summaries, lineage and every agent:<id> ledger balance are bit-for-bit the same as on
+# 3ca25fc; the ledger's source and sink accounts differ because a birth endowment is no
+# longer minted from source:birth_endowment but moved from its parent. hp_world.* is unchanged.
 MAIN_3CA25FC = {
-    "ecology.avirulent.s20011": "acc7340f66f403b9867402a1c344f203bd6829ed120198b99bcb96e3197ab4b2",
-    "ecology.avirulent.s20013": "550a5c438b0c89c98ba067551240015896bf8bdcd547111e91b82ebdb7414ac2",
-    "ecology.fixed.s20011": "ccd52a7864ea8922a87b4e878c75a1832f5e0c24bebb0f22a555b0720bd134d8",
-    "ecology.fixed.s20013": "6de6264aa05ae12c0d088c8114486fcfe86fae0d9cb9d44dcc8504bf579498d0",
+    "ecology.avirulent.s20011": "70b226ba5df06d2163236ff2a34d88367f09b30e068d0a498439feec852aad39",
+    "ecology.avirulent.s20013": "b31cb128a375bfb8cf5d69d2fdd60e257eaa00f973622ad09996737445fcca2d",
+    "ecology.fixed.s20011": "187ed690104f41fc5a5a896fc5b79d44c4db98ce788b859208001a5d52459768",
+    "ecology.fixed.s20013": "22b09c5a9cda708424a9e0e56d7caffe55d4242cf4f5aa4e097c77c0e9c0053a",
     "hp_world.s20011": "82dde276efb6173d801068dce0f552b4ac6b9d9163c448f522449da27e87c2c0",
     "hp_world.s20013": "30edd72c27304b9f356f24f99d9e8dd6795eee2d30ade1d4e758b7bee4fcb284",
-    "jr5.discrete.sexes_on": "9cfbd9c6a3bca86e8db13fdeb2f19662739911c1e0b0d298501a4144fd350482",
-    "jr5.overlapping.sexes_on": "bcb4cccc4ce9f555115406784434711f81591f699191bc4ac2cef6631b096675",
+    "jr5.discrete.sexes_on": "ab795da40b6110e0cd9c3d469229861bee2a41905b4cc236b2de26af2fc95611",
+    "jr5.overlapping.sexes_on": "1987398cbb59f78b35201a615d25e544cb546d654034176b5831a9b6c6bfeabe",
 }
 
 

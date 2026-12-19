@@ -175,7 +175,8 @@ def run(root: Path, seeds: tuple[int, ...], generations: int, workers: int, max_
                 except Exception as exc:
                     result = dict(seed=futures[future], failed=f'{type(exc).__name__}: {exc}')
                 outcomes.append(result)
-                print(json.dumps(result), flush=True)
+                sys.stdout.write(json.dumps(result) + "\n")
+                sys.stdout.flush()
                 write_json(root/'partial_execution.json', outcomes)
                 if result.get('failed'):
                     (root/'STOP').write_text(str(result['failed'])+'\n', encoding='utf-8')
@@ -254,7 +255,7 @@ def main() -> None:
         parsed_seeds = tuple(range(args.seed_start, args.seed_start + args.histories))
     report = run(args.output, parsed_seeds,
         args.generations, args.workers, args.max_seconds, budget_kind=args.budget_kind)
-    print(json.dumps({k: v for k, v in report.items() if k not in ('outcomes', 'replays')}))
+    sys.stdout.write(json.dumps({k: v for k, v in report.items() if k not in ('outcomes', 'replays')}) + "\n")
     if not report['complete']:
         sys.exit(2)
 

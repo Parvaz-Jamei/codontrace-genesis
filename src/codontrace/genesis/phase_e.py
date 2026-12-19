@@ -209,6 +209,18 @@ class SensoryCue:
         return val
 
 
+def _organism_grid_position(organism: Any) -> tuple[int, int]:
+    """Return the organism's grid cell as a two-coordinate position.
+
+    The stored position is read as an arbitrary object, so it is unpacked and
+    the two coordinates are returned explicitly. A position that does not hold
+    exactly two coordinates is rejected instead of being passed on.
+    """
+
+    x, y = tuple(getattr(organism, "position", (0, 0)))
+    return (x, y)
+
+
 def read_environment_cue(
     *,
     tick: int,
@@ -1247,7 +1259,7 @@ def refresh_phase_e_sensory(
         return None
     cue = read_environment_cue(
         tick=tick,
-        position=tuple(getattr(organism, "position", (0, 0))),
+        position=_organism_grid_position(organism),
         world=world,
         environment=environment,
     )
@@ -1279,7 +1291,7 @@ def apply_phase_e_action_choice(
     if world is not None and cue.source == "unspecified":
         cue = read_environment_cue(
             tick=cue.tick,
-            position=tuple(getattr(organism, "position", (0, 0))),
+            position=_organism_grid_position(organism),
             world=world,
         )
         state.sensory = cue

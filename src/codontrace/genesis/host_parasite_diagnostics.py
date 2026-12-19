@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any, cast
 
 from codontrace.errors import ConfigurationError
 from codontrace.genesis.canonical import canonical_digest, canonical_payload
@@ -132,11 +133,11 @@ def diagnose_coevolution_ranges(
             raise ConfigurationError(f"observations[{index}].time_index must be an int.")
         inf = _finite_nonneg(
             f"observations[{index}].infectivity_range",
-            float(mapping["infectivity_range"]),
+            float(cast(Any, mapping["infectivity_range"])),
         )
         res = _finite_nonneg(
             f"observations[{index}].resistance_range",
-            float(mapping["resistance_range"]),
+            float(cast(Any, mapping["resistance_range"])),
         )
         rows_list.append(RangeObservation(t, inf, res))
     rows = tuple(sorted(rows_list, key=lambda item: item.time_index))

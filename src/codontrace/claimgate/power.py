@@ -142,6 +142,8 @@ def _nct_sf(c: float, df: float, ncp: float) -> float:
 
 def _t_design(kind: str, n: int, n2: int | None) -> tuple[float, float]:
     """(degrees of freedom, factor so that ncp = d * factor)."""
+    if type(n) is not int or (n2 is not None and type(n2) is not int):
+        raise ConfigurationError("sample sizes must be integers")
     if kind not in _KINDS:
         raise ConfigurationError(f"kind must be one of {_KINDS}")
     if kind == "two_sample":
@@ -168,11 +170,11 @@ def power_t_test(
     ``n`` is the number of pairs/observations, or the size of group 1 for
     ``two_sample`` (``n2`` defaults to ``n``).
     """
-    if not 0.0 < alpha < 1.0:
+    if isinstance(alpha, bool) or not 0.0 < alpha < 1.0:
         raise ConfigurationError("alpha must be in (0, 1)")
     if alternative not in _ALTS:
         raise ConfigurationError(f"alternative must be one of {_ALTS}")
-    if not math.isfinite(effect_size):
+    if isinstance(effect_size, bool) or not math.isfinite(effect_size):
         raise ConfigurationError("effect size must be finite")
     df, factor = _t_design(kind, n, n2)
     ncp = effect_size * factor
@@ -200,18 +202,25 @@ def sample_size_t_test(
     def ok(m: int) -> bool:
         return power_t_test(effect_size, m, alpha=alpha, kind=kind, alternative=alternative) >= power
 
-    lo, hi = 2, 2
+    return _minimum_n(ok, 2, max_n)
+
+
+def _minimum_n(ok: Callable[[int], bool], lo: int, max_n: int) -> int:
+    """Search a monotone design, testing the inclusive bound even off-grid."""
+    if type(max_n) is not int or max_n < lo:
+        raise ConfigurationError(f"max_n must be an integer >= {lo}")
+    hi = lo
     while not ok(hi):
-        lo, hi = hi, hi * 2
-        if hi > max_n:
+        if hi == max_n:
             raise ConfigurationError(f"needs more than {max_n} per group")
+        lo, hi = hi + 1, min(2 * hi, max_n)
     while lo < hi:
         mid = (lo + hi) // 2
         if ok(mid):
             hi = mid
         else:
             lo = mid + 1
-    return hi
+    return lo
 
 
 def minimum_detectable_effect(
@@ -219,6 +228,8 @@ def minimum_detectable_effect(
     alternative: str = "two-sided",
 ) -> float:
     """Smallest standardized effect detectable with ``power`` at sample size ``n``."""
+    if isinstance(power, bool) or not 0.0 < power < 1.0:
+        raise ConfigurationError("power must be in (0, 1)")
     lo, hi = 0.0, 1.0
     while power_t_test(hi, n, alpha=alpha, kind=kind, alternative=alternative) < power:
         hi *= 2.0
@@ -236,37 +247,56 @@ def minimum_detectable_effect(
 # ---- proportions ---------------------------------------------------------------
 def _cohen_h(p1: float, p2: float) -> float:
     for p in (p1, p2):
-        if not 0.0 <= p <= 1.0:
+        if isinstance(p, bool) or not 0.0 <= p <= 1.0:
             raise ConfigurationError("proportions must be in [0, 1]")
     return 2.0 * math.asin(math.sqrt(p1)) - 2.0 * math.asin(math.sqrt(p2))
 
 
 def power_two_proportions(
-    p1: float, p2: float, n1: int, n2: int | None = None, *, alpha: float = 0.05,
+    p1: float,
+    p2: float,
+    n1: int,
+    n2: int | None = None,
+    *,
+    alpha: float = 0.05,
     alternative: str = "two-sided",
 ) -> float:
     m = n1 if n2 is None else n2
-    if n1 < 1 or m < 1:
-        raise ConfigurationError("group sizes must be positive")
-    h = abs(_cohen_h(p1, p2))
-    z = h * math.sqrt(n1 * m / (n1 + m))
+    if type(n1) is not int or type(m) is not int or n1 < 1 or m < 1:
+        raise ConfigurationError("group sizes must be positive integers")
+    if isinstance(alpha, bool) or not 0.0 < alpha < 1.0 or alternative not in _ALTS:
+        raise ConfigurationError("invalid alpha or alternative")
+    z = _cohen_h(p1, p2) * math.sqrt(n1 * m / (n1 + m))
     if alternative == "greater":
-        return 1.0 - _N.cdf(_N.inv_cdf(1.0 - alpha) - z)
-    c = _N.inv_cdf(1.0 - alpha / 2.0)
-    return (1.0 - _N.cdf(c - z)) + _N.cdf(-c - z)
+        return _N.cdf(z + _N.inv_cdf(alpha))
+    c = -_N.inv_cdf(alpha / 2.0)
+    return _N.cdf(z - c) + _N.cdf(-c - z)
 
 
 def sample_size_two_proportions(
-    p1: float, p2: float, *, power: float = 0.8, alpha: float = 0.05, alternative: str = "two-sided"
+    p1: float,
+    p2: float,
+    *,
+    power: float = 0.8,
+    alpha: float = 0.05,
+    alternative: str = "two-sided",
+    max_n: int = 1_000_000,
 ) -> int:
-    h = abs(_cohen_h(p1, p2))
+    """Minimum equal group size under the normal approximation to Cohen's h."""
+    if type(max_n) is not int or max_n < 1 or isinstance(power, bool) or not 0.0 < power < 1.0:
+        raise ConfigurationError("require integer max_n >= 1 and power in (0, 1)")
+    if isinstance(alpha, bool) or not 0.0 < alpha < 1.0 or alternative not in _ALTS:
+        raise ConfigurationError("invalid alpha or alternative")
+    h = _cohen_h(p1, p2)
     if h == 0.0:
         raise ConfigurationError("equal proportions cannot be distinguished")
-    za = _N.inv_cdf(1.0 - (alpha if alternative == "greater" else alpha / 2.0))
-    n = math.ceil(2.0 * ((za + _N.inv_cdf(power)) / h) ** 2)
-    while power_two_proportions(p1, p2, n, alpha=alpha, alternative=alternative) < power:
-        n += 1
-    return n
+    if alternative == "greater" and h < 0.0 and power > alpha:
+        raise ConfigurationError("negative effect cannot exceed alpha for one-sided greater test")
+
+    def ok(n: int) -> bool:
+        return power_two_proportions(p1, p2, n, alpha=alpha, alternative=alternative) >= power
+
+    return _minimum_n(ok, 1, max_n)
 
 
 # ---- simulation ----------------------------------------------------------------
@@ -296,3 +326,5 @@ def simulate_power(
     centre = (p + z * z / (2 * n_sim)) / den
     half = z * math.sqrt(p * (1 - p) / n_sim + z * z / (4 * n_sim * n_sim)) / den
     return PowerEstimate(p, n_sim, max(0.0, centre - half), min(1.0, centre + half))
+
+

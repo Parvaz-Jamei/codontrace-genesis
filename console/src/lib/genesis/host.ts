@@ -187,6 +187,9 @@ export type ServerRunDetails = {
 };
 
 export type LaunchRunPayload = {
+  kind?: string;
+  gateFile?: string;
+  experiment?: string;
   title?: string;
   generations?: number;
   workers?: number;
@@ -262,5 +265,6 @@ export async function fetchScripts(): Promise<unknown[]> {
   }
   return [];
 }
+
 
 

@@ -333,7 +333,7 @@ class SerialEsp32Transport:
         if self._io is not None:
             return
         try:
-            import serial  # type: ignore
+            import serial
         except ImportError as exc:
             raise ConfigurationError(
                 f"SerialEsp32Transport: pyserial not available for "

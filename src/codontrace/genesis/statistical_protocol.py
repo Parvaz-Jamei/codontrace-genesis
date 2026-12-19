@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Literal, cast
 
+from codontrace._numeric import finite_float
 from codontrace._types import JsonValue
 from codontrace.errors import ConfigurationError
 from codontrace.genesis.causal_validation import _regularized_incomplete_beta, student_t_quantile
@@ -71,7 +72,7 @@ class EffectSizeResult:
     baseline_mean: float
     treatment_mean: float
     mean_delta: float
-    standardized_delta_lite: float
+    standardized_delta_lite: float | None
     sample_count: int
     interpretation: str
 
@@ -93,7 +94,11 @@ class EffectSizeResult:
             baseline_mean=_float(data, "baseline_mean", 0.0),
             treatment_mean=_float(data, "treatment_mean", 0.0),
             mean_delta=_float(data, "mean_delta", 0.0),
-            standardized_delta_lite=_float(data, "standardized_delta_lite", 0.0),
+            standardized_delta_lite=(
+                None
+                if data.get("standardized_delta_lite") is None
+                else _float(data, "standardized_delta_lite", 0.0)
+            ),
             sample_count=_int(data, "sample_count", 0),
             interpretation=_str(data, "interpretation"),
         )
@@ -109,6 +114,8 @@ def estimate_effect_size_lite(
 ) -> EffectSizeResult:
     """Compute a small descriptive effect-size proxy without p-values."""
 
+    if not isinstance(metric_name, str) or not metric_name.strip():
+        raise ConfigurationError("metric_name must be a non-empty string.")
     if not baseline_values or not treatment_values:
         msg = "baseline_values and treatment_values must not be empty."
         raise ConfigurationError(msg)
@@ -124,26 +131,37 @@ def estimate_effect_size_lite(
         raise ConfigurationError(msg)
     baseline = [float(value) for value in baseline_values]
     treatment = [float(value) for value in treatment_values]
+    if not all(map(math.isfinite, baseline)) or not all(map(math.isfinite, treatment)):
+        raise ConfigurationError("effect size inputs must be finite.")
     baseline_mean = sum(baseline) / len(baseline)
     treatment_mean = sum(treatment) / len(treatment)
     mean_delta = treatment_mean - baseline_mean
     pooled = _pooled_std(baseline, treatment)
-    standardized = mean_delta / pooled if pooled > 0 else 0.0
-    magnitude = abs(standardized)
-    if magnitude < 0.2:
-        interpretation = "negligible_descriptive_effect"
-    elif magnitude < 0.5:
-        interpretation = "small_descriptive_effect"
-    elif magnitude < 0.8:
-        interpretation = "medium_descriptive_effect"
+    if not all(map(math.isfinite, (baseline_mean, treatment_mean, mean_delta, pooled))):
+        raise ConfigurationError("effect size statistics must be finite.")
+    standardized: float | None
+    if pooled == 0.0:
+        standardized = None
+        interpretation = "undefined_zero_pooled_variance"
     else:
-        interpretation = "large_descriptive_effect"
+        standardized = mean_delta / pooled
+        if not math.isfinite(standardized):
+            raise ConfigurationError("effect size statistics must be finite.")
+        magnitude = abs(standardized)
+        if magnitude < 0.2:
+            interpretation = "negligible_descriptive_effect"
+        elif magnitude < 0.5:
+            interpretation = "small_descriptive_effect"
+        elif magnitude < 0.8:
+            interpretation = "medium_descriptive_effect"
+        else:
+            interpretation = "large_descriptive_effect"
     return EffectSizeResult(
         metric_name=metric_name,
         baseline_mean=round(baseline_mean, 10),
         treatment_mean=round(treatment_mean, 10),
         mean_delta=round(mean_delta, 10),
-        standardized_delta_lite=round(standardized, 10),
+        standardized_delta_lite=None if standardized is None else round(standardized, 10),
         sample_count=min(len(baseline), len(treatment)),
         interpretation=interpretation,
     )
@@ -159,6 +177,8 @@ def paired_effect_size(deltas: Sequence[float]) -> float:
         msg = "deltas must be numeric."
         raise ConfigurationError(msg)
     values = [float(value) for value in deltas]
+    if not all(map(math.isfinite, values)):
+        raise ConfigurationError("deltas must be finite.")
     if len(values) < 2:
         msg = "paired_effect_size requires at least two deltas."
         raise ConfigurationError(msg)
@@ -280,6 +300,41 @@ class OEEClaimThresholds:
         return _digest(self.to_dict())
 
 
+def _validate_oee(
+    metrics: Sequence[tuple[str, float]] | Mapping[str, float],
+    intervals: Sequence[tuple[str, tuple[float, float]]] | Mapping[str, tuple[float, float]],
+    counts: tuple[int, ...],
+    novelty: float,
+    shadow_adjusted: bool,
+    diversity_collapse_flag: bool,
+) -> None:
+    for count in counts:
+        if type(count) is not int or count < 0:
+            raise ConfigurationError("OEE counts must be non-negative integers.")
+    if not isinstance(shadow_adjusted, bool) or not isinstance(diversity_collapse_flag, bool):
+        raise ConfigurationError("OEE flags must be boolean.")
+    metric_items = list(metrics.items()) if isinstance(metrics, Mapping) else list(metrics)
+    metric_names: set[str] = set()
+    for key, value in metric_items:
+        if not isinstance(key, str) or not key.strip():
+            raise ConfigurationError("metric name must be a non-empty string.")
+        finite_float(key, value)
+        metric_names.add(key)
+    interval_items = list(intervals.items()) if isinstance(intervals, Mapping) else list(intervals)
+    for key, pair in interval_items:
+        if not isinstance(key, str) or not key.strip() or key not in metric_names:
+            raise ConfigurationError("expected an interval for a reported metric.")
+        if not isinstance(pair, (tuple, list)) or len(pair) != 2:
+            raise ConfigurationError("invalid confidence interval.")
+        low = finite_float(key, pair[0])
+        high = finite_float(key, pair[1])
+        if low is None or high is None:
+            raise ConfigurationError(f"confidence interval bounds for {key} must be finite.")
+        if low > high:
+            raise ConfigurationError(f"inverted confidence interval for {key}.")
+    finite_float("shadow_adjusted_novelty", novelty)
+
+
 @dataclass(frozen=True, slots=True)
 class OEEMetricsReport:
     protocol_version: str
@@ -298,6 +353,20 @@ class OEEMetricsReport:
     digest: str = ""
 
     def __post_init__(self) -> None:
+        _validate_oee(
+            self.metrics,
+            self.confidence_intervals,
+            (
+                self.seed_count,
+                self.generation_count,
+                self.burn_in,
+                self.persistence_window_observed,
+                self.stagnation_window,
+            ),
+            self.shadow_adjusted_novelty,
+            self.shadow_adjusted,
+            self.diversity_collapse_flag,
+        )
         if self.claim_level == "proved_open_endedness":
             raise ConfigurationError("OEEMetricsReport must never claim proof of open-endedness.")
         computed = _digest(self._payload())
@@ -345,10 +414,25 @@ def build_oee_metrics_report(
     diversity_collapse_flag: bool = False,
     shadow_adjusted_novelty: float | None = None,
 ) -> OEEMetricsReport:
+    _validate_oee(
+        metrics,
+        confidence_intervals or {},
+        (
+            seed_count,
+            generation_count,
+            stagnation_window,
+            0 if persistence_window_observed is None else persistence_window_observed,
+        ),
+        0.0 if shadow_adjusted_novelty is None else shadow_adjusted_novelty,
+        shadow_adjusted,
+        diversity_collapse_flag,
+    )
     th = thresholds or OEEClaimThresholds()
     burn_in = int(generation_count * th.burn_in_fraction)
     missing = [name for name in th.required_metrics if name not in metrics]
-    has_ci = bool(confidence_intervals) or not th.require_confidence_intervals
+    has_ci = not th.require_confidence_intervals or all(
+        name in (confidence_intervals or {}) for name in th.required_metrics
+    )
     observed_persistence = (
         persistence_window_observed
         if persistence_window_observed is not None
@@ -1427,3 +1511,4 @@ def one_sample_tost(
         ci_low=_shifted(moments, -half, low),
         ci_high=_shifted(moments, half, high),
     )
+

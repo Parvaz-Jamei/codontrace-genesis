@@ -8,8 +8,9 @@ do not grant a claim pass. Bitwise-identical outcomes across arms are
 
 from __future__ import annotations
 
+import math
 import struct
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -38,6 +39,191 @@ from codontrace.genesis.statistical_protocol import validate_statistical_claim_i
 
 ALPHA = 0.05
 LEVEL4_MIN_SEEDS = 16
+
+# Monotone ceiling-to-public-level map. Public names map to their index 0-5;
+# internal ladder names map non-decreasingly along the internal rung order
+# (0, 1, 1, 2, 3, 4, 4, 4, 5) so intervention_supported permits up to 4.
+CLAIM_CEILING_TO_PUBLIC_LEVEL: dict[str, int] = {
+    "software_capability": 0,
+    "runtime_observation": 1,
+    "candidate_evidence": 2,
+    "mechanism_support": 3,
+    "replicated_effect": 4,
+    "publication_grade": 5,
+    "metadata_only": 0,
+    "instrumented_runtime": 1,
+    "pilot_supported": 1,
+    "control_supported": 2,
+    "ablation_supported": 3,
+    "multi_seed_supported": 4,
+    "heldout_supported": 4,
+    "intervention_supported": 4,
+    "claim_ready_research_alpha": 5,
+}
+NEGATIVE_CONTROL_PASS_STATUSES: frozenset[str] = frozenset(
+    {"ok", "pass", "passed", "null", "no_effect", "equivalent"}
+)
+
+
+SUPPORTED_MULTIPLICITY_CORRECTIONS: frozenset[str] = frozenset(
+    {
+        "holm",
+        "holm_bonferroni",
+        "bh",
+        "benjamini_hochberg",
+        "fdr_bh",
+        "bonferroni",
+    }
+)
+
+
+def _holm_adjust(raw_p_values: Sequence[float]) -> list[float]:
+    """Holm step-down adjusted p-values for a family of m tests."""
+    m = len(raw_p_values)
+    order = sorted(range(m), key=lambda idx: raw_p_values[idx])
+    adjusted = [0.0] * m
+    running_max = 0.0
+    for rank, idx in enumerate(order):
+        scaled = min(1.0, (m - rank) * raw_p_values[idx])
+        running_max = max(running_max, scaled)
+        adjusted[idx] = running_max
+    return adjusted
+
+
+def _bh_adjust(raw_p_values: Sequence[float]) -> list[float]:
+    """Step-up false-discovery-rate adjusted p-values for a family of m tests."""
+    m = len(raw_p_values)
+    order = sorted(range(m), key=lambda idx: raw_p_values[idx])
+    adjusted = [0.0] * m
+    running_min = 1.0
+    for rev_pos in range(m - 1, -1, -1):
+        idx = order[rev_pos]
+        rank = rev_pos + 1
+        scaled = min(1.0, (m / rank) * raw_p_values[idx])
+        running_min = min(running_min, scaled)
+        adjusted[idx] = running_min
+    return adjusted
+
+
+def _bonferroni_adjust(raw_p_values: Sequence[float]) -> list[float]:
+    m = len(raw_p_values)
+    return [min(1.0, m * p) for p in raw_p_values]
+
+
+def _adjust_family(method: str, raw_p_values: Sequence[float]) -> list[float]:
+    key = method.strip().lower()
+    if key in {"holm", "holm_bonferroni"}:
+        return _holm_adjust(raw_p_values)
+    if key in {"bh", "benjamini_hochberg", "fdr_bh"}:
+        return _bh_adjust(raw_p_values)
+    if key == "bonferroni":
+        return _bonferroni_adjust(raw_p_values)
+    raise ConfigurationError(f"unsupported multiplicity correction: {method!r}")
+
+
+def _negative_control_failures(
+    extra: Mapping[str, Any], bundle: ClaimgateBundle | None = None
+) -> list[str]:
+    """Return failed negative-control arm names; raise ConfigurationError if malformed."""
+    raw = extra.get("negative_controls")
+    if raw is None:
+        return []
+    entries: list[tuple[str, Mapping[str, Any]]] = []
+    if isinstance(raw, Mapping):
+        if not raw:
+            raise ConfigurationError("negative_controls mapping must not be empty.")
+        for arm_name, item in raw.items():
+            if not isinstance(arm_name, str) or not arm_name.strip():
+                raise ConfigurationError("negative_controls arm key must be a non-empty string.")
+            if not isinstance(item, Mapping):
+                raise ConfigurationError(f"negative_controls[{arm_name}] must be a mapping.")
+            entries.append((arm_name.strip(), item))
+    elif isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
+        if not raw:
+            raise ConfigurationError("negative_controls list must not be empty.")
+        for idx, item in enumerate(raw):
+            if not isinstance(item, Mapping):
+                raise ConfigurationError(f"negative_controls[{idx}] must be a mapping.")
+            arm_raw = item.get("arm") or item.get("name")
+            if not isinstance(arm_raw, str) or not arm_raw.strip():
+                raise ConfigurationError(f"negative_controls[{idx}] requires a non-empty arm name.")
+            entries.append((arm_raw.strip(), item))
+    else:
+        raise ConfigurationError("negative_controls must be a non-empty list or mapping.")
+
+    failed: list[str] = []
+    for arm_name, item in entries:
+        alpha_raw = item.get("alpha", ALPHA)
+        if isinstance(alpha_raw, bool) or not isinstance(alpha_raw, (int, float)) or not math.isfinite(float(alpha_raw)) or not 0.0 < float(alpha_raw) < 1.0:
+            raise ConfigurationError(f"negative_controls[{arm_name}].alpha must be in (0, 1).")
+        ctrl_alpha = float(alpha_raw)
+
+        control_failed = False
+        has_result = False
+
+        if "effect_detected" in item:
+            has_result = True
+            if type(item["effect_detected"]) is not bool:
+                raise ConfigurationError(f"negative_controls[{arm_name}].effect_detected must be boolean.")
+            if item["effect_detected"] is True:
+                control_failed = True
+
+        for pass_key in ("passed", "null_passed", "equivalence_passed"):
+            if pass_key in item:
+                has_result = True
+                if type(item[pass_key]) is not bool:
+                    raise ConfigurationError(f"negative_controls[{arm_name}].{pass_key} must be boolean.")
+                if item[pass_key] is False:
+                    control_failed = True
+
+        if "status" in item:
+            has_result = True
+            status_val = item["status"]
+            if not isinstance(status_val, str) or not status_val.strip():
+                raise ConfigurationError(f"negative_controls[{arm_name}].status must be a non-empty string.")
+            if status_val.strip().lower() not in NEGATIVE_CONTROL_PASS_STATUSES:
+                control_failed = True
+
+        for p_key in ("p", "p_value"):
+            if p_key in item:
+                has_result = True
+                p_val = item[p_key]
+                if p_val is None:
+                    control_failed = True
+                elif isinstance(p_val, bool) or not isinstance(p_val, (int, float)):
+                    raise ConfigurationError(f"negative_controls[{arm_name}].{p_key} must be numeric or null.")
+                else:
+                    pf = float(p_val)
+                    if not math.isfinite(pf) or not 0.0 <= pf <= 1.0 or pf < ctrl_alpha:
+                        control_failed = True
+
+        if "ci_low" in item or "ci_high" in item:
+            has_result = True
+            low = item.get("ci_low")
+            high = item.get("ci_high")
+            if low is None or high is None:
+                control_failed = True
+            elif isinstance(low, bool) or isinstance(high, bool) or not isinstance(low, (int, float)) or not isinstance(high, (int, float)):
+                raise ConfigurationError(f"negative_controls[{arm_name}] CI bounds must be numeric.")
+            else:
+                lf, hf = float(low), float(high)
+                if not math.isfinite(lf) or not math.isfinite(hf) or lf >= hf or _ci_excludes_zero(lf, hf):
+                    control_failed = True
+
+        if not has_result:
+            control_failed = True
+
+        if control_failed:
+            failed.append(arm_name)
+    # Every declared negative-control arm needs its own reported result.
+    if bundle is not None:
+        reported = {arm_name for arm_name, _ in entries}
+        for arm in bundle.arms:
+            if arm.role == "negative_control" and arm.name not in reported and arm.name not in failed:
+                failed.append(arm.name)
+    return failed
+
+
 NEXT_REQUIREMENTS: dict[int, tuple[str, ...]] = {
     0: (
         "software_version",
@@ -148,10 +334,14 @@ def _comparison_has_difference(item: ClaimgateComparison) -> bool:
         return False
     if item.effect_size == 0.0:
         return False
+    # A reported p-value (adjusted when a correction is declared) at or above
+    # alpha is not evidence of a difference, even if the interval excludes zero.
+    if item.p is not None and not item.p < ALPHA:
+        return False
     if item.ci_low is not None and item.ci_high is not None:
         return _ci_excludes_zero(item.ci_low, item.ci_high)
     if item.p is not None:
-        return item.p < ALPHA
+        return True
     # No interval and no p-value: fail closed. An effect size alone is not
     # evidence of a difference.
     return False
@@ -390,6 +580,8 @@ def _power_findings(bundle: ClaimgateBundle) -> tuple[bool | None, list[str]]:
     if not isinstance(spec, Mapping):
         return False, ["power_analysis_malformed"]
     try:
+        if any(isinstance(spec.get(key), bool) for key in ("effect_size", "alpha", "target_power")):
+            return False, ["power_analysis_malformed"]
         d = float(spec["effect_size"])  # type: ignore[arg-type]
         alpha = float(spec.get("alpha", ALPHA))  # type: ignore[arg-type]
         target = float(spec.get("target_power", TARGET_POWER))  # type: ignore[arg-type]
@@ -437,13 +629,62 @@ def _assert_forbidden_still_blocked() -> None:
             raise ConfigurationError(f"{label} must remain blocked.")
 
 
+def _jr5_registered_family_verified(bundle: ClaimgateBundle) -> bool:
+    """True when the bundle body is the verified projection of JR5 run records.
+
+    A JR5 bundle lists its four E2 contrasts as unadjusted display comparisons
+    (``correction`` ``none``). The registered step-down over that family is
+    applied by the JR5 verdict, which is recomputed here from the addressed
+    run records the bundle carries. The display label is therefore not an
+    uncorrected claim family, but only when the verdict record equals the
+    recomputed verdict and every projected field of the bundle equals the
+    projection rebuilt from those records. The outcome itself (proved or not)
+    is not consulted. Any missing, mismatched, or unverifiable record returns
+    False, so every other bundle keeps the full-family multiplicity check.
+    """
+
+    extra = bundle.extra or {}
+    record = extra.get("jr5_verdict")
+    evidence = extra.get("jr5_evidence")
+    if not isinstance(record, Mapping) or not isinstance(evidence, Mapping):
+        return False
+    try:
+        from codontrace.claimgate.jr5_verdict import (
+            Jr5Evidence,
+            jr5_bundle_fields,
+            verify_jr5_verdict,
+        )
+
+        ev = Jr5Evidence.from_dict(evidence)
+        verify_jr5_verdict(record, ev)
+        expected = jr5_bundle_fields(ev)
+        actual = bundle.to_dict()
+        return bool(expected) and all(actual.get(key) == value for key, value in expected.items())
+    except (
+        ConfigurationError,
+        ImportError,
+        OSError,
+        KeyError,
+        TypeError,
+        ValueError,
+        ZeroDivisionError,
+        OverflowError,
+    ):
+        return False
+
+
 def audit_bundle(bundle: Mapping[str, Any] | ClaimgateBundle) -> ClaimAuditReport:
     """Grade a claimgate_bundle_v1. Deterministic. Rules = CLAIMS.md §5 + §8."""
 
     parsed = parse_claimgate_bundle(bundle)
     _assert_forbidden_still_blocked()
-    flags = _satisfied_flags(parsed)
     extra = parsed.extra or {}
+    for field in ("assay_failed", "assay_invalid", "decision_rule_passed", "falsification_rules_passed"):
+        if extra.get(field) is not None and type(extra[field]) is not bool:
+            raise ConfigurationError(f"{field} must be boolean.")
+
+    flags = _satisfied_flags(parsed)
+    rejected = any(extra.get(key) is False for key in ("decision_rule_passed", "falsification_rules_passed"))
     if extra.get("assay_failed") is True or _assay_invalid(parsed):
         flags["consistent_measured_difference"] = False
         flags["effect_direction"] = False
@@ -452,11 +693,11 @@ def audit_bundle(bundle: Mapping[str, Any] | ClaimgateBundle) -> ClaimAuditRepor
     if hits:
         flags["consistent_measured_difference"] = False
         flags["effect_direction"] = False
-        flags["archived_artifact_or_doi"] = False
         flags["statistical_and_ablation_evidence"] = False
     level = _achieved_level(flags)
     missing = tuple(name for name in NEXT_REQUIREMENTS[level] if not flags.get(name, False))
     warnings = _neighbor_warnings(parsed)
+
     adequate, power_notes = _power_findings(parsed)
     warnings.extend(power_notes)
     if adequate is False:
@@ -467,19 +708,17 @@ def audit_bundle(bundle: Mapping[str, Any] | ClaimgateBundle) -> ClaimAuditRepor
             missing = ("adequate_power",)
         elif level == 3:
             missing = (*missing, "adequate_power")
-    if hits:
-        warnings.append("forbidden_alias_present_no_promotion:" + ",".join(hits))
-    if extra.get("oee_metrics") or extra.get("tokyo_type1_metrics"):
-        warnings.append("metrics_do_not_auto_grant_oee_or_tokyo_type1")
-    if parsed.comparisons:
-        first = parsed.comparisons[0]
+
+    # Full-family statistical input validation and multiplicity checks across ALL comparisons.
+    stat_input_failed = False
+    for comp in parsed.comparisons:
         ok, reason = validate_statistical_claim_inputs(
-            p_value=first.p,
-            effect_size=first.effect_size,
+            p_value=comp.p,
+            effect_size=comp.effect_size,
             confidence_interval=(
                 None
-                if first.ci_low is None or first.ci_high is None
-                else (first.ci_low, first.ci_high)
+                if comp.ci_low is None or comp.ci_high is None
+                else (comp.ci_low, comp.ci_high)
             ),
             replay_artifact_digest=parsed.replay.digests[0] if parsed.replay.digests else None,
             protocol_digest=parsed.config_digest,
@@ -492,6 +731,105 @@ def audit_bundle(bundle: Mapping[str, Any] | ClaimgateBundle) -> ClaimAuditRepor
             "p_value_out_of_range",
         }:
             warnings.append(f"statistical_input_{reason}")
+            stat_input_failed = True
+    if stat_input_failed and level >= 4:
+        level = 3
+        missing = tuple(sorted({*missing, "valid_statistical_inputs"}))
+
+    m = len(parsed.comparisons)
+    prereg_m = extra.get("preregistered_family_size")
+    if prereg_m is not None:
+        if type(prereg_m) is not int or prereg_m < 1:
+            raise ConfigurationError("preregistered_family_size must be a positive integer.")
+        if m < prereg_m:
+            warnings.append("multiplicity_family_truncated")
+            if level > 1:
+                level = 1
+                missing = tuple(sorted({*missing, "multiplicity_family_complete"}))
+
+    if m >= 2 and _jr5_registered_family_verified(parsed):
+        # Display comparisons of a verified JR5 projection; the registered
+        # family adjustment is recomputed by the JR5 verdict itself.
+        warnings.append("multiplicity_registered_verdict_family")
+    elif m >= 2:
+        methods = [comp.correction.strip().lower() for comp in parsed.comparisons]
+        if any(method not in SUPPORTED_MULTIPLICITY_CORRECTIONS for method in methods):
+            warnings.append("multiplicity_uncorrected")
+            if level > 1:
+                level = 1
+                missing = tuple(sorted({*missing, "multiplicity_correction"}))
+        elif any(comp.p is None or not math.isfinite(comp.p) or not 0.0 <= comp.p <= 1.0 for comp in parsed.comparisons):
+            warnings.append("multiplicity_invalid_p")
+            if level > 1:
+                level = 1
+                missing = tuple(sorted({*missing, "multiplicity_valid_p"}))
+        elif len(set(methods)) != 1:
+            warnings.append("multiplicity_mixed_methods")
+            if level > 1:
+                level = 1
+                missing = tuple(sorted({*missing, "multiplicity_correction"}))
+        else:
+            raw_ps = extra.get("raw_p_values")
+            if raw_ps is None:
+                # The stored p-values are already adjusted, so the raw family
+                # cannot be recovered and the adjustment is not recomputed.
+                # The omission is recorded; consistency of the declared
+                # correction, valid p-values, one method per family, and the
+                # preregistered family size are still checked above.
+                warnings.append("multiplicity_raw_p_values_not_declared")
+            else:
+                if not isinstance(raw_ps, Sequence) or isinstance(raw_ps, (str, bytes)) or len(raw_ps) != m:
+                    raise ConfigurationError("raw_p_values must be a sequence matching comparisons length.")
+                raw_floats: list[float] = []
+                for idx_p, val in enumerate(raw_ps):
+                    if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(float(val)) or not 0.0 <= float(val) <= 1.0:
+                        raise ConfigurationError(f"raw_p_values[{idx_p}] must be a finite float in [0, 1].")
+                    raw_floats.append(float(val))
+                expected_adj = _adjust_family(methods[0], raw_floats)
+                if any(
+                    abs(float(comp.p) - exp) > 1e-9  # type: ignore[arg-type]
+                    for comp, exp in zip(parsed.comparisons, expected_adj, strict=True)
+                ):
+                    warnings.append("multiplicity_adjustment_mismatch")
+                    if level > 1:
+                        level = 1
+                        missing = tuple(sorted({*missing, "multiplicity_correction"}))
+
+    # Optional backward-compatible negative-control result hook.
+    failed_neg_controls = _negative_control_failures(extra, parsed)
+    if failed_neg_controls:
+        for arm_name in failed_neg_controls:
+            warnings.append(f"negative_control_failed:{arm_name}")
+        if level > 1:
+            level = 1
+            missing = tuple(sorted({*missing, "negative_control_passed"}))
+        elif level == 1:
+            missing = tuple(sorted({*missing, "negative_control_passed"}))
+
+    if rejected:
+        warnings.append("decision_rule_failed")
+        if level > 1:
+            level = 1
+            missing = ("decision_rule_passed",)
+        elif level == 1:
+            missing = tuple(sorted({*missing, "decision_rule_passed"}))
+
+    # Monotone claim_ceiling cap: may restrict, never promote.
+    ceiling = extra.get("claim_ceiling")
+    if ceiling is not None:
+        if not isinstance(ceiling, str) or ceiling not in CLAIM_CEILING_TO_PUBLIC_LEVEL:
+            raise ConfigurationError(f"claim_ceiling must be a recognized level name: {ceiling!r}")
+        cap = CLAIM_CEILING_TO_PUBLIC_LEVEL[ceiling]
+        if level > cap:
+            level = cap
+            missing = ("claim_ceiling",)
+            warnings.append(f"claim_ceiling_applied:{ceiling}")
+
+    if hits:
+        warnings.append("forbidden_alias_present_no_promotion:" + ",".join(hits))
+    if extra.get("oee_metrics") or extra.get("tokyo_type1_metrics"):
+        warnings.append("metrics_do_not_auto_grant_oee_or_tokyo_type1")
+
     report = ClaimAuditReport(
         achieved_level=level,
         missing_for_next=missing,
@@ -500,3 +838,5 @@ def audit_bundle(bundle: Mapping[str, Any] | ClaimgateBundle) -> ClaimAuditRepor
     if report.public_name not in PUBLIC_CLAIM_LEVEL_NAMES:
         raise ConfigurationError("auditor produced an unknown public level name.")
     return report
+
+

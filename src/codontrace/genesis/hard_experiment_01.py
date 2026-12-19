@@ -2971,7 +2971,9 @@ def _assert_blocked(payload: Mapping[str, JsonValue], gate: ScientificClaimGate)
             raise ConfigurationError(f"{label} must remain blocked.")
 
 
-def _cohens_d_note(value: float) -> str:
+def _cohens_d_note(value: float | None) -> str:
+    if value is None:
+        return "undefined_zero_pooled_variance"
     magnitude = abs(value)
     if magnitude < 0.2:
         return "negligible"

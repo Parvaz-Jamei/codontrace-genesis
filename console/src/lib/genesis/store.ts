@@ -95,6 +95,7 @@ export type RunInput = {
   cores: number[];
   gateFile?: string;
   scriptName?: string;
+  experiment?: string;
   track?: "engine" | "reference" | "contracts";
   isDemo?: boolean;
   launchParams?: Record<string, unknown>;
@@ -193,8 +194,13 @@ export const useBench = create<BenchState>()(
           budget: 1800,
           track: input.track || "engine",
           cores: input.cores.length ? input.cores : null,
-          script: input.scriptName,
-          scriptName: input.scriptName,
+          kind: input.track === "reference" ? "script" : input.kind,
+          ...(input.track === "reference"
+            ? { experiment: input.experiment ?? "T01", scriptName: "genesis_long_board_campaign.py" }
+            : input.kind === "script"
+              ? { scriptName: input.scriptName }
+              : {}),
+          ...(input.kind === "gates" ? { gateFile: input.gateFile } : {}),
         };
         const res = await launchServerRun(launchParams);
         if (!res.ok || !res.runId) {
@@ -224,8 +230,8 @@ export const useBench = create<BenchState>()(
           serverManaged: true,
           isDemo: false,
           pct: 0,
-          gateFile: input.gateFile,
-          scriptName: input.scriptName,
+          gateFile: input.kind === "gates" ? input.gateFile : undefined,
+          scriptName: input.track === "reference" ? "genesis_long_board_campaign.py" : input.kind === "script" ? input.scriptName : undefined,
           launchParams,
         };
         const thread = emptyThread(runId, initialJob.title);
@@ -930,7 +936,7 @@ export function suiteZip(jobs: Job[]) {
 
 function buildJob(input: RunInput): Job | null {
   const kind = input.track === "contracts" ? "gates" : input.kind;
-  const gateFile = input.track === "contracts" ? "all" : input.gateFile;
+  const gateFile = input.gateFile ?? "all";
   const seeds =
     kind === "engine"
       ? input.seedsText.trim()
@@ -1067,3 +1073,4 @@ export function gateLine(job: Job) {
 export function scriptLine(job: Job) {
   return `preview script ${job.scriptName} step ${job.cursor + 1} · record only · not executed`;
 }
+

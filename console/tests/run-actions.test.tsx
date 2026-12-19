@@ -80,3 +80,30 @@ test("play on a stopped real run starts a fresh replay instead of pretending to 
   mockRuns(["A","B"],(url,body)=>{if(url==="/api/runs/action"){action=body.action;return Response.json({ok:true,runId:"B"});}});
   await startJob("A");assert.equal(action,"restart");assert.equal(useBench.getState().selectedJobId,"B");assert.ok(useBench.getState().jobs.some(j=>j.id==="A"));
 });
+
+
+test("New Run sends only fields belonging to the selected runner", async () => {
+  const previous = globalThis.fetch;
+  const calls: Record<string, unknown>[] = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/api/runs/launch")) {
+      calls.push(JSON.parse(String(init?.body)));
+      return Response.json({ok: false, error: "captured"}, {status: 422});
+    }
+    return Response.json([]);
+  };
+  try {
+    for (const kind of ["engine", "gates", "script"] as const) {
+      await assert.rejects(useBench.getState().launchJob({
+        title: "test", preset: "custom", kind, generations: 1, workers: 1, cores: [],
+        seedsText: "16001", scriptName: "check.py", gateFile: "all",
+      }), /captured/);
+    }
+    assert.deepEqual(calls.map(c => [c.kind, c.scriptName, c.gateFile]), [
+      ["engine", undefined, undefined], ["gates", undefined, "all"], ["script", "check.py", undefined],
+    ]);
+    assert.ok(calls.every(c => !("script" in c)));
+  } finally {
+    globalThis.fetch = previous;
+  }
+});

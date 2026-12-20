@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from codontrace.claimgate.adapters._campaign_rows import campaign_seeds
 from codontrace.claimgate.adapters.roles import canonical_role
 from codontrace.claimgate.schema import (
     ClaimgateArm,
@@ -42,11 +43,7 @@ def _claimgate_role(arm_name: str, raw_role: str) -> str:
     return canonical_role(arm_name, raw_role, arm_map=ARM_ROLES)
 
 DEFAULT_RESULTS = Path("docs/hard_experiment_02/results_v1.json")
-ANALYSIS_V1B = Path("docs/hard_experiment_02/analysis_v1b_contrasts.json")
-# Names of the primary outcome across schema versions (v1/v2 composite
-# selection fitness; v3 receiver mean terminal runtime ATP). The arm record
-# field is ``terminal_mean_fitness`` in every version; ``primary_outcome``
-# names what it measures.
+# HE02 stores receiver ATP and selection fitness in distinct fields.
 PRIMARY_METRIC_FALLBACK = "terminal_mean_fitness"
 # Manipulation-check codes (Wave 1c) that make a campaign assay_invalid
 # regardless of p-values. Anything starting with this prefix counts.
@@ -101,13 +98,6 @@ def _software(data: Mapping[str, Any]) -> ClaimgateSoftware:
         version = str(extra.get("version") or version)
         commit = str(extra.get("commit") or "")
     return ClaimgateSoftware(name=PRODUCT_NAME, version=version, commit=commit)
-
-
-def _seeds(data: Mapping[str, Any]) -> tuple[int, ...]:
-    raw = data.get("seeds")
-    if not isinstance(raw, list):
-        raise ConfigurationError("campaign.seeds must be a list.")
-    return tuple(int(item) for item in raw)
 
 
 def _arms(data: Mapping[str, Any], seed_count: int) -> tuple[ClaimgateArm, ...]:
@@ -169,10 +159,10 @@ def _outcomes(data: Mapping[str, Any]) -> tuple[ClaimgateOutcome, ...]:
             arm = item.get(name)
             if not isinstance(arm, Mapping):
                 continue
-            value = arm.get("terminal_mean_fitness")
+            value = arm.get(_primary_metric_name(data))
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 fitness[name].append(float(value))
-            adopted = arm.get("capsule_adoptions")
+            adopted = arm.get("capsule_adoptions_accepted", arm.get("capsule_adoptions"))
             if isinstance(adopted, (int, float)) and not isinstance(adopted, bool):
                 adoptions[name].append(float(adopted))
     return (
@@ -194,14 +184,15 @@ def _paired_contrasts(data: Mapping[str, Any]) -> list[Any]:
     needs_overlay = any(isinstance(item, Mapping) and item.get("dz") is None for item in raw)
     if not needs_overlay:
         return raw
-    overlay_path = _repo_root() / ANALYSIS_V1B
-    if not overlay_path.is_file():
+    # Never borrow an unrelated campaign's contrasts for missing or undefined dz.
+    if data.get("schema_version") != "hard_experiment_02_v1" or data.get("assay_failed"):
         return raw
-    overlay = json.loads(overlay_path.read_text(encoding="utf-8"))
-    fixed = overlay.get("paired_contrasts")
-    if isinstance(fixed, list) and fixed:
-        return fixed
-    return raw
+    from codontrace.genesis.he02_contrasts import contrasts_from_seed_dicts
+
+    records = data.get("seed_records")
+    if not isinstance(records, list) or not records or _primary_metric_name(data) != "receiver_mean_terminal_runtime_atp":
+        return raw
+    return contrasts_from_seed_dicts(records)
 
 
 def _comparisons(data: Mapping[str, Any]) -> tuple[ClaimgateComparison, ...]:
@@ -330,25 +321,15 @@ def bundle_from_hard_experiment_02(
         if not source.is_file():
             source = committed_pilot_v1_path()
     data, path = _campaign_mapping(source)
-    seeds = _seeds(data)
+    seeds = campaign_seeds(data)
     config = data.get("protocol_digest") or data.get("digest")
     if not isinstance(config, str) or not is_real_evidence_digest(config):
         raise ConfigurationError("campaign is missing a real config/protocol digest.")
     prereg = data.get("prereg_digest")
     outcomes = _outcomes(data)
     primary_metric = _primary_metric_name(data)
-    fitness_means: list[float] = []
-    for outcome in outcomes:
-        if outcome.metric != primary_metric:
-            continue
-        for values in outcome.values_by_arm.values():
-            if values:
-                fitness_means.append(sum(values) / len(values))
-    means_identical = len(fitness_means) >= 2 and all(
-        item == fitness_means[0] for item in fitness_means
-    )
     manipulation_failures = _assay_failure_codes(data)
-    assay_invalid = means_identical or bool(manipulation_failures)
+    assay_invalid = bool(data.get("assay_failed") or data.get("assay_invalid") or manipulation_failures)
     extra: dict[str, Any] = {
         "adapter": "codontrace_hard_experiment_02",
         "experiment_id": data.get("experiment_id"),

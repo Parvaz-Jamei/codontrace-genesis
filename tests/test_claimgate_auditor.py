@@ -87,7 +87,7 @@ def test_zero_effect_with_distinct_arm_values_is_not_assay_invalid() -> None:
     assert "interpretable_null_is_valid_not_mechanism_support" not in report.warnings
 
 
-def test_bitwise_identical_arm_means_are_assay_invalid_not_scientific_null() -> None:
+def test_identical_outcomes_alone_do_not_diagnose_manipulation_failure() -> None:
     payload = _load("level2_difference.json")
     payload["outcomes"][0]["values_by_arm"] = {
         "on": [0.164375, 0.164375, 0.164375],
@@ -101,9 +101,9 @@ def test_bitwise_identical_arm_means_are_assay_invalid_not_scientific_null() -> 
     assert report.achieved_level == 1
     assert report.public_name == "runtime_observation"
     assert "consistent_measured_difference" in report.missing_for_next
-    assert "assay_invalid_manipulation_not_realized" in report.warnings
+    assert "assay_invalid_manipulation_not_realized" not in report.warnings
     assert "interpretable_null_is_valid_not_mechanism_support" not in report.warnings
-    assert "no_consistent_measured_difference" not in report.warnings
+    assert "no_consistent_measured_difference" in report.warnings
 
 
 def test_level_4_requires_ci_and_at_least_16_seeds() -> None:

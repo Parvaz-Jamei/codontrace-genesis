@@ -109,10 +109,10 @@ class PopulationRunner:
         """Book every ATP change since the last call; close the tick if asked."""
 
         tick = int(self.population.generation)
-        if not self.atp_ledger.ticks_checked and not self.atp_ledger.open_agents:
-            for slot in self.population.birth_chamber.waiting:
-                if slot.offspring_runtime_atp > 0.0:
-                    self.atp_ledger.fund_reservoir(slot.offspring_runtime_atp, tick=tick)
+        self.atp_ledger.initialize_chamber(
+            ((slot.parent_id, slot.offspring_runtime_atp) for slot in self.population.birth_chamber.waiting),
+            tick=tick,
+        )
         mirrors = self.atp_ledger.sync_accounts(
             organism_atp_accounts(self.population.organisms), tick=tick, open_from="source:genesis"
         )

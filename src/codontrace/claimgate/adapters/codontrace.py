@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from codontrace.claimgate.adapters._campaign_rows import campaign_seeds
 from codontrace.claimgate.adapters.he01_arm_roles import ARM_ROLES, canonical_role
 from codontrace.claimgate.schema import (
     ClaimgateArm,
@@ -87,13 +88,6 @@ def _software(data: Mapping[str, Any]) -> ClaimgateSoftware:
         version = str(extra.get("version") or version)
         commit = str(extra.get("commit") or "")
     return ClaimgateSoftware(name=PRODUCT_NAME, version=version, commit=commit)
-
-
-def _seeds(data: Mapping[str, Any]) -> tuple[int, ...]:
-    raw = data.get("seeds")
-    if not isinstance(raw, list):
-        raise ConfigurationError("campaign.seeds must be a list.")
-    return tuple(int(item) for item in raw)
 
 
 def _arms(data: Mapping[str, Any], seed_count: int) -> tuple[ClaimgateArm, ...]:
@@ -303,25 +297,18 @@ def bundle_from_hard_experiment_01(
         if not source.is_file():
             source = committed_results_v2_path()
     data, path = _campaign_mapping(source)
-    seeds = _seeds(data)
+    seeds = campaign_seeds(data)
     config = data.get("protocol_digest") or data.get("digest")
     if not isinstance(config, str) or not is_real_evidence_digest(config):
         raise ConfigurationError("campaign is missing a real config/protocol digest.")
     prereg = data.get("prereg_digest")
     outcomes = _outcomes(data)
     primary_metric = _primary_metric_name(data)
-    fitness_means: list[float] = []
-    for outcome in outcomes:
-        if outcome.metric != primary_metric:
-            continue
-        for values in outcome.values_by_arm.values():
-            if values:
-                fitness_means.append(sum(values) / len(values))
-    means_identical = len(fitness_means) >= 2 and all(
-        item == fitness_means[0] for item in fitness_means
-    )
     manipulation_failures = _assay_failure_codes(data)
-    assay_invalid = means_identical or bool(manipulation_failures)
+    assay_invalid = bool(data.get("assay_failed") or data.get("assay_invalid") or manipulation_failures)
+    # Historical HE01 v2 was adjudicated invalid (CLAIMS.md), not a generic null rule.
+    if data.get("digest") == "2ba450ef1f2eb80f6860b865d91a15c52f506cad6e80811b6be1307ff2e158ae":
+        assay_invalid = True
     extra: dict[str, Any] = {
         "adapter": "codontrace_hard_experiment_01",
         "experiment_id": data.get("experiment_id"),

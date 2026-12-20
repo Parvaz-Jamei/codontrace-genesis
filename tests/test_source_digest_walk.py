@@ -41,3 +41,40 @@ def test_a_vanished_directory_does_not_abort_the_digest(tmp_path: Path, monkeypa
 
     monkeypatch.setattr(Path, "iterdir", flaky)
     assert compute_source_digest(str(root)) == expected
+
+
+def test_default_walk_stays_inside_the_source_trees(tmp_path: Path) -> None:
+    from codontrace.genesis.artifacts import _digest_candidates
+
+    root = tmp_path / "repo"
+    (root / "src" / "codontrace").mkdir(parents=True)
+    (root / "src" / "codontrace" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    (root / "docs").mkdir()
+    (root / "docs" / "a.md").write_text("doc\n", encoding="utf-8")
+    (root / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
+    (root / "README.md").write_text("r\n", encoding="utf-8")
+    (root / "tests").mkdir()
+    (root / "tests" / "secret.py").write_text("nope\n", encoding="utf-8")
+    cache = root / ".hypothesis" / "tmp"
+    cache.mkdir(parents=True)
+    (cache / "x").write_text("gone\n", encoding="utf-8")
+    excluded = {
+        ".hypothesis",
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        "build",
+        "dist",
+        "htmlcov",
+    }
+    rels = {
+        path.relative_to(root).as_posix()
+        for path in _digest_candidates(root, excluded, explicit_root=False)
+        if path.is_file()
+    }
+    assert "src/codontrace/a.py" in rels
+    assert "docs/a.md" in rels
+    assert "pyproject.toml" in rels
+    assert "tests/secret.py" not in rels
+    assert not any(name.startswith(".hypothesis/") for name in rels)

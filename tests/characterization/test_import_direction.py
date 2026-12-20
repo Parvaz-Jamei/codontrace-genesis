@@ -38,18 +38,9 @@ KNOWN_ADAPTER_EDGES = frozenset({
 })
 
 
-# Runtime edges seen by ``_runtime_edges`` while importing CORE_IMPORTS: the
-# host-parasite drivers. (genesis.replay_integrity used to load esp32_bridge
-# through its digest-class registry; STRDisparityResult now lives in
-# genesis.transferability.)
-# Exact and shrink-only: a new runtime edge (static or dynamic) fails, and so
-# does a removed one until this set is updated.
-KNOWN_RUNTIME_ADAPTER_EDGES = frozenset({
-    *((f'codontrace.genesis.{name}', target)
-      for name in ('host_parasite_cell_microbe_hard_campaigns', 'host_parasite_diff_campaigns',
-                   'host_parasite_sim_fidelity_campaigns', 'host_parasite_wave6_smoke')
-      for target in (_HP, _HP + '_prereg')),
-})
+# Campaign adapters are resolved only by an explicit audit or campaign.
+# Any adapter loaded by a core import is a regression.
+KNOWN_RUNTIME_ADAPTER_EDGES: frozenset[tuple[str, str]] = frozenset()
 
 # Wrong-direction edges from plan section 1b. P1 moved the validators to
 # contracts.wire_validation, so both sets are empty; they stay exact so a new

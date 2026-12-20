@@ -501,8 +501,14 @@ class RecordedInputProvider:
     __slots__ = ("_by_generation", "records", "verify_world")
 
     def __init__(self, records: Sequence[ExogenousInputRecord], *, verify_world: bool = True) -> None:
+        if type(verify_world) is not bool:
+            raise ReplayError("verify_world must be boolean")
         by_generation: dict[int, ExogenousInputRecord] = {}
         for record in records:
+            if not record.events:
+                raise ReplayError("empty exogenous input record")
+            if any(type(x) is not int or x < 0 for x in (record.tick_index, record.generation_index)):
+                raise ReplayError("invalid input record index")
             if record.generation_index in by_generation:
                 msg = f"duplicate exogenous input record for generation {record.generation_index}."
                 raise ReplayError(msg)
@@ -539,6 +545,15 @@ class RecordedInputProvider:
             )
             raise ReplayError(msg)
         return record.events
+
+    def verify_staged_inputs(self, *, generation_index: int, tick_index: int, world_digest_after: str) -> None:
+        """Check the staged postcondition before any event reaches the live world."""
+        record = self._by_generation[generation_index]
+        if record.tick_index != tick_index:
+            raise ReplayError(f"recorded input tick differs at generation {generation_index}")
+        if self.verify_world and world_digest_after != record.world_digest_after:
+            raise ReplayError(f"recorded post-input world differs at generation {generation_index}")
+
 
 def _resolve_handler(
     *,

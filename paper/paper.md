@@ -152,9 +152,12 @@ effects of message content and frequency.
 The repository preserves the original measurements alongside a corrected
 analysis of HE02. A software error had left the effect size and $p$-value
 empty. The correction used the same seed records, so the revised comparisons
-can be traced to the original observations. Tests supplied with the package
-check individual audit rules, including a missing comparison. They do not
-estimate an error rate for published studies.
+can be traced to the original observations. The release also includes six
+planted defects, scored against a level 4 reference. A missing paired
+comparison, identical arms, or a zero-width interval each falls to level 1.
+A missing replay record or an empty limitations list falls to level 2.
+A sample of three seeds falls to level 3. These cases check specific rules.
+They do not estimate an error rate for published studies.
 
 The examples document use by the author. Their immediate value to other
 researchers is that they can inspect two contrasting decisions, reproduce

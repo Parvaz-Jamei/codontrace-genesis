@@ -1,6 +1,7 @@
 """Run predeclared two-bit recall plans or verify their reports."""
 
 import argparse
+import sys
 from dataclasses import asdict
 from pathlib import Path
 
@@ -35,7 +36,7 @@ def main() -> None:
             plan = Plan(tuple(a.seeds), a.delay, a.episodes, a.panel, a.noise_permille, a.prize)
             config = {**asdict(plan), "seeds": a.seeds}
             write_report(a.out, dict(schema="wm_polarity_plan_v1", config=config, digest=canonical_digest(config)))
-            print(canonical_digest(config))
+            sys.stdout.write(canonical_digest(config) + "\n")
             return
         saved = read_report(a.plan)
         cfg = saved["config"]
@@ -59,7 +60,7 @@ def main() -> None:
             verify(report)
             if a.csv is not None:
                 write_csv(a.csv, report)
-        print(report["digest"])
+        sys.stdout.write(report["digest"] + "\n")
     except (OSError, ValueError, TypeError, KeyError) as exc:
         parser.error(str(exc))
 

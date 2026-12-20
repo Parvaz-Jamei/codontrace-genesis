@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -133,7 +134,7 @@ def main() -> None:
         result = audit([read_report(f) for f in args.reports])
     except (ValueError, TypeError, KeyError, OSError) as exc:
         p.error(str(exc))
-    print(json.dumps(result, sort_keys=True, allow_nan=False))
+    sys.stdout.write(json.dumps(result, sort_keys=True, allow_nan=False) + "\n")
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from itertools import product
 from pathlib import Path
 from typing import Any
@@ -57,11 +58,11 @@ def evaluate(genome: str, delays: tuple[int, ...], mode: str = "intact") -> dict
 
 def _search(seed: int, budget: int, strategy: str, train: tuple[int, ...]) -> dict[str, Any]:
     initial = RNGManager(seed=seed, namespace="xor.initial.v1")
-    random = RandomEmitter()
-    genome = random.emit("0" * 8, initial)
+    random_emitter = RandomEmitter()
+    genome = random_emitter.emit("0" * 8, initial)
     founder = genome
     rng = RNGManager(seed=seed, namespace="xor." + strategy)
-    emitter = MutationEmitter() if strategy == "mutation" else random
+    emitter = MutationEmitter() if strategy == "mutation" else random_emitter
     history = []
     best = -1.0
     for step in range(budget):
@@ -127,7 +128,7 @@ def main() -> None:
                 file.write(html)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         parser.error(str(exc))
-    print(json.dumps(report, sort_keys=True, allow_nan=False))
+    sys.stdout.write(json.dumps(report, sort_keys=True, allow_nan=False) + "\n")
 
 
 if __name__ == "__main__":

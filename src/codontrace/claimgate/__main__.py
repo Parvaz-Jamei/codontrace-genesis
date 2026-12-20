@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
 
             if args.command == "challenge-he01":
                 probes_report = challenge(bundle_from_hard_experiment_01(args.campaign))
-                print(json.dumps(probes_report, sort_keys=True, indent=2, allow_nan=False))
+                sys.stdout.write(json.dumps(probes_report, sort_keys=True, indent=2, allow_nan=False) + "\n")
                 return 0 if probes_report["passed"] else 1
             adapter = bundle_from_hard_experiment_01 if args.experiment == "he01" else bundle_from_hard_experiment_02
             bundle = adapter(args.campaign)
@@ -56,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
             output = dict(bundle_digest=bundle.digest(), replay=replay, audit=audit_bundle(bundle).to_dict())
             if args.exact_sensitivity and replay["status"] == "consistent":
                 output["sensitivity"] = exact_sensitivity(bundle)
-            print(json.dumps(output, sort_keys=True, indent=2, allow_nan=False))
+            sys.stdout.write(json.dumps(output, sort_keys=True, indent=2, allow_nan=False) + "\n")
             return 0 if replay["status"] == "consistent" else 1
         report = audit_bundle(_load_bundle(args.bundle))
     except (OSError, ValueError, KeyError, TypeError, ArithmeticError) as exc:

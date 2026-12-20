@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
@@ -257,7 +258,7 @@ def main() -> None:
         else:
             data = run(a.seed, a.delay, a.episodes, a.bonus, a.panel)
             write_report(a.out, data)
-        print(data["digest"])
+        sys.stdout.write(data["digest"] + "\n")
     except (ValueError, TypeError, KeyError, OSError) as exc:
         p.error(str(exc))
 

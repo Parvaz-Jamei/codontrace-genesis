@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -191,7 +192,7 @@ def main() -> None:
             )
             data = run(a.seed, a.delay, a.scale, a.controller, search)
             write_report(a.out, data)
-        print(data["digest"])
+        sys.stdout.write(data["digest"] + "\n")
     except (KeyError, ValueError, TypeError, OSError, ConfigurationError) as exc:
         p.error(str(exc))
 

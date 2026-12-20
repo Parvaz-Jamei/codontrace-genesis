@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -63,7 +64,7 @@ def main() -> None:
             verify(data, read_report(a.plan))
             if a.csv is not None:
                 export(data, a.csv)
-        print(data["digest"])
+        sys.stdout.write(data["digest"] + "\n")
     except (ValueError, TypeError, KeyError, OSError) as exc:
         parser.error(str(exc))
 

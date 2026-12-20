@@ -837,6 +837,37 @@ def verify_artifact_bytes(file_path: str | Path, expected_digest: str) -> bool:
     return computed == expected_digest or expected_digest.endswith(computed) or _digest({"raw": computed}) == expected_digest
 
 
+def _source_files(base: Path, excluded_dirs: set[str]) -> list[Path]:
+    """List files without entering caches. A directory may vanish during the walk."""
+
+    files: list[Path] = []
+
+    def walk(directory: Path) -> None:
+        try:
+            entries = list(directory.iterdir())
+        except FileNotFoundError:
+            return
+        for entry in entries:
+            name = entry.name
+            if name in excluded_dirs or name.endswith((".egg-info", ".dist-info")):
+                continue
+            try:
+                is_dir = entry.is_dir()
+            except FileNotFoundError:
+                continue
+            if is_dir:
+                walk(entry)
+                continue
+            try:
+                if entry.is_file():
+                    files.append(entry)
+            except FileNotFoundError:
+                continue
+
+    walk(base)
+    return sorted(files, key=lambda path: path.as_posix())
+
+
 def compute_source_digest(root: str | None = None, *, force_refresh: bool = False) -> str:
     """Compute a canonical source digest when git commit metadata is unavailable."""
 
@@ -855,6 +886,7 @@ def compute_source_digest(root: str | None = None, *, force_refresh: bool = Fals
                 break
     excluded_dirs = {
         "__pycache__",
+        ".hypothesis",
         ".pytest_cache",
         ".mypy_cache",
         ".ruff_cache",
@@ -864,7 +896,7 @@ def compute_source_digest(root: str | None = None, *, force_refresh: bool = Fals
     }
     excluded_suffixes = {".pyc", ".pyo"}
     records: list[dict[str, JsonValue]] = []
-    for path in sorted(base.rglob("*")):
+    for path in _source_files(base, excluded_dirs):
         if not path.is_file():
             continue
         if any(part in excluded_dirs for part in path.parts):
@@ -899,7 +931,10 @@ def compute_source_digest(root: str | None = None, *, force_refresh: bool = Fals
             ):
                 continue
         rel = path.relative_to(base).as_posix()
-        data = path.read_bytes()
+        try:
+            data = path.read_bytes()
+        except FileNotFoundError:
+            continue
         records.append(
             {
                 "relative_path": rel,

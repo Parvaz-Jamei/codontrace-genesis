@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import textwrap
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -89,6 +90,8 @@ class World2D:
         if self.width <= 0 or self.height <= 0:
             msg = "World dimensions must be positive."
             raise ConfigurationError(msg)
+        for value in self.resources.values():
+            _resource_value(value, allow_zero=True)
         all_positions = (
             self.walls | set(self.resources) | set(self.custom_cells) | set(self.objects)
         )
@@ -179,7 +182,7 @@ class World2D:
             if not isinstance(item, list) or len(item) != 2 or not isinstance(item[1], int | float):
                 msg = "World resources must be [position, amount] pairs."
                 raise ConfigurationError(msg)
-            resources[_position(item[0])] = float(item[1])
+            resources[_position(item[0])] = _resource_value(item[1], allow_zero=True)
         custom_cells: dict[Position, str] = {}
         for item in _list(data.get("custom_cells", []), "custom_cells"):
             if not isinstance(item, list) or len(item) != 2 or not isinstance(item[1], str):
@@ -366,9 +369,7 @@ class World2D:
     def place_resource(self, position: Position, amount: float = 2.0) -> None:
         """Place a resource at ``position``."""
 
-        if amount <= 0:
-            msg = "Resource amount must be positive."
-            raise ConfigurationError(msg)
+        _resource_value(amount, allow_zero=False)
         if not self.in_bounds(position):
             msg = f"Position {position!r} is outside the world."
             raise PlacementError(msg)
@@ -980,7 +981,20 @@ def _position(value: JsonValue) -> Position:
 
 def _numeric_dict_value(data: dict[str, JsonValue], key: str, default: float) -> float:
     value = data.get(key, default)
-    if not isinstance(value, int | float):
-        msg = f"Expected numeric value for {key!r}."
-        raise ConfigurationError(msg)
-    return float(value)
+    return _resource_value(value, allow_zero=True)
+
+
+def _resource_value(value: object, *, allow_zero: bool) -> float:
+    """Validate before conversion, mutation or interpreting zero as removal."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ConfigurationError("Resource amount must be numeric.")
+    try:
+        amount = float(value)
+    except OverflowError as error:
+        raise ConfigurationError("Resource amount must be finite.") from error
+    if not math.isfinite(amount):
+        raise ConfigurationError("Resource amount must be finite.")
+    if amount < 0 or (amount == 0 and not allow_zero):
+        raise ConfigurationError("Resource amount must be nonnegative." if allow_zero else
+                                 "Resource amount must be positive.")
+    return amount

@@ -993,11 +993,13 @@ class GenesisEngine:
 
     def run_ticks(self, ticks: int | None = None) -> GenesisRunResult:
         count = self.spec.tick_count if ticks is None else ticks
-        if count < 0:
-            msg = "ticks must be >= 0."
+        if type(count) is not int or count < 0:
+            msg = "ticks must be a nonnegative integer."
             raise ValueError(msg)
         base = int(getattr(self, "_tick_offset", 0)) + len(self._tick_results)
         for index in range(count):
+            # An interrupted step must not expose the previous generation's evidence.
+            self._last_result = None
             if self.generation_input_provider is not None:
                 self._apply_generation_inputs(self.generation_input_provider, tick_index=base + index)
             generation = self.runner.step_generation(seed=self.spec.seed + base + index)
@@ -1040,11 +1042,15 @@ class GenesisEngine:
                 )
                 raise ConfigurationError(msg)
             staged.apply_world_event(event)
+        expected_after = staged.digest()
+        verify = getattr(provider, "verify_staged_inputs", None)
+        if callable(verify):
+            verify(generation_index=generation_index, tick_index=tick_index, world_digest_after=expected_after)
         before = world.digest()
         for event in events:
             world.apply_world_event(event)
         after = world.digest()
-        if after != staged.digest():
+        if after != expected_after:
             msg = "exogenous inputs applied differently to the live world than to its clone."
             raise ConfigurationError(msg)
         self._exogenous_inputs.append(

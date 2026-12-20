@@ -31,14 +31,6 @@ def test_population_does_not_import_the_plugin_module() -> None:
     assert not any("host_parasite" in n for n in names), sorted(n for n in names if "host_parasite" in n)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "codontrace/__init__ -> genesis/__init__ -> replay_integrity resolves its class "
-        "registry eagerly (replay_integrity.py:1926) and imports campaign modules that use "
-        "the plugin. That is removed when the campaign modules move out of the core."
-    ),
-)
 def test_importing_population_does_not_load_the_plugin() -> None:
     code = (
         "import sys; import codontrace.genesis.population as p; "

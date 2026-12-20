@@ -42,7 +42,8 @@ from __future__ import annotations
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from importlib.metadata import entry_points
+from importlib.metadata import EntryPoint
+from importlib.metadata import entry_points as installed_entry_points
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
@@ -174,11 +175,61 @@ def register_life_plugin(plugin: LifePlugin, *, replace: bool = False) -> None:
     _REGISTRY[plugin.name] = plugin
 
 
+@dataclass(frozen=True)
+class _CheckoutEntry:
+    """An uninstalled project declaration restricted to this package's files."""
+
+    name: str
+    value: str
+
+    def load(self) -> object:
+        return EntryPoint(name=self.name, value=self.value, group=ENTRY_POINT_GROUP).load()
+
+
+def entry_points(*, group: str) -> Sequence[EntryPoint | _CheckoutEntry]:
+    """Recognize the bundled declaration when running from a raw src checkout."""
+    from importlib.util import find_spec
+
+    installed = list(installed_entry_points(group=group))
+    if group != ENTRY_POINT_GROUP or any(ep.name in RESERVED_PLUGIN_NAMES for ep in installed):
+        return installed
+    project = _PACKAGE_ROOT.parent.parent / "pyproject.toml"
+    if _PACKAGE_ROOT.parent.name != "src" or not project.is_file():
+        return installed
+    import tomllib
+
+    metadata = tomllib.loads(project.read_text(encoding="utf-8")).get("project", {})
+    if metadata.get("name") != CODONTRACE_DISTRIBUTION:
+        return installed
+    declared = metadata.get("entry-points", {}).get(group, {})
+    entries: list[EntryPoint | _CheckoutEntry] = [*installed]
+    for name in sorted(RESERVED_PLUGIN_NAMES.intersection(declared)):
+        target = declared[name]
+        module, _, attribute = target.partition(":")
+        if not module.startswith("codontrace.genesis.") or not attribute.isidentifier():
+            raise ConfigurationError("invalid checkout life plugin declaration")
+        try:
+            spec = find_spec(module)
+        except ImportError:
+            # Optional module unavailable. Import errors inside load() propagate.
+            continue
+        if spec is None:
+            continue
+        if not spec.origin or not Path(spec.origin).resolve().is_relative_to(_PACKAGE_ROOT):
+            raise ConfigurationError("checkout life plugin outside package")
+        entries.append(_CheckoutEntry(name, target))
+    return entries
+
+
 def _entry_point_candidate(name: str) -> object | None:
     matches = [ep for ep in entry_points(group=ENTRY_POINT_GROUP) if ep.name == name]
     if not matches:
         return None
-    providers = sorted({getattr(getattr(ep, "dist", None), "name", None) or "<unknown>" for ep in matches})
+    providers = sorted({
+        CODONTRACE_DISTRIBUTION if isinstance(ep, _CheckoutEntry)
+        else getattr(getattr(ep, "dist", None), "name", None) or "<unknown>"
+        for ep in matches
+    })
     if len(matches) > 1:
         targets = sorted(ep.value for ep in matches)
         if len(set(targets)) > 1 or len(providers) > 1:

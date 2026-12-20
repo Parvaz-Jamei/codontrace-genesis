@@ -868,6 +868,30 @@ def _source_files(base: Path, excluded_dirs: set[str]) -> list[Path]:
     return sorted(files, key=lambda path: path.as_posix())
 
 
+def _digest_candidates(base: Path, excluded_dirs: set[str], *, explicit_root: bool) -> list[Path]:
+    """Hash the declared source trees. Cache directories and vanished paths are skipped."""
+
+    if explicit_root or (base.name == "codontrace" and (base / "__init__.py").exists()):
+        return _source_files(base, excluded_dirs)
+    trees = ("codontrace", "docs") if base.name == "src" else ("src/codontrace", "docs")
+    files: list[Path] = []
+    for name in ("pyproject.toml", "README.md", "GENESIS_COMPATIBILITY_MATRIX.md"):
+        path = base / name
+        try:
+            if path.is_file():
+                files.append(path)
+        except FileNotFoundError:
+            continue
+    for tree in trees:
+        directory = base / tree
+        try:
+            if directory.is_dir() and not directory.is_symlink() and not directory.parent.is_symlink():
+                files.extend(_source_files(directory, excluded_dirs))
+        except FileNotFoundError:
+            continue
+    return sorted(files, key=lambda path: path.as_posix())
+
+
 def compute_source_digest(root: str | None = None, *, force_refresh: bool = False) -> str:
     """Compute a canonical source digest when git commit metadata is unavailable."""
 
@@ -896,7 +920,7 @@ def compute_source_digest(root: str | None = None, *, force_refresh: bool = Fals
     }
     excluded_suffixes = {".pyc", ".pyo"}
     records: list[dict[str, JsonValue]] = []
-    for path in _source_files(base, excluded_dirs):
+    for path in _digest_candidates(base, excluded_dirs, explicit_root=explicit_root):
         if not path.is_file():
             continue
         if any(part in excluded_dirs for part in path.parts):

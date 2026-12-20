@@ -62,6 +62,12 @@ class SwarmEngineLink:
         fusion = self.coordinator.fuse(self.quantity, self.unit, now_ms=now)
         mapping = self._mapping or {'mapped': False, 'before': self.engine.runner.world.digest(),
                                     'after': self.engine.runner.world.digest()}
+        # For journaled placements the mapper queues an event. The post-input
+        # digest exists only after the engine has committed the input batch.
+        if mapping["mapped"]:
+            records = getattr(self.engine, "exogenous_inputs", ())
+            if records and records[-1].generation_index == generation_index - 1:
+                mapping["after"] = records[-1].world_digest_after
         running = self.coordinator.snapshot(now_ms=now)['state']['status'] == 'running'
         commands = self.coordinator.plan(self.quantity, self.unit, now_ms=now,
                                          budget=self.request_budget) if self.request_budget and running else []

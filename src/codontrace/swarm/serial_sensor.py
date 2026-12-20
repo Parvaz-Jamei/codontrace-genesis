@@ -26,13 +26,27 @@ class _SensorResourceProvider:
         self.cell = cell
         self.previous = previous
         self.pending: float | None = None
+        self.prior_digest: str | None = None
+
+    def verify_staged_inputs(self, *, generation_index: int, tick_index: int, world_digest_after: str) -> None:
+        # A recorded prefix has its own postcondition before the live ADC event.
+        verify = getattr(self.previous, "verify_staged_inputs", None)
+        if self.prior_digest is not None and callable(verify):
+            verify(generation_index=generation_index, tick_index=tick_index, world_digest_after=self.prior_digest)
 
     def __call__(self, *, generation_index: int, world_view: Any) -> list[WorldEvent]:
         events: list[WorldEvent] = []
         if self.previous is not None:
-            events.extend(self.previous(generation_index=generation_index, world_view=world_view))
+            events.extend(self.previous(generation_index=generation_index, world_view=world_view.clone()))
+        self.prior_digest = None
+        if events:
+            for event in events:
+                world_view.apply_world_event(event)
+            self.prior_digest = world_view.digest()
         if self.pending is None:
             return events
+        if world_view.is_wall(self.cell) or world_view.get_custom_cell(self.cell) is not None:
+            raise ValueError("resource mapping blocked by preceding inputs")
         amount, self.pending = self.pending, None
         before = world_view.resource_amount(self.cell)
         events.append(WorldEvent(
@@ -56,6 +70,14 @@ def stream(engine: Any, port: Any, journal: Path, *, count: int,
     """The host timestamps requests. Reject stale, duplicate or wrong-session replies."""
     if type(count) is not int or count < 1 or count > engine.spec.tick_count:
         raise ValueError("invalid generation count")
+    if resource_cell is not None and (
+        not isinstance(resource_cell, tuple) or len(resource_cell) != 2
+        or any(type(coord) is not int for coord in resource_cell)
+        or not engine.runner.world.in_bounds(resource_cell)
+        or engine.runner.world.is_wall(resource_cell)
+        or engine.runner.world.get_custom_cell(resource_cell) is not None
+    ):
+        raise ValueError("invalid resource mapping cell")
     if journal.exists():
         raise FileExistsError(journal)
     hub = SwarmCoordinator("genesis", journal=journal)
@@ -107,6 +129,7 @@ def stream(engine: Any, port: Any, journal: Path, *, count: int,
             link.run_ticks(1)
     finally:
         engine.generation_boundary_observers.remove(link)
+        link.engine = None
         if provider is not None:
             engine.generation_input_provider = previous_provider
     return link

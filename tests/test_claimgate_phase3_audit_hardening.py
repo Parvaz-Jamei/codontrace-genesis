@@ -23,7 +23,7 @@ Post-run analysis:
   t-test power, minimum detectable effect and sample size, and for two
   proportions with swapped inputs; directional behaviour when the effect has
   the opposite sign; agreement with the auditor's declared power analysis for
-  ``alternative="less"``; a level-5 cap at level 4 for contrasted arms with
+  ``alternative="less"``; a cap below replicated effect for contrasted arms with
   fewer rows than seeds; and a level-1 cap for v2 bundles that omit
   ``decision_rule_passed`` while v1 bundles without it keep their grade.
 """
@@ -134,21 +134,20 @@ def test_auditor_accepts_declared_less_alternative():
     assert "min_detectable_effect=-" in less_note[0]
 
 
-def test_incomplete_seed_rows_cannot_reach_level_5():
+def test_incomplete_seed_rows_cannot_claim_replication():
     complete = _complete_level5_payload()
     assert audit_bundle(complete).achieved_level == 5
     incomplete = deepcopy(complete)
     for outcome in incomplete["outcomes"]:
         outcome["values_by_arm"] = {k: v[:3] for k, v in outcome["values_by_arm"].items()}
     report = audit_bundle(incomplete)
-    assert report.achieved_level == 4
-    assert report.missing_for_next == ("complete_seed_rows",)
-    assert "incomplete_seed_rows_cap_level_4" in report.warnings
+    assert report.achieved_level < 4
+    assert "incomplete_seed_rows_on_contrasted_arm" in report.warnings
     one_arm_short = deepcopy(complete)
     arm = next(iter(one_arm_short["outcomes"][0]["values_by_arm"]))
     rows = one_arm_short["outcomes"][0]["values_by_arm"]
     rows[arm] = rows[arm][:-1]
-    assert audit_bundle(one_arm_short).achieved_level == 4
+    assert audit_bundle(one_arm_short).achieved_level < 4
 
 
 def test_v2_bundle_without_decision_verdict_is_capped_at_level_1():

@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Literal
 
 from codontrace._types import JsonValue
+from codontrace._version import __version__
 from codontrace.errors import ConfigurationError
 from codontrace.genesis.canonical import canonical_digest, is_real_evidence_digest
 from codontrace.genesis.engine import GenesisEngine, GenesisExperimentSpec
@@ -46,7 +47,7 @@ PRODUCT_NAME = "CodonTrace Genesis"
 CLAIM_CEILING = "runtime_observation"
 INTERVENTION_CLAIM = "intervention_supported"
 EXPERIMENT_ID = "hard_experiment_03_task_switch_dol"
-SCHEMA_VERSION = "hard_experiment_03_v1"
+SCHEMA_VERSION = "hard_experiment_03_v2"
 PREREG_RELATIVE_PATH = "docs/HARD_EXPERIMENT_03_PREREG.md"
 PRIMARY_OUTCOME = "d_sym"
 
@@ -486,7 +487,7 @@ class HardExperiment03Campaign:
             "agi": False,
             "tokyo_type1_passed": False,
             "modes_passed": False,
-            "software": {"name": PRODUCT_NAME, "version": "0.3.0b9"},
+            "software": {"name": PRODUCT_NAME, "version": __version__},
         }
 
     def to_dict(self) -> dict[str, JsonValue]:
@@ -506,7 +507,7 @@ def _result_digest(result: object) -> str:
 
 def _mean_terminal_runtime_atp(result: object) -> float | None:
     values: list[float] = []
-    for tick in tuple(getattr(result, "ticks", ()) or ()):
+    for tick in tuple(getattr(result, "ticks", ()) or ())[-1:]:
         generation = getattr(tick, "generation_result", None)
         if generation is None:
             continue
@@ -527,20 +528,31 @@ def _extract_task_samples(
         generation = getattr(tick, "generation_result", None)
         if generation is None:
             continue
-        for record in getattr(generation, "task_switch_cost_records", ()) or ():
-            samples.append((str(record.organism_id), str(record.to_task)))
-            samples.append((str(record.organism_id), str(record.from_task)))
+        # A switch is derived from actions. Its accounting record is not an action.
         for trace in getattr(generation, "traces", ()) or ():
             for event in getattr(trace, "events", ()) or ():
                 action = str(getattr(event, "action", "") or "")
                 task = config.classify_task(action)
                 if task is None:
                     continue
-                agent = getattr(event, "agent_id", None) or getattr(event, "organism_id", None)
+                agent = getattr(event, "agent_id", None)
+                if agent is None:
+                    agent = getattr(event, "organism_id", None)
                 if agent is None:
                     continue
                 samples.append((str(agent), task))
     return tuple(samples)
+
+
+def _behavioral_switches(samples: Sequence[tuple[str, str]]) -> int:
+    """Count consecutive classified tasks per organism, including tick boundaries."""
+    previous: dict[str, str] = {}
+    count = 0
+    for agent, task in samples:
+        if agent in previous and previous[agent] != task:
+            count += 1
+        previous[agent] = task
+    return count
 
 
 def _extract_switch_stats(result: object) -> tuple[int, float]:
@@ -565,37 +577,41 @@ def _solo_scores_for_isolation(
     """Re-run each survivor alone; secondary IsolationAssay input only."""
 
     scores: dict[str, float] = {}
-    genomes: list[tuple[str, object]] = []
-    for tick in tuple(getattr(group_result, "ticks", ()) or ()):
-        generation = getattr(tick, "generation_result", None)
-        if generation is None:
-            continue
-        population = getattr(generation, "population", None)
-        organisms = getattr(population, "organisms", ()) or ()
-        for organism in organisms:
-            oid = str(getattr(organism, "id", "") or getattr(organism, "organism_id", ""))
-            genome = getattr(organism, "genome_bits", None) or getattr(organism, "genome", None)
-            if oid and genome is not None:
-                genomes.append((oid, genome))
-    # Deduplicate by id keeping last observed genome.
-    by_id = {oid: genome for oid, genome in genomes}
-    for index, (oid, _genome) in enumerate(sorted(by_id.items())):
+    ticks = tuple(getattr(group_result, "ticks", ()) or ())
+    if not ticks:
+        return scores
+    generation = getattr(ticks[-1], "generation_result", None)
+    population = getattr(generation, "population", None)
+    by_id: dict[str, str] = {}
+    for organism in getattr(population, "organisms", ()) or ():
+        oid = str(organism.id)
+        bits = getattr(organism, "genome_bits", None) or organism.genome.to_compact()
+        if not oid or not isinstance(bits, str) or not bits or oid in by_id:
+            raise ConfigurationError("Invalid HE03 survivor identity or genome.")
+        by_id[oid] = bits
+    for index, (oid, genome) in enumerate(sorted(by_id.items())):
         solo_spec = build_hard_experiment_03_spec(
             seed=seed + 17 + index,
             arm="isolation_probe",
             tick_count=max(1, int(tick_count)),
             population=1,
         )
+        solo_spec = replace(
+            solo_spec,
+            genome_bits=(genome,),
+            metadata={**solo_spec.metadata, "dual_task_genome": genome, "isolation_source": oid},
+        )
         solo_result = GenesisEngine.from_spec(solo_spec).run_ticks()
         mean_atp = _mean_terminal_runtime_atp(solo_result)
-        scores[oid] = 0.0 if mean_atp is None else float(mean_atp)
+        if mean_atp is not None:
+            scores[oid] = mean_atp
     return scores
 
 
 def _group_scores(result: object) -> dict[str, float]:
     scores: dict[str, float] = {}
     counts: dict[str, int] = {}
-    for tick in tuple(getattr(result, "ticks", ()) or ()):
+    for tick in tuple(getattr(result, "ticks", ()) or ())[-1:]:
         generation = getattr(tick, "generation_result", None)
         if generation is None:
             continue
@@ -625,7 +641,8 @@ def _run_arm(
     config = _task_switch_for_arm(arm)
     samples = _extract_task_samples(result, config)
     nmi = gorelick_nmi(samples)
-    n_switches, realized = _extract_switch_stats(result)
+    cost_records, realized = _extract_switch_stats(result)
+    n_switches = _behavioral_switches(samples)
     failures: list[str] = []
     isolation_drop: float | None = None
     if arm == "isolation_probe":
@@ -633,13 +650,19 @@ def _run_arm(
         solo_scores = _solo_scores_for_isolation(
             seed=seed, tick_count=tick_count, group_result=result
         )
-        assay: IsolationAssayResult = run_isolation_assay(
-            group_scores=group_scores,
-            solo_scores=solo_scores,
-            config=IsolationAssayConfig(enabled=True),
-        )
-        isolation_drop = assay.mean_isolation_drop
-    if config.enabled and config.switch_cost_atp > 0.0 and n_switches == 0:
+        # Never let the general helper zero-fill missing terminal scores.
+        if group_scores and group_scores.keys() == solo_scores.keys():
+            assay: IsolationAssayResult = run_isolation_assay(
+                group_scores=group_scores,
+                solo_scores=solo_scores,
+                config=IsolationAssayConfig(enabled=True),
+            )
+            isolation_drop = assay.mean_isolation_drop
+        else:
+            failures.append("isolation_secondary_missing_pairs")
+    if config.enabled and cost_records != n_switches:
+        failures.append("assay_failed_switch_trace_mismatch")
+    if config.enabled and config.switch_cost_atp > 0.0 and (not n_switches or realized <= 0):
         failures.append("assay_failed_switch_cost_not_realized")
     if nmi.matrix_degenerate:
         failures.append("assay_failed_matrix_degenerate")
@@ -692,9 +715,8 @@ def _manipulation_failures(
     for seed_record in seed_records:
         zero_realized.append(seed_record.cost_0.switch_cost_realized)
         high_realized.append(seed_record.cost_high.switch_cost_realized)
-        failures.extend(seed_record.cost_0.assay_failures)
-        failures.extend(seed_record.cost_moderate.assay_failures)
-        failures.extend(seed_record.cost_high.assay_failures)
+        for record in seed_record.arm_map().values():
+            failures.extend(reason for reason in record.assay_failures if reason.startswith("assay_failed_"))
     if high_switches > 0 and high_realized and zero_realized:
         if max(high_realized) <= min(zero_realized) + 1e-12:
             failures.append("assay_failed_cost_0_equals_cost_high_realized")
@@ -829,7 +851,7 @@ def _build_paired_contrast(
         and ci_high is not None
         and mean_delta is not None
         and mean_delta > 0.0
-        and not (ci_low <= 0.0 <= ci_high)
+        and ci_low > 0.0 and ci_high >= ci_low
     ):
         claim_downgraded = False
     return HardExperiment03PairedContrast(
@@ -931,6 +953,8 @@ def run_hard_experiment_03(
     tick_count: int | None = None,
     population: int | None = None,
 ) -> HardExperiment03Campaign:
+    if any(v is not None and (type(v) is not int or v < 1) for v in (tick_count, population)):
+        raise ConfigurationError("tick_count and population must be positive integers.")
     if scale not in {"smoke", "pilot", "research"}:
         raise ConfigurationError("scale must be smoke|pilot|research.")
     if scale == "pilot":
@@ -945,6 +969,9 @@ def run_hard_experiment_03(
         seed_tuple = tuple(seeds) if seeds is not None else default_smoke_seeds()
         resolved_ticks = SMOKE_TICK_COUNT if tick_count is None else int(tick_count)
         resolved_pop = SMOKE_POPULATION if population is None else int(population)
+
+    if not seed_tuple or any(type(seed) is not int for seed in seed_tuple) or len(set(seed_tuple)) != len(seed_tuple):
+        raise ConfigurationError("Each experimental unit needs a unique integer seed.")
 
     seed_records: list[HardExperiment03SeedRecord] = []
     for seed in seed_tuple:

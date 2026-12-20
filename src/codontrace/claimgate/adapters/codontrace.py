@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from codontrace.claimgate.adapters._campaign_rows import campaign_seeds, measurement, summary_errors
 from codontrace.claimgate.adapters.he01_arm_roles import ARM_ROLES, canonical_role
 from codontrace.claimgate.schema import (
     ClaimgateArm,
@@ -89,13 +90,6 @@ def _software(data: Mapping[str, Any]) -> ClaimgateSoftware:
     return ClaimgateSoftware(name=PRODUCT_NAME, version=version, commit=commit)
 
 
-def _seeds(data: Mapping[str, Any]) -> tuple[int, ...]:
-    raw = data.get("seeds")
-    if not isinstance(raw, list):
-        raise ConfigurationError("campaign.seeds must be a list.")
-    return tuple(int(item) for item in raw)
-
-
 def _arms(data: Mapping[str, Any], seed_count: int) -> tuple[ClaimgateArm, ...]:
     arms: list[ClaimgateArm] = []
     interventions = data.get("interventions")
@@ -157,10 +151,10 @@ def _outcomes(data: Mapping[str, Any]) -> tuple[ClaimgateOutcome, ...]:
                 continue
             value = arm.get("terminal_mean_fitness")
             if isinstance(value, (int, float)) and not isinstance(value, bool):
-                fitness[name].append(float(value))
+                fitness[name].append(measurement(value))
             adopted = arm.get("capsule_adoptions")
             if isinstance(adopted, (int, float)) and not isinstance(adopted, bool):
-                adoptions[name].append(float(adopted))
+                adoptions[name].append(measurement(adopted))
     return (
         ClaimgateOutcome(
             metric=_primary_metric_name(data),
@@ -198,10 +192,10 @@ def _comparisons(data: Mapping[str, Any]) -> tuple[ClaimgateComparison, ...]:
             ClaimgateComparison(
                 a=treatment,
                 b=baseline,
-                effect_size=None if effect is None else float(effect),
-                ci_low=None if item.get("ci_low") is None else float(item["ci_low"]),
-                ci_high=None if item.get("ci_high") is None else float(item["ci_high"]),
-                p=None if p_value is None else float(p_value),
+                effect_size=None if effect is None else measurement(effect),
+                ci_low=None if item.get("ci_low") is None else measurement(item["ci_low"]),
+                ci_high=None if item.get("ci_high") is None else measurement(item["ci_high"]),
+                p=None if p_value is None else measurement(p_value),
                 test="paired_sign_flip_bca",
                 correction=correction,
             )
@@ -303,28 +297,22 @@ def bundle_from_hard_experiment_01(
         if not source.is_file():
             source = committed_results_v2_path()
     data, path = _campaign_mapping(source)
-    seeds = _seeds(data)
+    seeds = campaign_seeds(data)
     config = data.get("protocol_digest") or data.get("digest")
     if not isinstance(config, str) or not is_real_evidence_digest(config):
         raise ConfigurationError("campaign is missing a real config/protocol digest.")
     prereg = data.get("prereg_digest")
     outcomes = _outcomes(data)
     primary_metric = _primary_metric_name(data)
-    fitness_means: list[float] = []
-    for outcome in outcomes:
-        if outcome.metric != primary_metric:
-            continue
-        for values in outcome.values_by_arm.values():
-            if values:
-                fitness_means.append(sum(values) / len(values))
-    means_identical = len(fitness_means) >= 2 and all(
-        item == fitness_means[0] for item in fitness_means
-    )
     manipulation_failures = _assay_failure_codes(data)
-    assay_invalid = means_identical or bool(manipulation_failures)
+    assay_invalid = bool(data.get("assay_failed") or data.get("assay_invalid") or manipulation_failures)
+    # Historical HE01 v2 was adjudicated invalid (CLAIMS.md), not a generic null rule.
+    if data.get("digest") == "2ba450ef1f2eb80f6860b865d91a15c52f506cad6e80811b6be1307ff2e158ae":
+        assay_invalid = True
     extra: dict[str, Any] = {
         "adapter": "codontrace_hard_experiment_01",
         "experiment_id": data.get("experiment_id"),
+        "campaign_schema": data.get("schema_version"),
         "claim_ceiling": data.get("claim_ceiling"),
         "primary_outcome": primary_metric,
         "assay_failed": data.get("assay_failed"),
@@ -340,6 +328,9 @@ def bundle_from_hard_experiment_01(
         "full_mabe2_support": False,
     }
     comparisons = _comparisons(data)
+    issues = summary_errors(data)
+    if issues:
+        extra["campaign_summary_errors"] = issues
     raw_ps = _raw_p_values(data)
     if raw_ps is not None and len(raw_ps) == len(comparisons):
         extra["raw_p_values"] = raw_ps

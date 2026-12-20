@@ -2,16 +2,16 @@
 
 Rules are CLAIMS.md §5 + §8. Forbidden aliases are never loosened.
 Measurement neighbors (MODES, the Tokyo Type 1 procedure, ASME V&V 40)
-do not grant a claim pass. Bitwise-identical outcomes across arms are
-``assay_invalid`` (manipulation not realized), not a scientific null.
+do not grant a claim pass. Manipulation failure requires
+independent evidence. Equal outcomes alone do not establish it.
 """
 
 from __future__ import annotations
 
 import math
-import struct
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from statistics import mean, stdev
 from typing import Any
 
 from codontrace._types import JsonValue
@@ -20,6 +20,7 @@ from codontrace.claimgate.ladder import (
     public_level_name,
     require_public_level,
 )
+from codontrace.claimgate.paired_replay import replay_family
 from codontrace.claimgate.power import minimum_detectable_effect, power_t_test
 from codontrace.claimgate.schema import (
     SCHEMA_VERSION_V2,
@@ -352,41 +353,59 @@ def _has_consistent_difference(bundle: ClaimgateBundle) -> bool:
     return any(_comparison_has_difference(item) for item in bundle.comparisons)
 
 
-def _floats_bitwise_identical(values: list[float]) -> bool:
-    if len(values) < 2:
-        return False
-    first = struct.pack("<d", values[0])
-    return all(struct.pack("<d", item) == first for item in values)
-
-
-def _primary_arm_means_bitwise_identical(bundle: ClaimgateBundle) -> bool:
-    """True when the primary metric's arm-level means are bitwise identical."""
-
-    if not bundle.outcomes:
-        return False
-    preferred = next(
-        (
-            outcome
-            for outcome in bundle.outcomes
-            if outcome.metric
-            in {"terminal_mean_fitness", "fitness", "receiver_mean_terminal_runtime_atp"}
-        ),
-        None,
-    )
-    outcome = preferred or bundle.outcomes[0]
-    means: list[float] = []
-    for values in outcome.values_by_arm.values():
-        if not values:
-            continue
-        means.append(sum(values) / len(values))
-    return _floats_bitwise_identical(means)
-
-
 def _assay_invalid(bundle: ClaimgateBundle) -> bool:
-    extra = bundle.extra or {}
-    if extra.get("assay_invalid") is True:
-        return True
-    return _primary_arm_means_bitwise_identical(bundle)
+    # Outcome equality alone cannot establish failure of a manipulation.
+    return (bundle.extra or {}).get("assay_invalid") is True
+
+
+def _comparison_errors(bundle: ClaimgateBundle) -> list[str]:
+    """Check additive paired contrasts. Legacy bundles have positional pairs only."""
+    errors: set[str] = set()
+    metric = (bundle.extra or {}).get("primary_outcome")
+    arms = {arm.name for arm in bundle.arms}
+    for item in bundle.comparisons:
+        if item.a == item.b or not {item.a, item.b} <= arms:
+            errors.add("invalid_contrast_arms")
+            continue
+        if item.test.lower() not in {"paired", "paired_t", "paired_t_test", "sign_flip", "paired_sign_flip_bca"}:
+            continue
+        matches = [
+            out for out in bundle.outcomes
+            if (metric is None or out.metric == metric)
+            and item.a in out.values_by_arm and item.b in out.values_by_arm
+        ]
+        if len(matches) != 1:
+            errors.add("missing_or_ambiguous_primary_outcome")
+            continue
+        values = matches[0].values_by_arm
+        left, right = values[item.a], values[item.b]
+        if len(left) != len(bundle.seeds) or len(right) != len(bundle.seeds) or not left:
+            errors.add("unpaired_primary_rows")
+            continue
+        deltas = [a - b for a, b in zip(left, right, strict=True)]
+        if not all(math.isfinite(x) for x in deltas):
+            errors.add("nonfinite_paired_delta")
+            continue
+        delta = mean(deltas)
+        effect = item.effect_size
+        lo, hi = item.ci_low, item.ci_high
+        if (lo is None) != (hi is None) or (lo is not None and hi is not None and lo > hi):
+            errors.add("invalid_paired_interval")
+        if effect is None or effect == 0:
+            continue
+        if delta == 0 or (effect > 0) != (delta > 0):
+            errors.add("effect_direction_disagrees_with_rows")
+        if lo is not None and hi is not None and ((hi < 0 < effect) or (effect < 0 < lo)):
+            errors.add("interval_direction_disagrees_with_effect")
+        # This adapter convention reports standardized dz but CI in original units.
+        if item.test.lower() == "paired_sign_flip_bca":
+            try:
+                sd = stdev(deltas) if len(deltas) > 1 else 0.0
+                if not sd or not math.isclose(effect, delta / sd, rel_tol=1e-7, abs_tol=1e-9):
+                    errors.add("paired_dz_mismatch")
+            except OverflowError:
+                errors.add("paired_dz_mismatch")
+    return sorted(errors)
 
 
 def _has_confidence_interval(bundle: ClaimgateBundle) -> bool:
@@ -771,7 +790,8 @@ def audit_bundle(bundle: Mapping[str, Any] | ClaimgateBundle) -> ClaimAuditRepor
                 level = 1
                 missing = tuple(sorted({*missing, "multiplicity_family_complete"}))
 
-    if m >= 2 and _jr5_registered_family_verified(parsed):
+    registered_family = m >= 2 and _jr5_registered_family_verified(parsed)
+    if registered_family:
         # Display comparisons of a verified JR5 projection; the registered
         # family adjustment is recomputed by the JR5 verdict itself.
         warnings.append("multiplicity_registered_verdict_family")
@@ -849,10 +869,31 @@ def audit_bundle(bundle: Mapping[str, Any] | ClaimgateBundle) -> ClaimAuditRepor
             elif level == 1:
                 missing = tuple(sorted({*missing, "negative_control_passed"}))
 
-    if _incomplete_seed_rows(parsed) and level >= 5:
-        level = 4
+    # JR5 lists the union of seeds across experiments. Only accept per-arm
+    # denominators after verifying the registered projection from its raw records.
+    if registered_family and "incomplete_seed_rows_on_contrasted_arm" in warnings:
+        sizes = {arm.name: arm.n for arm in parsed.arms}
+        paired = all(
+            sizes[c.a] == sizes[c.b] == len(parsed.outcomes[0].values_by_arm[c.a])
+            == len(parsed.outcomes[0].values_by_arm[c.b]) and sizes[c.a] >= LEVEL4_MIN_SEEDS
+            for c in parsed.comparisons
+        )
+        if paired:
+            warnings.remove("incomplete_seed_rows_on_contrasted_arm")
+    if "incomplete_seed_rows_on_contrasted_arm" in warnings and level >= 4:
+        level = 3
         missing = ("complete_seed_rows",)
-        warnings.append("incomplete_seed_rows_cap_level_4")
+        warnings.append("incomplete_seed_rows_cap_level_3")
+
+    # A failed manipulation has no interpretable effect direction.
+    errors = [] if _assay_invalid(parsed) else _comparison_errors(parsed)
+    if not _assay_invalid(parsed):
+        errors.extend(replay_family(parsed)["errors"])
+    if errors:
+        warnings.extend(errors)
+        if level > 1:
+            level = 1
+            missing = ("consistent_paired_evidence",)
 
     if strict_v2 and extra.get("decision_rule_passed") is None:
         # Schema v2 bundles carry the preregistered decision verdict. Dropping

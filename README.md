@@ -147,8 +147,8 @@ Claims have to pass evidence gates. See [`CLAIMS.md`](CLAIMS.md) and [`docs/WHY_
 | Field | Current status |
 |---|---|
 | Package | `codontrace` |
-| Git identity | `0.3.0b35`, the `[project].version` in `pyproject.toml`, tagged as `v0.3.0b35`. |
-| Published GitHub releases | [Release history](https://github.com/Parvaz-Jamei/codontrace-genesis/releases). Latest GitHub release: [`v0.3.0b35`](https://github.com/Parvaz-Jamei/codontrace-genesis/releases/tag/v0.3.0b35). |
+| Git identity | `0.3.0b36`, the `[project].version` in `pyproject.toml`, tagged as `v0.3.0b36`. |
+| Published GitHub releases | [Release history](https://github.com/Parvaz-Jamei/codontrace-genesis/releases). Latest GitHub release: [`v0.3.0b36`](https://github.com/Parvaz-Jamei/codontrace-genesis/releases/tag/v0.3.0b36). |
 | PyPI distribution | [Published package and version history](https://pypi.org/project/codontrace/). Local source changes require installation from this checkout to use the patched console. |
 | Python | 3.11–3.14 |
 | DOI | [`10.5281/zenodo.25433064`](https://doi.org/10.5281/zenodo.25433064), the `v0.3.0b35` software archive, not a campaign archive. Earlier archives stay put: [`10.5281/zenodo.25432890`](https://doi.org/10.5281/zenodo.25432890) is `v0.3.0b34`, and [`10.5281/zenodo.20337435`](https://doi.org/10.5281/zenodo.20337435) is `v0.3.0a2`. |
@@ -183,17 +183,17 @@ Still blocked: bare `collective_intelligence`, `intelligence`, AGI, `tokyo_type1
 
 ## Installation
 
-Python 3.11–3.14. CI smokes Ubuntu, Windows, and macOS on that range. The PyPI wheel is `codontrace==0.3.0b35`, built from the `v0.3.0b35` release. An editable install of `main` prints the git identity from `pyproject.toml`.
+Python 3.11–3.14. CI smokes Ubuntu, Windows, and macOS on that range. The PyPI wheel is `codontrace==0.3.0b36`, built from the `v0.3.0b36` release. An editable install of `main` prints the git identity from `pyproject.toml`.
 
 ```bash
-pip install codontrace==0.3.0b35
+pip install codontrace==0.3.0b36
 ```
 
 ```bash
-pip install "codontrace[research]==0.3.0b35"
-pip install "codontrace[causal]==0.3.0b35"
-pip install "codontrace[qd]==0.3.0b35"
-pip install "codontrace[swarm]==0.3.0b35"   # MQTT 5 bridge (paho-mqtt)
+pip install "codontrace[research]==0.3.0b36"
+pip install "codontrace[causal]==0.3.0b36"
+pip install "codontrace[qd]==0.3.0b36"
+pip install "codontrace[swarm]==0.3.0b36"   # MQTT 5 bridge (paho-mqtt)
 ```
 
 From source, which may be ahead of PyPI:
@@ -411,10 +411,9 @@ Cite the versioned software release. The DOI is the software archive, not a camp
 @software{codontrace_genesis_2026,
   title = {CodonTrace Genesis},
   author = {Jamei, Parvaz},
-  version = {0.3.0b35},
-  doi = {10.5281/zenodo.25433064},
+  version = {0.3.0b36},
   url = {https://github.com/Parvaz-Jamei/codontrace-genesis},
-  note = {0.3.0b35 is the git identity, the GitHub release v0.3.0b35 and the PyPI wheel 0.3.0b35. Already published tags are not recut. The DOI is the software archive, not a campaign archive.}
+  note = {0.3.0b36 is the git identity, the GitHub release v0.3.0b36 and the PyPI wheel 0.3.0b36. It does not yet have its own archive. The JOSS review archive remains 10.5281/zenodo.25433064 for v0.3.0b35. Already published tags are not recut.}
 }
 ```
 

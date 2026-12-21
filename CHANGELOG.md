@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## [0.3.0b36] — 2026-12-21
+
+Development after v0.3.0b35. This tag does not replace the JOSS review version. The paper still reviews 0.3.0b35 (Zenodo 10.5281/zenodo.25433064). This version has no archive DOI of its own yet.
+
+- Engine integrity stays fail-closed. Staged exogenous inputs are checked before they touch the live world. Resource amounts reject booleans and non-finite values. An interrupted step does not keep the previous generation result.
+- The source-digest walk skips a cache directory that disappears mid-walk. Hypothesis caches were never part of the digest.
+- A studio panel can run six foraging arms. Learned policy write-back is at most four bits and is not written into the general genome. No claim is promoted.
+- Persian documentation is now English. The paper was not part of that translation. Document hashes were refreshed to the translated prose. The ILW design digest is unchanged.
+- No physical ESP32 experiment ran. This release does not prove the Red Queen or collective intelligence.
+
 ## [0.3.0b35] — 2026-12-20
 
 Paper-only cut. Does not recut `0.3.0b4` through `0.3.0b34`.

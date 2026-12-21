@@ -323,6 +323,7 @@ def _can_serve_app_shell(url_path: str) -> bool:
 
 
 RUN_MUTATING_PATHS = frozenset({
+    "/api/studio",
     "/api/runs/launch",
     "/api/runs/action",  # pause / resume / stop / restart / delete
     "/api/scripts/upload",
@@ -688,6 +689,15 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         if _is_run_mutating_path(path):
             if not self._authorize_inference():
                 return
+
+        if path == "/api/studio":
+            from codontrace.console.studio_jobs import request
+
+            status, response = request(body_json)
+            self._send(status, "application/json; charset=utf-8",
+                       json.dumps(response, allow_nan=False).encode("utf-8"),
+                       include_body=True, cache="no-store")
+            return
 
         if path in ("/api/chat/abort", "/api/chat/cancel"):
             req_id = str(body_json.get("request_id") or body_json.get("requestId") or "").strip()

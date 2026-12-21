@@ -331,12 +331,19 @@ def simulate_power(
     Each study gets its own ``RNGManager`` stream (``fork``), so results are
     reproducible and studies are independent.
     """
-    if n_sim < 1:
+    if type(confidence) not in (int, float) or not 0 < confidence < 1:
+        raise ConfigurationError("confidence must be in (0, 1)")
+    if type(n_sim) is not int or n_sim < 1:
         raise ConfigurationError("n_sim must be positive")
     root = RNGManager(seed=seed, namespace="claimgate/power")
-    hits = sum(1 for i in range(n_sim) if trial(root.fork(f"study/{i}")))
+    hits = 0
+    for i in range(n_sim):
+        rejected = trial(root.fork(f"study/{i}"))
+        if type(rejected) is not bool:
+            raise ConfigurationError("trial must return a boolean decision")
+        hits += int(rejected)
     p = hits / n_sim
-    z = _N.inv_cdf(0.5 + confidence / 2.0)
+    z = -_N.inv_cdf((1.0 - confidence) / 2.0)
     den = 1.0 + z * z / n_sim
     centre = (p + z * z / (2 * n_sim)) / den
     half = z * math.sqrt(p * (1 - p) / n_sim + z * z / (4 * n_sim * n_sim)) / den

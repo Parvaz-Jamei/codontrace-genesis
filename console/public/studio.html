@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>کارگاه آزمایش | CodonTrace Genesis</title>
+  <style>
+    @font-face {
+      font-family: V;
+      src: url(/assets/vazirmatn-arabic-400-normal-DMZFCm7K.woff2);
+    }
+    @font-face {
+      font-family: V;
+      font-weight: 600;
+      src: url(/assets/vazirmatn-arabic-600-normal-CPKvAnd1.woff2);
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f2f5f3;
+      color: #14352f;
+      font:
+        16px/1.85 V,
+        Tahoma,
+        sans-serif;
+    }
+    main,
+    nav {
+      max-width: 1120px;
+      padding: 0 20px;
+      margin: auto;
+    }
+    header {
+      background: #102e2a;
+      color: white;
+    }
+    nav,
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    nav {
+      padding-block: 15px;
+    }
+    nav a {
+      color: white;
+    }
+    nav b {
+      font: 600 16px system-ui;
+      letter-spacing: 1px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 30px;
+    }
+    h2 {
+      font-size: 21px;
+    }
+    h3 {
+      font-size: 17px;
+    }
+    p,
+    small,
+    summary {
+      color: #49645f;
+    }
+    button,
+    a,
+    input,
+    select {
+      font: inherit;
+    }
+    button,
+    .pick {
+      cursor: pointer;
+      border: 1px solid #b6ccc5;
+      background: white;
+      color: #17584c;
+      padding: 6px 14px;
+      border-radius: 9px;
+      font-weight: 600;
+    }
+    button:hover,
+    .pick:hover {
+      background: #e2f6ec;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    input,
+    select {
+      min-width: 0;
+      width: 100%;
+      margin-top: 4px;
+      padding: 8px 10px;
+      border: 1px solid #afc7c0;
+      border-radius: 8px;
+      background: #fff;
+      color: #102e2a;
+    }
+    input[type="number"] {
+      direction: ltr;
+    }
+    input:invalid {
+      border-color: #b45e47;
+    }
+    label {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    label small {
+      display: block;
+      font-weight: 400;
+      font-size: 13px;
+    }
+    fieldset {
+      border: 0;
+      min-width: 0;
+      padding: 0;
+      margin: 0;
+    }
+    .hero {
+      padding-block: 27px 14px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 295px;
+      gap: 18px;
+      align-items: start;
+    }
+    .card {
+      background: white;
+      border: 1px solid #d6e0da;
+      border-radius: 17px;
+      margin-bottom: 15px;
+      padding: 20px;
+      box-shadow: 0 4px 10px #123e2d04;
+    }
+    .cols {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+      gap: 12px;
+    }
+    .card > *,
+    details > *,
+    .arm > * {
+      margin-bottom: 10px;
+    }
+    .arm {
+      padding: 14px 0;
+      border-top: 2px solid #e6eeea;
+    }
+    .arm > .row > label {
+      flex: 1;
+      min-width: 140px;
+    }
+    .arm .cols {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .event {
+      padding: 12px;
+      background: #f0f7f4;
+      border-radius: 12px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+      gap: 8px;
+      align-items: end;
+    }
+    summary {
+      cursor: pointer;
+    }
+    aside {
+      position: sticky;
+      top: 14px;
+    }
+    .primary {
+      background: #04634f;
+      color: white;
+      width: 100%;
+      padding: 11px;
+      border: 0;
+    }
+    .primary:hover {
+      background: #154f45;
+    }
+    .warn {
+      color: #78440d;
+      background: #fff5da;
+      padding: 9px;
+      border-radius: 9px;
+      font-size: 14px;
+    }
+    .error {
+      color: #9e281d;
+      overflow-wrap: anywhere;
+    }
+    #notice {
+      white-space: pre-line;
+    }
+    .n {
+      background: #ccf0df;
+      font: 600 15px system-ui;
+      padding: 5px 10px;
+      border-radius: 8px;
+      margin-left: 6px;
+    }
+    progress {
+      width: 100%;
+      accent-color: #03604d;
+    }
+    details {
+      margin-top: 10px;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      white-space: nowrap;
+    }
+    th,
+    td {
+      text-align: right;
+      border-bottom: 1px solid #d4e5e0;
+      padding: 10px;
+    }
+    th {
+      background: #edfaf4;
+    }
+    .scroll {
+      overflow: auto;
+    }
+    #result {
+      scroll-margin: 20px;
+    }
+    #chart {
+      width: 100%;
+      min-width: 470px;
+    }
+    #legend {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    code {
+      overflow-wrap: anywhere;
+      direction: ltr;
+      display: block;
+      font-size: 12px;
+    }
+    button:focus-visible,
+    input:focus-visible,
+    a:focus-visible,
+    select:focus-visible,
+    summary:focus-visible {
+      outline: 3px solid #c97a1c;
+    }
+    button.danger {
+      color: #983325;
+    }
+    footer {
+      margin: 20px auto 50px;
+      color: #49645f;
+      font-size: 14px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 850px) {
+      .grid {
+        display: block;
+      }
+      aside {
+        position: static;
+      }
+      main {
+        padding: 0 12px;
+      }
+      .card {
+        padding: 14px;
+      }
+      .arm .cols,
+      .event {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      h1 {
+        font-size: 25px;
+      }
+      nav {
+        font-size: 14px;
+      }
+      .cols {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+  <header>
+    <nav>
+      <b dir="ltr">◈ CODONTRACE <span style="color: #90dfbf">GENESIS</span></b
+      ><a href="/">بازگشت به کنسول</a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero row">
+      <div>
+        <h1>کارگاه طراحی آزمایش</h1>
+        <p>
+          سؤال خودت را بنویس، شرایط را تغییر بده و نتیجه را در موتور اجرا کن.
+        </p>
+      </div>
+      <div class="row">
+        <button id="blank">طرح تازه</button
+        ><button id="example">نمونهٔ مقایسه</button
+        ><button id="open">باز کردن طرح</button
+        ><input id="file" type="file" accept=".json" hidden />
+      </div>
+    </section>
+    <form id="study" class="grid">
+      <fieldset id="editor">
+        <section class="card">
+          <h2><span class="n">۱</span> سؤال و شرایط مشترک</h2>
+          <label
+            >چه چیزی را بررسی می‌کنی؟<input
+              id="question"
+              required
+              maxlength="240"
+              placeholder="مثلاً آیا غذای بیشتر در نسل سوم باعث بقای جمعیت می‌شود؟"
+          /></label>
+          <div class="cols" id="common"></div>
+          <details>
+            <summary>بذر و تکرار چه کاربردی دارند؟</summary>
+            <p>
+              بذر نقطهٔ شروع اعداد تصادفی است. با بذرهای یکسان می‌توان گروه‌ها
+              را جفت کرد. بذر هر تکرار به اندازهٔ تعداد نسل‌ها به‌علاوهٔ یک جلو
+              می‌رود. یک تکرار فقط یک نمونه است.
+            </p>
+          </details>
+        </section>
+        <section class="card">
+          <h2><span class="n">۲</span> گروه‌ها و تغییر محیط</h2>
+          <p>
+            گروه اول مبنای مقایسه است. از آن کپی بگیر و یک ویژگی را تغییر بده.
+            برای مشاهدهٔ یک جهان، تنها یک گروه کافی است.
+          </p>
+          <details>
+            <summary>ساخت چند گروه با تغییر یک عامل</summary>
+            <p>
+              از گروه مبنا کپی می‌سازد. ابتدا و انتهای بازه را هم حساب می‌کند.
+              گروه‌های قبلی نگه داشته می‌شوند.
+            </p>
+            <div class="cols">
+              <label>عامل<select id="factor"></select></label>
+              <label
+                >از<input id="lo" type="number" step="any" value="0.5"
+              /></label>
+              <label
+                >تا<input id="hi" type="number" step="any" value="2"
+              /></label>
+              <label
+                >تعداد گروه جدید<input
+                  id="levels"
+                  type="number"
+                  step="1"
+                  value="3"
+              /></label>
+            </div>
+            <button type="button" id="sweep">ساخت گروه‌ها</button>
+            <div id="sweepMessage" role="status"></div>
+          </details>
+          <div id="arms"></div>
+          <button type="button" id="add">＋ افزودن کپی از گروه مبنا</button>
+        </section>
+        <section class="card">
+          <h2><span class="n">۳</span> اندازه‌گیری</h2>
+          <div class="cols">
+            <label>چه چیزی؟<select id="metric"></select></label
+            ><label>چطور خلاصه شود؟<select id="reducer"></select></label
+            ><label
+              >شروع بازه<input
+                id="start"
+                type="number"
+                min="0"
+                required /></label
+            ><label id="limit" hidden
+              >آستانه<input
+                id="threshold"
+                type="number"
+                step="any"
+                min="0"
+                max="1000000000"
+                value="3"
+            /></label>
+          </div>
+          <p id="help"></p>
+          <small
+            >نسل صفر وضعیت اولیه است. ابتدا و انتهای بازه هر دو شمرده می‌شوند.
+            ورود و خروج، تغییر شناسه‌ها بین دو مشاهده است و ممکن است رخدادهای
+            داخل یک نسل را نشان ندهد.</small
+          >
+        </section>
+      </fieldset>
+      <aside class="card">
+        <h2>پیش از اجرا</h2>
+        <p id="count"></p>
+        <small id="world"></small>
+        <div id="notice" class="warn"></div>
+        <button id="go" class="primary">اجرای آزمایش</button>
+        <button type="button" id="stop" class="danger" hidden>توقف اجرا</button>
+        <progress id="progress" hidden></progress>
+        <div id="state" role="status" aria-live="polite"></div>
+        <div class="error" id="error" role="alert"></div>
+        <button type="button" id="save">ذخیرهٔ طرح</button>
+        <details>
+          <summary>تنظیمات اتصال</summary>
+          <label
+            >توکن کنسول در صورت نیاز<input
+              id="token"
+              autocomplete="off"
+              type="password"
+          /></label>
+        </details>
+        <small
+          >اجرای محلی و اکتشافی · حداکثر ۶۰ اجرا، ۱۵ دقیقه و ۲۴٬۰۰۰ واحد
+          حاصل‌ضرب اجرا، نسل و جمعیت اولیه</small
+        >
+      </aside>
+    </form>
+    <section id="result" class="card" hidden tabindex="-1">
+      <div class="row">
+        <h2>نتیجهٔ ثبت‌شده</h2>
+        <div class="row">
+          <button id="csv">جدول CSV</button
+          ><button id="json">گزارش کامل JSON</button
+          ><button id="copyReport">متن گزارش</button>
+        </div>
+      </div>
+      <textarea
+        id="reportText"
+        hidden
+        readonly
+        dir="ltr"
+        rows="6"
+        style="width: 100%"
+        aria-label="متن گزارش برای کپی"
+      ></textarea>
+      <h3 id="title"></h3>
+      <p id="caption"></p>
+      <div class="scroll"><table id="summary"></table></div>
+      <p>
+        اختلاف = گروه − مبنا، روی بذرهای مشترک. خطای معیار مونت‌کارلو عدم‌قطعیت
+        میانگین را برآورد می‌کند. با یک بذر قابل محاسبه نیست. صفر بودن آن اثبات
+        قطعی اثر نیست.
+      </p>
+      <h3 id="axis"></h3>
+      <div id="legend"></div>
+      <div class="scroll">
+        <svg
+          id="chart"
+          viewBox="0 0 840 255"
+          role="img"
+          aria-label="تغییر میانگین گروه‌ها در طول نسل‌ها"
+        ></svg>
+      </div>
+      <details>
+        <summary>مشاهدهٔ هر بذر و هر نسل</summary>
+        <div class="scroll" style="max-height: 360px">
+          <table id="raw"></table>
+        </div>
+      </details>
+      <details>
+        <summary>شناسه‌های بازتولید</summary>
+        طرح<code id="ph"></code>گزارش<code id="rh"></code>
+      </details>
+    </section>
+    <footer>
+      این کارگاه از جهان چرخهٔ حیات جنسیس استفاده می‌کند. ATP واحد مدل است.
+      مقایسه‌ها برای کاوش هستند و نمرهٔ تأیید علمی ایجاد نمی‌کنند. فایل‌ها روی
+      دستگاه خودت ذخیره می‌شوند.
+    </footer>
+  </main>
+  <script src="/studio.js"></script>
+</html>

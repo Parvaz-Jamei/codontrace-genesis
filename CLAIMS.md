@@ -573,7 +573,7 @@ Holm-surviving contrasts clear. No fabricated `results_v1.json` in the
 implementation PR.
 
 
-## Open-ended discovery ClaimGate pipeline (waves الف–د)
+## Open-ended discovery ClaimGate pipeline (waves A–D)
 
 Design: [`docs/design/OPEN_ENDED_DISCOVERY_CLAIMGATE_PIPELINE_v2.md`](docs/design/OPEN_ENDED_DISCOVERY_CLAIMGATE_PIPELINE_v2.md).
 
@@ -592,12 +592,12 @@ Forbidden: AGI, collective intelligence, open-ended intelligence, Tokyo Type 1
 passed, Avida replacement. Phase A–E digest pins untouched. Zero ESP32 code in
 this wave set.
 
-## Discovery-wire + ESP32 Moj-ه (engineering stub only — not a research surface)
+## Discovery-wire + ESP32 Moj-e (engineering stub only — not a research surface)
 
 Design: [`docs/design/ESP32_BRIDGE_v0.1.md`](docs/design/ESP32_BRIDGE_v0.1.md);
 wire hook in `qd_search.DiscoveryWireConfig` (default off).
 
-**Demotion (honesty):** ESP32 / Moj-ه is an **engineering stub**
+**Demotion (honesty):** ESP32 / Moj-e is an **engineering stub**
 (`SimEsp32Bridge` + fail-closed Serial/MQTT transports). It is **not** a
 scientific research surface and does not support ClaimGate mechanism claims.
 Literature cited only as engineering context (Koos/Mouret/Doncieux 2013

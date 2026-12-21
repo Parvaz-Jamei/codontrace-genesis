@@ -760,13 +760,13 @@ loosened by the lock text alone. Phase A–E pins unchanged (HE01 overlay only).
   `docs/hard_experiment_01/results_v7.json`. Ceiling at most
   `intervention_supported` when the full rule + healthy control hold; else
   honest `assay_invalid` / zero / `runtime_observation`.
-- ESP32 Moj-ه demoted in CLAIMS/CHANGELOG/README to **engineering stub only**
+- ESP32 Moj-e demoted in CLAIMS/CHANGELOG/README to **engineering stub only**
   (`SimEsp32Bridge`), not a scientific research surface.
 - Avida/MABE ClaimGate adapters remain **skeletons** until audited published
   `.dat` / DataFile CSV campaigns exist (no literature-compatibility overclaim).
 - HE03 research results remain deferred (docs only); HE02 research landed with Holm null.
 
-### Discovery-wire + ESP32 Moj-ه thin bridge (engineering stub — not research surface)
+### Discovery-wire + ESP32 Moj-e thin bridge (engineering stub — not research surface)
 
 CodonTrace Genesis. Identity `0.3.0b4.dev0`. ClaimGate not loosened.
 Phase A–E pins unchanged when `discovery_wire` is default-off.
@@ -777,7 +777,7 @@ ESP32 is an **engineering stub** (`SimEsp32Bridge`); not a scientific research s
   generations, `NoveltyProposer.propose` → cheap S1 `run_discovery_pipeline` →
   admit to QD archive / innovation_protection only when ClaimGate ceiling is
   `discovery_witness_candidate`. Omitted from digests when disabled.
-- ESP32 Moj-ه thin adapter `claimgate/adapters/esp32_bridge.py`:
+- ESP32 Moj-e thin adapter `claimgate/adapters/esp32_bridge.py`:
   `move` / `read_sensor`, Pydantic untrusted boundary, `SimEsp32Bridge`,
   Serial/MQTT stubs fail closed (no secrets), STR-disparity helper + §11 stop
   criterion. Firmware sketches under `firmware/esp32/` with safety comments.
@@ -786,21 +786,21 @@ ESP32 is an **engineering stub** (`SimEsp32Bridge`); not a scientific research s
 - Replay digest policy registration for `DiscoveryWireEvent` + `STRDisparityResult`.
 - No AGI / collective-intelligence / fabricated hardware-campaign claims.
 
-### Open-ended discovery ClaimGate pipeline (waves الف–د)
+### Open-ended discovery ClaimGate pipeline (waves A–D)
 
 CodonTrace Genesis. Identity `0.3.0b4.dev0`. ClaimGate not loosened.
-Phase A–E pins unchanged. Zero ESP32 / Moj-ه code.
+Phase A–E pins unchanged. Zero ESP32 / Moj-e code.
 
 - Goal doc: `docs/design/OPEN_ENDED_DISCOVERY_CLAIMGATE_PIPELINE_v2.md`
   (ASAL Kumar et al. arXiv:2412.17799; Flageat et al. IEEE TEVC 2026 /
   arXiv:2409.13315; MAP-Elites; QD; OMNI-EPIC; HE01 three-negative lesson).
-- Wave الف: `run_discovery_pipeline(candidate, *, scale=...) -> DiscoveryAuditReport`
+- Wave A: `run_discovery_pipeline(candidate, *, scale=...) -> DiscoveryAuditReport`
   with digest-bearing accept/reject and unit tests on ≥3 hand-crafted candidates.
-- Wave ب: `NoveltyProposer` Protocol + `RandomProposer` + `ExternalModelStubProposer`
+- Wave B: `NoveltyProposer` Protocol + `RandomProposer` + `ExternalModelStubProposer`
   (callable without paid API) + Pydantic boundary `parse_external_proposal`.
-- Wave ج: `CandidateSpec` / `DiscoveryAuditReport` / `NegativeControlResult` as
+- Wave C: `CandidateSpec` / `DiscoveryAuditReport` / `NegativeControlResult` as
   `@dataclass(frozen=True, slots=True)`; witness sha256 matches content.
-- Wave د: campaign 3–5 proposals with all three negatives
+- Wave D: campaign 3–5 proposals with all three negatives
   (`proposer_random`, `proposer_shuffled_archive`, `archive_no_op`); ceiling
   above `runtime_observation` only if meaningfully better than all three;
   honest accept/reject rates (100% reject is valid data).

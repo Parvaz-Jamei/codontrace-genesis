@@ -1,28 +1,28 @@
-# بریف مالک برای نفر بعدی (2026-09-25)
+# Owner brief for the next person (2026-09-25)
 
-ترتیب قفل است: اول موتور کامل، بعد مسئلهٔ باز، بعد نوآوری، بعد تست.
+The order is locked: first the complete engine, then the open problem, then innovation, then the test.
 
-کار باید دقیق و جامع باشد. «بهترین» یعنی دینامیک واقعی و ابطال‌پذیر روی همین موتور، نه شعار و نه متر روی جمعیت ثابت. ادعای «بهترین جهان» یا «مسئله‌ای را که هیچ‌کس حل نکرده حل کردیم» ممنوع است. سؤال تست باید در ادبیات باز باشد؛ نتیجهٔ دیجیتال آنالوگ است و سقف ادعا همان `runtime_observation` / `candidate_evidence` می‌ماند. `red_queen_proved` و بقیهٔ refuses شل نمی‌شوند. فیزیک عفونت داخل `engine.py` نمی‌آید. DOI حدسی ممنوع.
+The work must be precise and comprehensive. "Best" means real, falsifiable dynamics on this same engine, not a slogan and not a meter on a fixed population. The claim "the best world," or "we solved a problem that no one has solved," is forbidden. The test question must be open in the literature; the digital result is an analog, and the claim ceiling stays `runtime_observation` / `candidate_evidence`. `red_queen_proved` and the other refuses are not loosened. Infection physics does not enter `engine.py`. A guessed DOI is forbidden.
 
-**تا دروازهٔ تمام‌شدن سبز نشده، هیچ تست «حل‌نشده» نساز.** تمام‌شدن یعنی همهٔ این‌ها در کد، نه در docstring:
+**Until the completion gate is green, build no "unresolved" test.** Completion means all of the following are in the code, not in a docstring:
 
-- `tick` هر دو جمعیت را با تولد و مرگ عوض کند و انقراض و هم‌زیستی هر دو ثبت شود.
-- جهش هر دو طرف از جهش و RNG هسته باشد، نه هش جدا.
-- اتصال کمّی، با ظرفیت و دلیل شکست، برای کل جمعیت باشد نه فقط زوج اول.
-- انرژی از حساب انرژی هسته باشد و بده‌بستان از پارامتر دربیاید، نه از ضریب سخت‌کد.
-- ارث‌بری واقعاً صدا زده شود. الان `InheritAttachedPolicy` ساخته می‌شود و در `tick` استفاده نمی‌شود.
-- رجیستری به حلقهٔ `GenesisEngine` وصل باشد. دفتر موازی موتور دوم است.
-- replay بیت‌یکسان. اثر اصلی فقط با `n ≥ 30`.
+- `tick` changes both populations by birth and death, and extinction and coexistence of both are recorded.
+- Mutation on both sides comes from the kernel's mutation and RNG, not from a separate hash.
+- Quantitative attachment, with a capacity and a reason for failure, is for the whole population, not only the first pair.
+- Energy comes from the kernel's energy account, and the trade-off comes from a parameter, not from a hard-coded coefficient.
+- Inheritance is actually called. Right now `InheritAttachedPolicy` is constructed and is not used in `tick`.
+- The registry is connected to the `GenesisEngine` loop. A parallel ledger is a second engine.
+- Bit-identical replay. The main effect only with `n ≥ 30`.
 
-کمپین نوآوری فعلی (`β₁` روی گراف دست‌ساز، Fisher بین دو نقشهٔ ساختگی، DiD روی سرشماری ثابت) الگوی کار بعدی نیست. آن‌ها قبل از تمام‌شدن موتور آمده‌اند.
+The current innovation campaign (`β₁` on a hand-built graph, Fisher between two synthetic maps, DiD on a fixed census) is not the template for the next work. Those arrived before the engine was complete.
 
-**بعد از تمام‌شدن، این ترتیب اجباری است.**
+**After completion, this order is mandatory.**
 
-1. مسئلهٔ باز را از ادبیات پیدا کن و بنویس چرا هنوز حل نشده (نقطهٔ شروع: Red Queen نوسانی vs arms race با time-shift؛ بده‌بستان ویرولانس–انتقال کم‌داده؛ نگهداری نوترکیبی زیر انگل هم‌فرگشت‌کننده؛ هر مسئلهٔ دیگر فقط با DOI تأییدشده).
-2. نوآوری را از رشتهٔ دیگر بردار فقط اگر مکانیزم حلقه را عوض کند.
-3. تست را بساز، اجرا کن، نتیجه را مثل SF1–SF8 بنویس با فیلدهای اجباری؛ FAIL صادقانه قبول؛ نرم‌کردن معیار ممنوع.
-4. نتیجه را در ریپو بگذار، کنارش یک جمله که چه چیزی ابطال شد و چه ادعایی هنوز بسته است.
+1. Find the open problem in the literature and write why it is still unsolved (starting point: oscillatory Red Queen vs an arms race with time-shift; the data-poor virulence–transmission trade-off; maintenance of recombination under a coevolving parasite; any other problem only with a confirmed DOI).
+2. Take the innovation from another strand only if the mechanism changes the loop.
+3. Build the test, run it, and write the result like SF1–SF8 with the mandatory fields; an honest FAIL is accepted; softening the criterion is forbidden.
+4. Put the result in the repo, and beside it one sentence on what was falsified and which claim is still closed.
 
-اگر موتور هنوز سطحی است و تست «چالش حل‌نشده» نوشته شد، آن تست مردود است حتی اگر پاس شود.
+If the engine is still shallow and an "unsolved challenge" test was written, that test is rejected even if it passes.
 
-این‌ها را در کمپین‌ها در نظر بگیر.
+Take these into account in the campaigns.

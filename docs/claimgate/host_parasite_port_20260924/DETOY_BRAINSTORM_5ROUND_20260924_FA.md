@@ -1,100 +1,100 @@
-# طوفان‌فکری خروج از حالت اسباب‌بازی — پنج دور × سه متخصص (۲۰۲۶-۰۹-۲۴)
+# De-toy brainstorm — five rounds × three experts (2026-09-24)
 
-**پروژه:** CodonTrace Genesis  
-**زمان محلی:** ۲۰۲۶-۰۹-۲۴ حدود ۰۴:۵۲ IRST (UTC+3:30)  
-**قفل معماری:** یک `DomainProfile` به نام `host_parasite`؛ سلول = زیرلایه SemanticGenome؛ میکروب = فقط برچسب/نقش COU؛ فیزیک عفونت روی پورت HP نه داخل `engine.py`؛ پینهای BAIC دست‌نخورده؛ بدون ادعای اثبات Red Queen / فاژتراپی / پیش‌بینی بالینی.
+**Project:** CodonTrace Genesis
+**Local time:** 2026-09-24 about 04:52 IRST (UTC+3:30)
+**Architecture lock:** one `DomainProfile` named `host_parasite`; cell = the SemanticGenome substrate; microbe = a COU label/role only; infection physics on the HP port, not inside `engine.py`; BAIC pins untouched; no claim of proved Red Queen / phage therapy / clinical prediction.
 
-**متخصصان:** A بوم‌شناسی ALife · B ژنوم/متابولیسم میکروبی (صداقت) · C صداClaimGate
-
----
-
-## پاسخ کوتاه برای کاربر
-
-**آیا می‌شود از حالت اسباب‌بازی درآورد؟** بله — با عمیق‌کردن *فیزیک ساختاری* روی همان پورت `host_parasite`، نه با ادعای باکتری واقعی آزمایشگاهی و نه با گذاشتن عفونت داخل موتور.
-
-**چطور؟** امروز SF4 به‌خاطر یک جایزه ضعیف «نوع نادر» روی شمارنده‌های جدا از هم شکست می‌خورد؛ ادبیات Rabajante (Sci Rep، doi:10.1038/srep10004) برای چرخه‌های چند‌میزبانه به پاسخ تابعی نوع II، ماتریس اختصاصی قطری‌غالب، بدون سوپرمیزبان/سوپرپارازیت، مرگ‌ومیر میانی پارازیت، و ظرفیت نگهداری کافی میزبان نیاز دارد. این‌ها در پراکسی فعلی SF4 *وجود ندارند*؛ پس FAIL ساختاری است، نه بدشانسی بذر.
-
-**اول کدام فاز؟** فاز **D0** (درست‌کردن DOI و صداقت کتاب‌شناسی) به‌همراه **D1** (گام‌زن چند‌نوعی type-II + ماتریس قطری روی پورت). این کوچک‌ترین قدمی است که SF4 را از «غیرممکن ساختاری» به «قابل‌آزمون» تبدیل می‌کند — حتی اگر بعداً دوباره FAIL صادقانه بدهد.
+**Experts:** A ALife ecology · B microbial genome/metabolism (honesty) · C ClaimGate honesty
 
 ---
 
-## جدول تشخیص: چرا الان اسباب‌بازی حس می‌شود
+## Short answer for the reader
 
-| نشانه | واقعیت کد | نسبت به ادبیات |
+**Can it be lifted out of toy mode?** Yes — by deepening the *structural physics* on the same `host_parasite` port, not by claiming a real laboratory bacterium and not by putting infection inside the engine.
+
+**How?** Today SF4 fails because of a weak “rare type” reward on counters that are separate from each other; the Rabajante literature (Sci Rep, doi:10.1038/srep10004) needs, for multi-host cycles, a type II functional response, a diagonally dominant specificity matrix, no super-host/super-parasite, intermediate parasite mortality, and sufficient host carrying capacity. Those are *absent* from the current SF4 proxy; so the FAIL is structural, not bad luck of the seed.
+
+**Which phase first?** Phase **D0** (fix the DOI and bibliographic honesty) together with **D1** (a multi-type type-II stepper + a diagonal matrix on the port). This is the smallest step that turns SF4 from “structurally impossible” into “testable” — even if it later FAILs honestly again.
+
+---
+
+## Diagnosis table: why it feels like a toy now
+
+| Sign | Code reality | Relative to the literature |
 |---|---|---|
-| SF4 FAIL | جایزه ضعیف NFD بدون جفت میزبان–انگل | بدون type-II، بدون \(A\) قطری، بدون \(K\) و مرگ‌ومیر میانی |
-| عفونت | اشتراک مجموعهٔ کارها (بله/خیر) | نه اختصاصی‌بودن درجه‌بندی‌شده |
-| سلول | فقط ژنوم معنایی + چکیده | نه فنوتیپ متابولیک انتزاعی (الهام Aevol) |
-| میکروب | برچسب COU | نه باکتری با متابولیسم واقعی |
-| مقیاس | بذر و شمار کم | ClaimGate درست پیش‌بینی بالینی را می‌بندد |
-| DOI غلط در SF4 | `10.1186/s12898-015-0055-7` | مقالهٔ درست Sci Rep است: `10.1038/srep10004` (همان PMC4405699) |
+| SF4 FAIL | weak NFD reward without a host–parasite pair | no type-II, no diagonal \(A\), no \(K\) and intermediate mortality |
+| Infection | sharing a task set (yes/no) | not graded specificity |
+| Cell | semantic genome + a summary only | not an abstract metabolic phenotype (Aevol inspiration) |
+| Microbe | COU label | not a bacterium with real metabolism |
+| Scale | a seed and a small count | ClaimGate correctly closes clinical prediction |
+| Wrong DOI in SF4 | `10.1186/s12898-015-0055-7` | the correct paper is Sci Rep: `10.1038/srep10004` (the same PMC4405699) |
 
 ---
 
-## خلاصه پنج دور
+## Five-round summary
 
-1. **دور ۱ — تشخیص مشترک:** SF4 از نظر ساختاری تهی است؛ سلول بدون کانال فنوتیپ کم‌عمق است؛ میکروب باید برچسب بماند؛ DOI باید اصلاح شود.
-2. **دور ۲ — هشت نامزد و حذف تئاتر:** عفونت در موتور، پروفایل باکتری جدا، نرم‌کردن FAIL، هویت Avida، DOI جعلی — همگی حذف. بازماندگان D1…D8 با ترتیب صداقت→ساختار→فنوتیپ.
-3. **دور ۳ — قابلیت ساختاری RQ:** اسکلت type-II + \(A\) قطری + مرگ‌ومیر میانی + \(K\)؛ متریک ازپیش‌ثبت‌شده؛ `red_queen_proved` همیشه False؛ SciAdv نوع III پنل جدا.
-4. **دور ۴ — بوم‌شناسی غنی‌تر سلول:** فنوتیپ متابولیک انتزاعی از SemanticGenome؛ آسیب عفونت از مسیر خطا/فنوتیپ؛ هزینهٔ همه‌کاری روی فنوتیپ؛ بدون ادعای باکتری بالینی.
-5. **دور ۵ — رتبه‌بندی ساخت:** D0→D1→D2→… ؛ اولین برش = D0+D1.
-
----
-
-## نوآوری‌های برتر (رتبه)
-
-1. **آزمایش Red Queen توانا، نه اثبات Red Queen** (type-II + \(A\) قطری روی پورت).
-2. **اختصاصی‌بودن درجه‌بندی‌شده** از هم‌پوشانی کارها به‌جای بولین اسباب‌بازی.
-3. **نقشه ناحیه مرگ‌ومیر × ظرفیت \(K\)** — ناحیه خالی هم نتیجه علمی است.
-4. **کانال متابولیسم انتزاعی سلول** (الهام Aevol، نه هویت Aevol).
-5. **آسیب عفونت از مسیر فنوتیپ** با دوگانهٔ تهی (dual-null) قابل‌ابطال.
-6. **هزینه همه‌کاری روی زیرلایه سلول** (پیوند با Quigley / SF1).
-7. **پنل جدا نوع III / قفل‌فاز نادرها** (SciAdv) — بدون جعل موفقیت SF4.
-8. **امتناع تئاتر اندازه‌گیری** — متریک درخشان ≠ OEE/MODES/بالینی.
+1. **Round 1 — shared diagnosis:** SF4 is structurally empty; a cell without a phenotype channel is shallow; the microbe must stay a label; the DOI must be corrected.
+2. **Round 2 — eight candidates and theater removed:** infection in the engine, a separate bacterium profile, softening the FAIL, Avida identity, a fake DOI — all removed. Survivors D1…D8 ordered honesty→structure→phenotype.
+3. **Round 3 — structural RQ capability:** type-II skeleton + diagonal \(A\) + intermediate mortality + \(K\); a preregistered metric; `red_queen_proved` always False; SciAdv type III as a separate panel.
+4. **Round 4 — a richer cell ecology:** an abstract metabolic phenotype from SemanticGenome; infection damage via the error/phenotype path; cost of generalism on the phenotype; no claim of a clinical bacterium.
+5. **Round 5 — build ranking:** D0→D1→D2→… ; first slice = D0+D1.
 
 ---
 
-## عمق واقعی در برابر پیچیدگی آرایشی
+## Top innovations (ranked)
 
-| عمق واقعی | آرایشی (پرهیز) |
+1. **A capable Red Queen experiment, not a proof of Red Queen** (type-II + diagonal \(A\) on the port).
+2. **Graded specificity** from task overlap instead of a toy boolean.
+3. **Mortality × carrying-capacity \(K\) region map** — an empty region is also a scientific result.
+4. **Abstract cell-metabolism channel** (Aevol inspiration, not Aevol identity).
+5. **Infection damage via the phenotype path** with a falsifiable dual-null.
+6. **Cost of generalism on the cell substrate** (link to Quigley / SF1).
+7. **A separate type III / rare phase-lock panel** (SciAdv) — without faking an SF4 success.
+8. **Refusal of measurement theater** — a shiny metric ≠ OEE/MODES/clinical.
+
+---
+
+## Real depth versus cosmetic complexity
+
+| Real depth | Cosmetic (avoid) |
 |---|---|
-| دینامیک جفت‌شده type-II + \(A\) قطری | فقط بذر بیشتر روی پراکسی ضعیف |
-| \(\alpha_{ij}\) درجه‌ای از ساختار کارها | عوض‌کردن اسم هم‌پوشانی بولین |
-| خطای فنوتیپ از SemanticGenome | مترادف‌های بیشتر COU |
-| dual-null که اثر را بکشد | نمودار بدون مسیر ابطال |
-| اصلاح DOI به Sci Rep | نگه داشتن DOI اشتباه BMC Ecol |
+| Coupled type-II dynamics + diagonal \(A\) | Only more seeds on a weak proxy |
+| Graded \(\alpha_{ij}\) from task structure | Renaming boolean overlap |
+| Phenotype error from SemanticGenome | More COU synonyms |
+| A dual-null that can kill the effect | A chart without a falsification path |
+| DOI correction to Sci Rep | Keeping the wrong BMC Ecol DOI |
 
 ---
 
-## موج ۱ / نقد کارشناسان
+## Wave 1 / expert critique
 
-- **A:** اول D1 نه D4 کامل؛ قطری‌بودن باید ناوردای مولد + تست باشد؛ در صورت امکان تأخیر فاز میزبان–انگل.
-- **B:** فنوتیپ انتزاعی است نه پروتئومیکس؛ میکروب DomainProfile جدا نمی‌گیرد؛ SciAdv را «RQ کاملِ درست‌شده» ننامید.
-- **C:** باگ DOI مسدودکننده است؛ SUCCESS نباید `red_queen_proved` را روشن کند؛ افشای بذر/پارامتر به سبک Pineau لازم است.
+- **A:** D1 first, not full D4; diagonal dominance must be a generator invariant + a test; a host–parasite phase lag if possible.
+- **B:** the phenotype is abstract, not proteomics; the microbe does not get a separate DomainProfile; do not call SciAdv “the corrected full RQ.”
+- **C:** the DOI bug is blocking; SUCCESS must not turn `red_queen_proved` on; Pineau-style seed/parameter disclosure is required.
 
-## موج ۲ / نقد دوم
+## Wave 2 / second critique
 
-- **A:** بعد از D1 هنوز FAIL صادقانه محتمل است (ناحیه RQ جمع می‌شود) — باید به‌عنوان حساسیت پارامتر نوشته شود.
-- **B:** جمله لیسانس: شبیه‌سازی می‌تواند اثر ببیند ولی claim ثابت‌شده را قفل می‌کند؛ منابع×هدف بعد از D4.
-- **C:** این PR اسنادی نردبان ClaimGate را شل نمی‌کند؛ SF تا بازاجرای SF4′ همان ۷ موفق / ۱ شکست می‌ماند.
-
----
-
-## آنچه باید FAIL-بسته بماند
-
-`red_queen_proved`، `phage_therapy_cleared`، `clinical_pathogen_model`، هویت CRISPR/ژن، `intervention_supported`، پاس‌شدن Tokyo/MODES/OEE، پیش‌بینی بالینی، جایگزینی Avida/Aevol.
-
-## ارتقاهای جعلی (ردشده)
-
-متابولیسم داخل `engine.py`؛ باکتری بالینی؛ صادرات هویت Avida؛ موفقیت ساختگی RQ؛ شکستن DomainProfile؛ پاس‌کردن SF4 با نوسان دودویی SciAdv؛ پوشه `population/`؛ DOI ساختگی.
+- **A:** after D1 an honest FAIL is still likely (the RQ region contracts) — it must be written up as parameter sensitivity.
+- **B:** bachelor-level sentence: a simulation can show an effect, but it locks the proved claim; resources×target comes after D4.
+- **C:** this docs PR does not loosen the ClaimGate ladder; until SF4′ is re-run, SF stays 7 successes / 1 failure.
 
 ---
 
-## فاز اول پیشنهادی (برش مینیمال)
+## What must stay FAIL-closed
 
-1. **D0:** DOI SF4 → `10.1038/srep10004`؛ SciAdv فقط مقایسه‌گر جدا.
-2. **D1:** گام‌زن چند‌نوعی type-II + ماتریس قطری + ضد سوپر-* روی پورت؛ همان متریک چرخه؛ در صورت نبود چرخه، FAIL صادقانه بماند.
+`red_queen_proved`, `phage_therapy_cleared`, `clinical_pathogen_model`, CRISPR/gene identity, `intervention_supported`, passing Tokyo/MODES/OEE, clinical prediction, replacing Avida/Aevol.
 
-بعد از آن D2 (نقشه \(d\)×\(K\))، سپس جفت‌شدن فنوتیپ (D3/D4).
+## Fake upgrades (refused)
 
-**جمع‌بندی یک جمله‌ای:** بله، می‌شود از اسباب‌بازی درآورد — با فیزیک ساختاری روی پورت و سقف‌های ClaimGate؛ اول D0+D1؛ اثبات Red Queen و باکتری واقعی هرگز باز نمی‌شوند.
+Metabolism inside `engine.py`; a clinical bacterium; exporting Avida identity; a fabricated RQ success; breaking the DomainProfile; passing SF4 with SciAdv binary oscillation; the `population/` folder; an invented DOI.
+
+---
+
+## Proposed first phase (minimal slice)
+
+1. **D0:** SF4 DOI → `10.1038/srep10004`; SciAdv only as a separate comparator.
+2. **D1:** multi-type type-II stepper + diagonal matrix + anti-super-* on the port; the same cycle metric; if there is no cycle, the honest FAIL stays.
+
+After that, D2 (the \(d\)×\(K\) map), then phenotype coupling (D3/D4).
+
+**One-sentence wrap-up:** yes, it can be lifted out of toy mode — with structural physics on the port and the ClaimGate ceilings; first D0+D1; proved Red Queen and a real bacterium are never opened.

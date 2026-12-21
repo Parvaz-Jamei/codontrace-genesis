@@ -1,12 +1,12 @@
-# خلاصهٔ فارسی — طوفان فکری ژنوم × سلول / میکروب / باکتری
+# Persian summary — genome × cell / microbe / bacterium brainstorm
 
-**CodonTrace Genesis** از قبل ژنوم سلول دارد. نتیجهٔ قفل‌شده:
+**CodonTrace Genesis** already has a cell genome. Locked result:
 
-- **یک** پروفایل ClaimGate به نام `host_parasite` کافی است.
-- **سلول** = زیرلایهٔ دارای ژنوم (نه پروفایل جدا).
-- **میکروب / باکتری** = برچسب COU و بستهٔ سنجش روی همان پروفایل (نه تئاتر آرایه‌شناسی).
-- موج ۳ (در صورت اجرا): هضم ژنوم روی بازوهای Zaman + آنتروپی کدون با null دوگانه + پروتکل HGT-مانند و داخل‌سلولی/آزاد — **بدون** فیزیک عفونت در `engine.py` و بدون DomainProfile جدید.
+- **One** ClaimGate profile named `host_parasite` is enough.
+- **Cell** = a genome-bearing substrate (not a separate profile).
+- **Microbe / bacterium** = a COU label and an assay pack on the same profile (not taxonomy theater).
+- Wave 3 (if run): genome digest on the Zaman arms + codon entropy with dual-null + an HGT-like and intracellular/free-living protocol — **without** infection physics in `engine.py` and without a new DomainProfile.
 
-ادعای مسدود (فاژتراپی، BSL، پاتوژن بالینی، هوش، Red Queen اثبات‌شده، گذار عمدهٔ اثبات‌شده، هویت CRISPR) مسدود می‌ماند.
+Blocked claims (phage therapy, BSL, clinical pathogen, intelligence, proved Red Queen, proved major transition, CRISPR identity) stay blocked.
 
-جزئیات انگلیسی و DOIها: `DEPTH_BRAINSTORM_GENOME_CELL.md`.
+English details and DOIs: `DEPTH_BRAINSTORM_GENOME_CELL.md`.

@@ -1,6 +1,6 @@
 # Open-ended discovery ClaimGate pipeline — science brief
 
-Product: **CodonTrace Genesis**. Waves الف–د only (no ESP32 / Moj-ه).
+Product: **CodonTrace Genesis**. Waves A–D only (no ESP32 / Moj-e).
 
 ## Literature (cited; no overclaim)
 

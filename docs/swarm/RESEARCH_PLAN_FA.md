@@ -1,131 +1,131 @@
-# برنامه تحقیق ده ایده با sensor swarm
+# Research plan for ten ideas with a sensor swarm (now in English)
 
-هر ایده حداکثر پنج فاز دارد. هر فاز: پنج دور طوفان فکری، تقسیم کار توسط مدیر، ساخت، دو دور بررسی نقص، آزمون، دو دور بررسی نتیجه؛ در صورت نقص دو بار چرخه اصلاح تکرار شود. این چرخه برای پیدا کردن اشکال است، نه دستکاری نتیجه تا مثبت شود. قبل هر فاز، HEAD و وابستگی‌ها ثبت و سرچ منابع اولیه جدید با تاریخ/DOI یا URL انجام شود. اگر روش موجود کافی نیست، تیم راه‌حل بین‌رشته‌ای را پیشنهاد و با baseline مقایسه کند؛ «نوآوری» نام‌گذاری جای شواهد نیست.
+Each idea has at most five phases. Each phase: five rounds of brainstorming, division of work by the manager, build, two rounds of defect review, test, and two rounds of result review; if there is a defect, the correction cycle is repeated twice. This cycle is for finding faults, not for manipulating the result until it turns positive. Before each phase, record HEAD and the dependencies, and search new primary sources with a date/DOI or URL. If the existing method is not sufficient, the team proposes an interdisciplinary solution and compares it with the baseline; naming something "innovation" is not a substitute for evidence.
 
-چهار کدر: قرارداد/transport؛ coordinator/موتور؛ policy/آزمایش؛ پنل/LLM. دو tester مستقل: correctness/security؛ design/statistics/reproducibility. مدیر مسئول pin کردن commit، issue log، کنترل تغییر scope و dataset manifest است.
+Four coders: contract/transport; coordinator/engine; policy/experiment; panel/LLM. Two independent testers: correctness/security; design/statistics/reproducibility. The manager is responsible for pinning the commit, the issue log, control of scope change, and the dataset manifest.
 
-قواعد مشترک: هر سنجه کنترل مثبت مصنوعی و کنترل منفی/no-effect را بگذراند؛ ظرفیت نمونه‌برداری برای lag/نوسان بررسی شود. seed واحد مستقل داده واقعی نیست: board/day/run مستقل یا cluster تعریف کنید. داده زمانی را random row split نکنید؛ hold-out زمان/برد/محیط. training، انتخاب capsule، pilot و confirmatory test جدا. primary metric و حداقل اثر مفید پیش از test نهایی قفل شوند؛ CI خوشه‌ای متناسب طراحی، اصلاح چندآزمونی و effect size گزارش شود. test ناموفق نیز آرشیو شود. باگ را اصلاح کنید اما runs تحت specification متفاوت را مخلوط نکنید. پذیرش یافته مثبتِ معتبر و یافته منفی هر دو لازم‌اند. firmware و استفاده از actuator خارج این پچ هستند.
+Shared rules: every metric must pass a synthetic positive control and a negative/no-effect control; sampling capacity for lag/oscillation is checked. A single seed is not independent real data: define an independent board/day/run or a cluster. Do not random-row-split time-series data; hold out time/board/environment. Training, capsule selection, the pilot, and the confirmatory test are separate. The primary metric and the minimum useful effect are locked before the final test; a clustered CI matched to the design, a multiple-testing correction, and the effect size are reported. A failed test is archived as well. Fix the bug, but do not mix runs that were under different specifications. Accepting a valid positive finding and a negative finding are both required. Firmware and use of an actuator are outside this patch.
 
-## H01 اعتماد وابسته به زمینه
+## H01 Context-dependent trust
 
-**پرسش:** آیا اعتماد کالیبره در زمینه جدید از mean/median بهتر است؟
+**Question:** Is calibrated trust better than mean/median in a new context?
 
-**مسیر V1:** calibrate + fusion. **سنجه‌ها:** MSE، coverage و خطای هنگام fault مشترک.
+**V1 path:** calibrate + fusion. **Metrics:** MSE, coverage, and error during a shared fault.
 
-1. **طراحی و سرچ:** مرور کارهای مستقیم و نزدیک؛ تعریف واحد آزمایشی، اختلاف با prior art، فرضیه ابطال‌پذیر و معیار عملی؛ کنترل‌ها: mean، median، وزن ثابت؛ آموزش بدون دسترسی به مرجع test.
-2. **اعتبار ابزار:** اجرای probe مصنوعی موجود، سپس کنترل مثبت/منفی اختصاصی روی چند شدت اثر؛ قرارداد پیام، clock و unit بررسی شود. پاس مهندسی ادعای کشف نیست.
-3. **pilot سخت‌افزاری:** حداقل چند node Wi-Fi با قابلیت واقعی اعلام‌شده؛ مرجع مستقل، قطع شبکه و خطاهای محدوده‌دار؛ ثبت raw، version، boot، فرمان/ACK، انرژی فقط اگر اندازه‌گیری شده؛ برآورد variance و توان قبل تعیین تعداد runs نهایی.
-4. **آزمایش قفل‌شده:** hold-out برد/روز/زمینه؛ budget و هزینه ارزیابی برابر؛ بدون تغییر پارامتر پس از دیدن test؛ اجرای ablation و baseline؛ گزارش CI و اندازه اثر با استقلال صحیح.
-5. **تکرار و انتشار شواهد:** تکرار مستقل، raw path برای هر عدد، commit/dependency/seed/clock provenance، موارد شکست، بازپخش journal و تصمیم درباره supported/not-supported/inconclusive بر اساس طرح قفل‌شده.
+1. **Design and search:** review direct and nearby work; define the experimental unit, the difference from prior art, a falsifiable hypothesis, and a practical criterion; controls: mean, median, fixed weight; training without access to the test reference.
+2. **Instrument validity:** run the existing synthetic probe, then a dedicated positive/negative control at several effect magnitudes; check the message contract, the clock, and the unit. An engineering pass is not a discovery claim.
+3. **Hardware pilot:** at least several Wi-Fi nodes with the real capability that was declared; an independent reference, a network cut, and bounded errors; record raw, version, boot, command/ACK, and energy only if it was measured; estimate variance and power before determining the final number of runs.
+4. **Locked experiment:** hold out board/day/context; equal budget and equal evaluation cost; no parameter change after seeing the test; run the ablation and the baseline; report the CI and the effect size with correct independence.
+5. **Replication and release of evidence:** independent replication, a raw path for every number, commit/dependency/seed/clock provenance, failure cases, journal replay, and a supported/not-supported/inconclusive decision based on the locked design.
 
-## H02 نویز، خرابی یا تغییر واقعی
+## H02 Noise, failure, or a real change
 
-**پرسش:** آیا اختلاف گروهی با مرجع مستقل خطا را از تغییر واقعی جدا می‌کند؟
+**Question:** Does a group discrepancy against an independent reference separate error from a real change?
 
-**مسیر V1:** diagnosis. **سنجه‌ها:** precision/recall، false alarm، زمان کشف.
+**V1 path:** diagnosis. **Metrics:** precision/recall, false alarm, time to detection.
 
-1. **طراحی و سرچ:** مرور کارهای مستقیم و نزدیک؛ تعریف واحد آزمایشی، اختلاف با prior art، فرضیه ابطال‌پذیر و معیار عملی؛ کنترل‌ها: تغییر واقعی مشترک، bias مشترک، نویز مستقل؛ بدون مرجع باید محدودیت شناسایی پذیرفته شود.
-2. **اعتبار ابزار:** اجرای probe مصنوعی موجود، سپس کنترل مثبت/منفی اختصاصی روی چند شدت اثر؛ قرارداد پیام، clock و unit بررسی شود. پاس مهندسی ادعای کشف نیست.
-3. **pilot سخت‌افزاری:** حداقل چند node Wi-Fi با قابلیت واقعی اعلام‌شده؛ مرجع مستقل، قطع شبکه و خطاهای محدوده‌دار؛ ثبت raw، version، boot، فرمان/ACK، انرژی فقط اگر اندازه‌گیری شده؛ برآورد variance و توان قبل تعیین تعداد runs نهایی.
-4. **آزمایش قفل‌شده:** hold-out برد/روز/زمینه؛ budget و هزینه ارزیابی برابر؛ بدون تغییر پارامتر پس از دیدن test؛ اجرای ablation و baseline؛ گزارش CI و اندازه اثر با استقلال صحیح.
-5. **تکرار و انتشار شواهد:** تکرار مستقل، raw path برای هر عدد، commit/dependency/seed/clock provenance، موارد شکست، بازپخش journal و تصمیم درباره supported/not-supported/inconclusive بر اساس طرح قفل‌شده.
+1. **Design and search:** review direct and nearby work; define the experimental unit, the difference from prior art, a falsifiable hypothesis, and a practical criterion; controls: a shared real change, a shared bias, independent noise; without a reference, the identification limit must be accepted.
+2. **Instrument validity:** run the existing synthetic probe, then a dedicated positive/negative control at several effect magnitudes; check the message contract, the clock, and the unit. An engineering pass is not a discovery claim.
+3. **Hardware pilot:** at least several Wi-Fi nodes with the real capability that was declared; an independent reference, a network cut, and bounded errors; record raw, version, boot, command/ACK, and energy only if it was measured; estimate variance and power before determining the final number of runs.
+4. **Locked experiment:** hold out board/day/context; equal budget and equal evaluation cost; no parameter change after seeing the test; run the ablation and the baseline; report the CI and the effect size with correct independence.
+5. **Replication and release of evidence:** independent replication, a raw path for every number, commit/dependency/seed/clock provenance, failure cases, journal replay, and a supported/not-supported/inconclusive decision based on the locked design.
 
-## H03 نمونه‌برداری فعال
+## H03 Active sampling
 
-**پرسش:** آیا تخصیص آگاه از قابلیت و سپس policy آگاه از اطلاعات با بودجه برابر سود دارد؟
+**Question:** Does capability-aware allocation, and then an information-aware policy, help under an equal budget?
 
-**مسیر V1:** plan oldest-first baseline. **سنجه‌ها:** MSE نسبت به درخواست/byte/joule اندازه‌گیری‌شده.
+**V1 path:** plan oldest-first baseline. **Metrics:** MSE relative to request/byte/measured joule.
 
-1. **طراحی و سرچ:** مرور کارهای مستقیم و نزدیک؛ تعریف واحد آزمایشی، اختلاف با prior art، فرضیه ابطال‌پذیر و معیار عملی؛ کنترل‌ها: round-robin، random هم‌بودجه، oldest-first؛ مقایسه information gain یک توسعه است.
-2. **اعتبار ابزار:** اجرای probe مصنوعی موجود، سپس کنترل مثبت/منفی اختصاصی روی چند شدت اثر؛ قرارداد پیام، clock و unit بررسی شود. پاس مهندسی ادعای کشف نیست.
-3. **pilot سخت‌افزاری:** حداقل چند node Wi-Fi با قابلیت واقعی اعلام‌شده؛ مرجع مستقل، قطع شبکه و خطاهای محدوده‌دار؛ ثبت raw، version، boot، فرمان/ACK، انرژی فقط اگر اندازه‌گیری شده؛ برآورد variance و توان قبل تعیین تعداد runs نهایی.
-4. **آزمایش قفل‌شده:** hold-out برد/روز/زمینه؛ budget و هزینه ارزیابی برابر؛ بدون تغییر پارامتر پس از دیدن test؛ اجرای ablation و baseline؛ گزارش CI و اندازه اثر با استقلال صحیح.
-5. **تکرار و انتشار شواهد:** تکرار مستقل، raw path برای هر عدد، commit/dependency/seed/clock provenance، موارد شکست، بازپخش journal و تصمیم درباره supported/not-supported/inconclusive بر اساس طرح قفل‌شده.
+1. **Design and search:** review direct and nearby work; define the experimental unit, the difference from prior art, a falsifiable hypothesis, and a practical criterion; controls: round-robin, equal-budget random, oldest-first; an information-gain comparison is an extension.
+2. **Instrument validity:** run the existing synthetic probe, then a dedicated positive/negative control at several effect magnitudes; check the message contract, the clock, and the unit. An engineering pass is not a discovery claim.
+3. **Hardware pilot:** at least several Wi-Fi nodes with the real capability that was declared; an independent reference, a network cut, and bounded errors; record raw, version, boot, command/ACK, and energy only if it was measured; estimate variance and power before determining the final number of runs.
+4. **Locked experiment:** hold out board/day/context; equal budget and equal evaluation cost; no parameter change after seeing the test; run the ablation and the baseline; report the CI and the effect size with correct independence.
+5. **Replication and release of evidence:** independent replication, a raw path for every number, commit/dependency/seed/clock provenance, failure cases, journal replay, and a supported/not-supported/inconclusive decision based on the locked design.
 
-## H04 تکامل پردازش
+## H04 Evolution of processing
 
-**پرسش:** آیا pipeline تکامل‌یافته خطا را کم می‌کند و رویداد مهم را حفظ می‌کند؟
+**Question:** Does an evolved pipeline reduce error and preserve an important event?
 
-**مسیر V1:** PolicyArchive + Pipeline. **سنجه‌ها:** held-out MSE، event recall، delay، CPU time.
+**V1 path:** PolicyArchive + Pipeline. **Metrics:** held-out MSE, event recall, delay, CPU time.
 
-1. **طراحی و سرچ:** مرور کارهای مستقیم و نزدیک؛ تعریف واحد آزمایشی، اختلاف با prior art، فرضیه ابطال‌پذیر و معیار عملی؛ کنترل‌ها: identity، EMA با پارامتر قفل‌شده، random search با تعداد ارزیابی برابر.
-2. **اعتبار ابزار:** اجرای probe مصنوعی موجود، سپس کنترل مثبت/منفی اختصاصی روی چند شدت اثر؛ قرارداد پیام، clock و unit بررسی شود. پاس مهندسی ادعای کشف نیست.
-3. **pilot سخت‌افزاری:** حداقل چند node Wi-Fi با قابلیت واقعی اعلام‌شده؛ مرجع مستقل، قطع شبکه و خطاهای محدوده‌دار؛ ثبت raw، version، boot، فرمان/ACK، انرژی فقط اگر اندازه‌گیری شده؛ برآورد variance و توان قبل تعیین تعداد runs نهایی.
-4. **آزمایش قفل‌شده:** hold-out برد/روز/زمینه؛ budget و هزینه ارزیابی برابر؛ بدون تغییر پارامتر پس از دیدن test؛ اجرای ablation و baseline؛ گزارش CI و اندازه اثر با استقلال صحیح.
-5. **تکرار و انتشار شواهد:** تکرار مستقل، raw path برای هر عدد، commit/dependency/seed/clock provenance، موارد شکست، بازپخش journal و تصمیم درباره supported/not-supported/inconclusive بر اساس طرح قفل‌شده.
+1. **Design and search:** review direct and nearby work; define the experimental unit, the difference from prior art, a falsifiable hypothesis, and a practical criterion; controls: identity, EMA with a locked parameter, random search with an equal number of evaluations.
+2. **Instrument validity:** run the existing synthetic probe, then a dedicated positive/negative control at several effect magnitudes; check the message contract, the clock, and the unit. An engineering pass is not a discovery claim.
+3. **Hardware pilot:** at least several Wi-Fi nodes with the real capability that was declared; an independent reference, a network cut, and bounded errors; record raw, version, boot, command/ACK, and energy only if it was measured; estimate variance and power before determining the final number of runs.
+4. **Locked experiment:** hold out board/day/context; equal budget and equal evaluation cost; no parameter change after seeing the test; run the ablation and the baseline; report the CI and the effect size with correct independence.
+5. **Replication and release of evidence:** independent replication, a raw path for every number, commit/dependency/seed/clock provenance, failure cases, journal replay, and a supported/not-supported/inconclusive decision based on the locked design.
 
-## H05 انتقال انتخابی دانش
+## H05 Selective knowledge transfer
 
-**پرسش:** آیا validation محلی انتقال منفی بین nodeهای ناهمگن را کاهش می‌دهد؟
+**Question:** Does local validation reduce negative transfer between heterogeneous nodes?
 
-**مسیر V1:** capsule_validate + capsule command. **سنجه‌ها:** post-adoption gain، negative transfer rate، transfer bytes.
+**V1 path:** capsule_validate + capsule command. **Metrics:** post-adoption gain, negative transfer rate, transfer bytes.
 
-1. **طراحی و سرچ:** مرور کارهای مستقیم و نزدیک؛ تعریف واحد آزمایشی، اختلاف با prior art، فرضیه ابطال‌پذیر و معیار عملی؛ کنترل‌ها: بدون انتقال، انتقال همگانی، انتقال تصادفی هم‌بودجه؛ validation مستقل از test.
-2. **اعتبار ابزار:** اجرای probe مصنوعی موجود، سپس کنترل مثبت/منفی اختصاصی روی چند شدت اثر؛ قرارداد پیام، clock و unit بررسی شود. پاس مهندسی ادعای کشف نیست.
-3. **pilot سخت‌افزاری:** حداقل چند node Wi-Fi با قابلیت واقعی اعلام‌شده؛ مرجع مستقل، قطع شبکه و خطاهای محدوده‌دار؛ ثبت raw، version، boot، فرمان/ACK، انرژی فقط اگر اندازه‌گیری شده؛ برآورد variance و توان قبل تعیین تعداد runs نهایی.
-4. **آزمایش قفل‌شده:** hold-out برد/روز/زمینه؛ budget و هزینه ارزیابی برابر؛ بدون تغییر پارامتر پس از دیدن test؛ اجرای ablation و baseline؛ گزارش CI و اندازه اثر با استقلال صحیح.
-5. **تکرار و انتشار شواهد:** تکرار مستقل، raw path برای هر عدد، commit/dependency/seed/clock provenance، موارد شکست، بازپخش journal و تصمیم درباره supported/not-supported/inconclusive بر اساس طرح قفل‌شده.
+1. **Design and search:** review direct and nearby work; define the experimental unit, the difference from prior art, a falsifiable hypothesis, and a practical criterion; controls: no transfer, universal transfer, equal-budget random transfer; validation independent of the test.
+2. **Instrument validity:** run the existing synthetic probe, then a dedicated positive/negative control at several effect magnitudes; check the message contract, the clock, and the unit. An engineering pass is not a discovery claim.
+3. **Hardware pilot:** at least several Wi-Fi nodes with the real capability that was declared; an independent reference, a network cut, and bounded errors; record raw, version, boot, command/ACK, and energy only if it was measured; estimate variance and power before determining the final number of runs.
+4. **Locked experiment:** hold out board/day/context; equal budget and equal evaluation cost; no parameter change after seeing the test; run the ablation and the baseline; report the CI and the effect size with correct independence.
+5. **Replication and release of evidence:** independent replication, a raw path for every number, commit/dependency/seed/clock provenance, failure cases, journal replay, and a supported/not-supported/inconclusive decision based on the locked design.
 
-## H06 ممیزی پردازش
+## H06 Processing audit
 
-**پرسش:** آیا raw/reference کمک می‌کند خطای firmware processing از خطای اندازه‌گیری جدا شود؟
+**Question:** Do raw/reference help separate a firmware processing error from a measurement error?
 
-**مسیر V1:** processing_contrast. **سنجه‌ها:** تشخیص نوع خطا، false alarm، overhead raw.
+**V1 path:** processing_contrast. **Metrics:** detection of the error type, false alarm, raw overhead.
 
-1. **طراحی و سرچ:** مرور کارهای مستقیم و نزدیک؛ تعریف واحد آزمایشی، اختلاف با prior art، فرضیه ابطال‌پذیر و معیار عملی؛ کنترل‌ها: پردازش خراب با raw سالم، raw خراب، هر دو خراب، رویداد واقعی؛ median raw فقط برای مرجع هم‌زمان مناسب است.
-2. **اعتبار ابزار:** اجرای probe مصنوعی موجود، سپس کنترل مثبت/منفی اختصاصی روی چند شدت اثر؛ قرارداد پیام، clock و unit بررسی شود. پاس مهندسی ادعای کشف نیست.
-3. **pilot سخت‌افزاری:** حداقل چند node Wi-Fi با قابلیت واقعی اعلام‌شده؛ مرجع مستقل، قطع شبکه و خطاهای محدوده‌دار؛ ثبت raw، version، boot، فرمان/ACK، انرژی فقط اگر اندازه‌گیری شده؛ برآورد variance و توان قبل تعیین تعداد runs نهایی.
-4. **آزمایش قفل‌شده:** hold-out برد/روز/زمینه؛ budget و هزینه ارزیابی برابر؛ بدون تغییر پارامتر پس از دیدن test؛ اجرای ablation و baseline؛ گزارش CI و اندازه اثر با استقلال صحیح.
-5. **تکرار و انتشار شواهد:** تکرار مستقل، raw path برای هر عدد، commit/dependency/seed/clock provenance، موارد شکست، بازپخش journal و تصمیم درباره supported/not-supported/inconclusive بر اساس طرح قفل‌شده.
+1. **Design and search:** review direct and nearby work; define the experimental unit, the difference from prior art, a falsifiable hypothesis, and a practical criterion; controls: corrupted processing with healthy raw, corrupted raw, both corrupted, a real event; a raw median is suitable only for a simultaneous reference.
+2. **Instrument validity:** run the existing synthetic probe, then a dedicated positive/negative control at several effect magnitudes; check the message contract, the clock, and the unit. An engineering pass is not a discovery claim.
+3. **Hardware pilot:** at least several Wi-Fi nodes with the real capability that was declared; an independent reference, a network cut, and bounded errors; record raw, version, boot, command/ACK, and energy only if it was measured; estimate variance and power before determining the final number of runs.
+4. **Locked experiment:** hold out board/day/context; equal budget and equal evaluation cost; no parameter change after seeing the test; run the ablation and the baseline; report the CI and the effect size with correct independence.
+5. **Replication and release of evidence:** independent replication, a raw path for every number, commit/dependency/seed/clock provenance, failure cases, journal replay, and a supported/not-supported/inconclusive decision based on the locked design.
 
-## H07 بازپیکربندی در قطع node
+## H07 Reconfiguration when a node drops out
 
-**پرسش:** آیا درخواست مجدد از nodeهای باقی‌مانده پوشش اندازه‌گیری را حفظ می‌کند؟
+**Question:** Does requesting again from the remaining nodes preserve measurement coverage?
 
-**مسیر V1:** TTL + plan + pending ACK. **سنجه‌ها:** coverage، زمان بازیابی، خطای fusion، فرمان تکراری.
+**V1 path:** TTL + plan + pending ACK. **Metrics:** coverage, recovery time, fusion error, duplicate command.
 
-1. **طراحی و سرچ:** مرور کارهای مستقیم و نزدیک؛ تعریف واحد آزمایشی، اختلاف با prior art، فرضیه ابطال‌پذیر و معیار عملی؛ کنترل‌ها: قطع تصادفی و هدفمند هم‌اندازه، بدون reallocation، همه nodeها قطع؛ None خروجی صحیح است.
-2. **اعتبار ابزار:** اجرای probe مصنوعی موجود، سپس کنترل مثبت/منفی اختصاصی روی چند شدت اثر؛ قرارداد پیام، clock و unit بررسی شود. پاس مهندسی ادعای کشف نیست.
-3. **pilot سخت‌افزاری:** حداقل چند node Wi-Fi با قابلیت واقعی اعلام‌شده؛ مرجع مستقل، قطع شبکه و خطاهای محدوده‌دار؛ ثبت raw، version، boot، فرمان/ACK، انرژی فقط اگر اندازه‌گیری شده؛ برآورد variance و توان قبل تعیین تعداد runs نهایی.
-4. **آزمایش قفل‌شده:** hold-out برد/روز/زمینه؛ budget و هزینه ارزیابی برابر؛ بدون تغییر پارامتر پس از دیدن test؛ اجرای ablation و baseline؛ گزارش CI و اندازه اثر با استقلال صحیح.
-5. **تکرار و انتشار شواهد:** تکرار مستقل، raw path برای هر عدد، commit/dependency/seed/clock provenance، موارد شکست، بازپخش journal و تصمیم درباره supported/not-supported/inconclusive بر اساس طرح قفل‌شده.
+1. **Design and search:** review direct and nearby work; define the experimental unit, the difference from prior art, a falsifiable hypothesis, and a practical criterion; controls: random and targeted dropouts of equal size, no reallocation, all nodes dropped; None is the correct output.
+2. **Instrument validity:** run the existing synthetic probe, then a dedicated positive/negative control at several effect magnitudes; check the message contract, the clock, and the unit. An engineering pass is not a discovery claim.
+3. **Hardware pilot:** at least several Wi-Fi nodes with the real capability that was declared; an independent reference, a network cut, and bounded errors; record raw, version, boot, command/ACK, and energy only if it was measured; estimate variance and power before determining the final number of runs.
+4. **Locked experiment:** hold out board/day/context; equal budget and equal evaluation cost; no parameter change after seeing the test; run the ablation and the baseline; report the CI and the effect size with correct independence.
+5. **Replication and release of evidence:** independent replication, a raw path for every number, commit/dependency/seed/clock provenance, failure cases, journal replay, and a supported/not-supported/inconclusive decision based on the locked design.
 
-## H08 سطح اطلاعات
+## H08 Information level
 
-**پرسش:** آیا انتخاب raw/features/result با محدودیت کیفیت هزینه را کاهش می‌دهد؟
+**Question:** Does choosing raw/features/result under a quality constraint reduce cost?
 
-**مسیر V1:** information_level + command. **سنجه‌ها:** payload bytes، validation/test error، latency؛ انرژی فقط با ابزار اندازه‌گیری.
+**V1 path:** information_level + command. **Metrics:** payload bytes, validation/test error, latency; energy only with a measuring instrument.
 
-1. **طراحی و سرچ:** مرور کارهای مستقیم و نزدیک؛ تعریف واحد آزمایشی، اختلاف با prior art، فرضیه ابطال‌پذیر و معیار عملی؛ کنترل‌ها: always raw، always result، تصادفی با budget برابر؛ خطای validation ادعا‌شده باید dataset پشتش باشد.
-2. **اعتبار ابزار:** اجرای probe مصنوعی موجود، سپس کنترل مثبت/منفی اختصاصی روی چند شدت اثر؛ قرارداد پیام، clock و unit بررسی شود. پاس مهندسی ادعای کشف نیست.
-3. **pilot سخت‌افزاری:** حداقل چند node Wi-Fi با قابلیت واقعی اعلام‌شده؛ مرجع مستقل، قطع شبکه و خطاهای محدوده‌دار؛ ثبت raw، version، boot، فرمان/ACK، انرژی فقط اگر اندازه‌گیری شده؛ برآورد variance و توان قبل تعیین تعداد runs نهایی.
-4. **آزمایش قفل‌شده:** hold-out برد/روز/زمینه؛ budget و هزینه ارزیابی برابر؛ بدون تغییر پارامتر پس از دیدن test؛ اجرای ablation و baseline؛ گزارش CI و اندازه اثر با استقلال صحیح.
-5. **تکرار و انتشار شواهد:** تکرار مستقل، raw path برای هر عدد، commit/dependency/seed/clock provenance، موارد شکست، بازپخش journal و تصمیم درباره supported/not-supported/inconclusive بر اساس طرح قفل‌شده.
+1. **Design and search:** review direct and nearby work; define the experimental unit, the difference from prior art, a falsifiable hypothesis, and a practical criterion; controls: always raw, always result, random with an equal budget; a claimed validation error must have a dataset behind it.
+2. **Instrument validity:** run the existing synthetic probe, then a dedicated positive/negative control at several effect magnitudes; check the message contract, the clock, and the unit. An engineering pass is not a discovery claim.
+3. **Hardware pilot:** at least several Wi-Fi nodes with the real capability that was declared; an independent reference, a network cut, and bounded errors; record raw, version, boot, command/ACK, and energy only if it was measured; estimate variance and power before determining the final number of runs.
+4. **Locked experiment:** hold out board/day/context; equal budget and equal evaluation cost; no parameter change after seeing the test; run the ablation and the baseline; report the CI and the effect size with correct independence.
+5. **Replication and release of evidence:** independent replication, a raw path for every number, commit/dependency/seed/clock provenance, failure cases, journal replay, and a supported/not-supported/inconclusive decision based on the locked design.
 
-## H09 twin و replay
+## H09 Twin and replay
 
-**پرسش:** آیا مدل کالیبراسیون آموزش‌دیده روی یک روز، خطای روز/برد دیگر را پیش‌بینی می‌کند؟
+**Question:** Does a calibration model trained on one day predict the error of another day/board?
 
-**مسیر V1:** SensorTwin + journal replay. **سنجه‌ها:** held-out prediction error، drift residual، replay equality.
+**V1 path:** SensorTwin + journal replay. **Metrics:** held-out prediction error, drift residual, replay equality.
 
-1. **طراحی و سرچ:** مرور کارهای مستقیم و نزدیک؛ تعریف واحد آزمایشی، اختلاف با prior art، فرضیه ابطال‌پذیر و معیار عملی؛ کنترل‌ها: identity، affine baseline، shuffled pairing؛ twin کامل شبکه/فیزیک در V1 نیست.
-2. **اعتبار ابزار:** اجرای probe مصنوعی موجود، سپس کنترل مثبت/منفی اختصاصی روی چند شدت اثر؛ قرارداد پیام، clock و unit بررسی شود. پاس مهندسی ادعای کشف نیست.
-3. **pilot سخت‌افزاری:** حداقل چند node Wi-Fi با قابلیت واقعی اعلام‌شده؛ مرجع مستقل، قطع شبکه و خطاهای محدوده‌دار؛ ثبت raw، version، boot، فرمان/ACK، انرژی فقط اگر اندازه‌گیری شده؛ برآورد variance و توان قبل تعیین تعداد runs نهایی.
-4. **آزمایش قفل‌شده:** hold-out برد/روز/زمینه؛ budget و هزینه ارزیابی برابر؛ بدون تغییر پارامتر پس از دیدن test؛ اجرای ablation و baseline؛ گزارش CI و اندازه اثر با استقلال صحیح.
-5. **تکرار و انتشار شواهد:** تکرار مستقل، raw path برای هر عدد، commit/dependency/seed/clock provenance، موارد شکست، بازپخش journal و تصمیم درباره supported/not-supported/inconclusive بر اساس طرح قفل‌شده.
+1. **Design and search:** review direct and nearby work; define the experimental unit, the difference from prior art, a falsifiable hypothesis, and a practical criterion; controls: identity, affine baseline, shuffled pairing; a complete network/physics twin is not in V1.
+2. **Instrument validity:** run the existing synthetic probe, then a dedicated positive/negative control at several effect magnitudes; check the message contract, the clock, and the unit. An engineering pass is not a discovery claim.
+3. **Hardware pilot:** at least several Wi-Fi nodes with the real capability that was declared; an independent reference, a network cut, and bounded errors; record raw, version, boot, command/ACK, and energy only if it was measured; estimate variance and power before determining the final number of runs.
+4. **Locked experiment:** hold out board/day/context; equal budget and equal evaluation cost; no parameter change after seeing the test; run the ablation and the baseline; report the CI and the effect size with correct independence.
+5. **Replication and release of evidence:** independent replication, a raw path for every number, commit/dependency/seed/clock provenance, failure cases, journal replay, and a supported/not-supported/inconclusive decision based on the locked design.
 
-## H10 هم‌فرگشتی اختلال و دفاع
+## H10 Coevolution of disturbance and defense
 
-**پرسش:** آیا co-adaptation در برابر اختلال ندیده با budget برابر از آموزش ثابت بهتر است؟
+**Question:** Does co-adaptation against an unseen disturbance beat fixed training under an equal budget?
 
-**مسیر V1:** coevolve + RNGManager. **سنجه‌ها:** held-out worst-case MSE، تنوع policy، هزینه محاسبه.
+**V1 path:** coevolve + RNGManager. **Metrics:** held-out worst-case MSE, policy diversity, compute cost.
 
-1. **طراحی و سرچ:** مرور کارهای مستقیم و نزدیک؛ تعریف واحد آزمایشی، اختلاف با prior art، فرضیه ابطال‌پذیر و معیار عملی؛ کنترل‌ها: اختلال ثابت، مدافع ثابت، curriculum قفل‌شده، random search هم‌هزینه؛ Red Queen مستقل نیازمند آزمون time-shift و reciprocal adaptation است.
-2. **اعتبار ابزار:** اجرای probe مصنوعی موجود، سپس کنترل مثبت/منفی اختصاصی روی چند شدت اثر؛ قرارداد پیام، clock و unit بررسی شود. پاس مهندسی ادعای کشف نیست.
-3. **pilot سخت‌افزاری:** حداقل چند node Wi-Fi با قابلیت واقعی اعلام‌شده؛ مرجع مستقل، قطع شبکه و خطاهای محدوده‌دار؛ ثبت raw، version، boot، فرمان/ACK، انرژی فقط اگر اندازه‌گیری شده؛ برآورد variance و توان قبل تعیین تعداد runs نهایی.
-4. **آزمایش قفل‌شده:** hold-out برد/روز/زمینه؛ budget و هزینه ارزیابی برابر؛ بدون تغییر پارامتر پس از دیدن test؛ اجرای ablation و baseline؛ گزارش CI و اندازه اثر با استقلال صحیح.
-5. **تکرار و انتشار شواهد:** تکرار مستقل، raw path برای هر عدد، commit/dependency/seed/clock provenance، موارد شکست، بازپخش journal و تصمیم درباره supported/not-supported/inconclusive بر اساس طرح قفل‌شده.
+1. **Design and search:** review direct and nearby work; define the experimental unit, the difference from prior art, a falsifiable hypothesis, and a practical criterion; controls: fixed disturbance, fixed defender, locked curriculum, equal-cost random search; an independent Red Queen requires a time-shift test and reciprocal adaptation.
+2. **Instrument validity:** run the existing synthetic probe, then a dedicated positive/negative control at several effect magnitudes; check the message contract, the clock, and the unit. An engineering pass is not a discovery claim.
+3. **Hardware pilot:** at least several Wi-Fi nodes with the real capability that was declared; an independent reference, a network cut, and bounded errors; record raw, version, boot, command/ACK, and energy only if it was measured; estimate variance and power before determining the final number of runs.
+4. **Locked experiment:** hold out board/day/context; equal budget and equal evaluation cost; no parameter change after seeing the test; run the ablation and the baseline; report the CI and the effect size with correct independence.
+5. **Replication and release of evidence:** independent replication, a raw path for every number, commit/dependency/seed/clock provenance, failure cases, journal replay, and a supported/not-supported/inconclusive decision based on the locked design.
 
-## وضعیت اجرای V1
+## V1 execution status
 
-ده probe از رفتار واقعی توابع این پچ عدد تولید می‌کنند، ولی همه synthetic هستند. آزمون‌های مهندسی شامل خطا و no-effect هستند. مجموعه به‌تنهایی هیچ discovery، بهبود روی برد، consensus غیرمتمرکز یا biological Red Queen را ثابت نمی‌کند. همکاری nodeها فعلاً با هماهنگ‌کننده Genesis انجام می‌شود؛ خودسازمان‌دهی توزیع‌شده و یادگیری داخل firmware توسعه مستقل‌اند.
+Ten probes produce numbers from the real behavior of the functions in this patch, but all of them are synthetic. The engineering tests include error and no-effect. The set by itself proves no discovery, no on-board improvement, no decentralized consensus, and no biological Red Queen. Cooperation among nodes is currently done by the Genesis coordinator; distributed self-organization and learning inside firmware are independent lines of development.

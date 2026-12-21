@@ -39,7 +39,7 @@ DomainProfile; infection stays off `engine.py`; `red_queen_proved` stays False.
 
 ---
 
-## موج ۱ / Critique wave 1 (before coding) — experts A/B/C/D
+## wave 1 / Critique wave 1 (before coding) — experts A/B/C/D
 
 ### A (ecology)
 
@@ -61,7 +61,7 @@ DomainProfile; infection stays off `engine.py`; `red_queen_proved` stays False.
 7. **Adopt:** partial matching-allele reading of diagonal A (immunology); Holling type-II FR (ecology ODE); discrete Euler stepping (control / discrete dynamics literature).
 8. **Reject:** IPM economic-threshold switching (pest-management clinical-adjacent framing); pure GFG with universal virulence / super-parasite (breaks no-super-* lock); Allee / refuge chaos packs (out of D1 scope; ClaimGate noise).
 
-### Fixes after موج ۱
+### Fixes after wave 1
 
 - Encoder plan includes `assert_no_super_host_or_parasite` and ConfigurationError on non-dominant A.
 - SF4 panel fields: `related_comparator_doi`, `ghost_doi_rejected`, `structurally_testable`, legacy NFD contrast.
@@ -69,7 +69,7 @@ DomainProfile; infection stays off `engine.py`; `red_queen_proved` stays False.
 
 ---
 
-## موج ۲ / Critique wave 2 (pre-build sign-off)
+## wave 2 / Critique wave 2 (pre-build sign-off)
 
 ### A
 
@@ -102,7 +102,7 @@ A/B/C/D approve D0+D1 plan for coding on `feat/detoy-d0-d1-type2-diagonal`.
 
 ---
 
-## موج ۱ / Post-build critique (results)
+## wave 1 / Post-build critique (results)
 
 ### A
 
@@ -120,14 +120,14 @@ A/B/C/D approve D0+D1 plan for coding on `feat/detoy-d0-d1-type2-diagonal`.
 
 4. Adopted matching-allele / type-II / Euler; rejected IPM switch and Allee packs as planned.
 
-### Fixes after post-build موج ۱
+### Fixes after post-build wave 1
 
 - Keep legacy NFD contrast assertion in tests.
 - Document SciAdv as related only in results MD.
 
 ---
 
-## موج ۲ / Post-build sign-off
+## wave 2 / Post-build sign-off
 
 A/B/C/D sign-off: D0+D1 complete; SF4 structurally testable; ClaimGate ceilings intact; proceed to Phase D2 (mortality × K region map) only after this PR is green locally.
 

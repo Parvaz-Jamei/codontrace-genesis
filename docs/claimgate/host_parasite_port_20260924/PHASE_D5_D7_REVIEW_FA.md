@@ -1,12 +1,12 @@
-# مرور فاز D5+D6+D7 (خلاصه)
+# Phase D5+D6+D7 review (summary)
 
-**زمان محلی:** ۱۴۰۵/۰۷/۰۲ ~۱۰:۳۶ به وقت تهران
+**Local time:** 1405/07/02 ~10:36 Tehran time
 
-سه کارزار شبیه‌سازی با خروجی علمی صادقانه ساخته و سبز شدند:
+Three simulation campaigns were built with honest scientific output and went green:
 
-1. **D5** — هزینهٔ همه‌چیزخواری روی فنوتیپ انتزاعی + دو-پوچ → SUCCESS  
-2. **D6** — پنل نوع-III / قفل کمیاب (نامزد SF9؛ جدا از SF4) + حذف نوع-II → SUCCESS  
-3. **D7** — بستهٔ صداقت اندازه‌گیری + شیب منبع→سختی هدف با دو-پوچ → SUCCESS  
+1. **D5** — cost of generalism on the abstract phenotype + dual-null → SUCCESS
+2. **D6** — type-III panel / rare lock (SF9 candidate; separate from SF4) + type-II removal → SUCCESS
+3. **D7** — measurement-honesty pack + resource→target-difficulty gradient with dual-null → SUCCESS
 
-`red_queen_proved` و `tokyo_type1_passed` / `modes_passed` بسته ماندند؛ پین‌های
-BAIC دست‌نخورده؛ عفونت در `engine.py` اضافه نشد. جزئیات: `PHASE_D5_D7_REVIEW.md`.
+`red_queen_proved` and `tokyo_type1_passed` / `modes_passed` stayed closed; the BAIC pins
+were untouched; infection was not added to `engine.py`. Details: `PHASE_D5_D7_REVIEW.md`.

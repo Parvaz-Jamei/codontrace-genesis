@@ -32,7 +32,7 @@ C (ClaimGate) · D (cross-field innovator)
 
 ---
 
-## موج ۱ (pre-build)
+## wave 1 (pre-build)
 
 ### A
 1. Must reuse D1 stepper; do not invent a second dynamics core.
@@ -52,7 +52,7 @@ C (ClaimGate) · D (cross-field innovator)
 - Single module `host_parasite_dk_region_map.py` calling `run_type2_campaign`.
 - Explicit `clinical_prediction_refused=True` in payload.
 
-## موج ۲ (pre-build sign-off)
+## wave 2 (pre-build sign-off)
 A/B/C/D approve D2 coding.
 
 ---
@@ -64,7 +64,7 @@ A/B/C/D approve D2 coding.
 
 ---
 
-## Post-build موج ۱
+## Post-build wave 1
 
 ### A
 1. Mid-d / K≥2 cells are cycling_capable; tiny-K mostly empty — structural signal present.
@@ -82,6 +82,6 @@ A/B/C/D approve D2 coding.
 ### Fixes
 - Pattern fields: `sci_rep_visual_exact_match`, `tiny_k_capable_count`, honest `prereg_pattern_note`.
 
-## Post-build موج ۲ — sign-off
+## Post-build wave 2 — sign-off
 
 A/B/C/D sign-off D2. Proceed to D3+D4 (phenotype coupling + abstract metabolic channel).

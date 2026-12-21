@@ -15,11 +15,11 @@
 
 # Wave 1d′ review — `wave-1d-seed-variance` @ `654a75e`
 
-> برای ایجنت پیاده‌ساز. متن انگلیسی است تا نقل‌قول‌ها و شناسه‌ها دقیق بمانند.
-> خلاصهٔ فارسی: ادعای «Wave 1d′ از نظر علمی بسته است» را نمی‌توان پذیرفت.
-> کنترل منفی *مشخصاً بد تعریف شده* (نه اینکه مکانیزم شکست خورده باشه)،
-> تست dose هیچ اطلاع مستقلی ندارد، شمارندهٔ `capsule_adoptions` چیزی را
-> که اسمش می‌گوید نمی‌شمارد، و دو assert سختِ تست حذف شده‌اند.
+> For the implementing agent. The body stays in English so quotations and identifiers remain exact.
+> Summary: the claim that "Wave 1d′ is scientifically closed" cannot be accepted.
+> The negative control is *specifically mis-specified* (not that the mechanism failed),
+> the dose test carries no independent information, the `capsule_adoptions` counter does not count
+> what its name says it counts, and two hard test asserts were removed.
 
 Reviewed artifacts: `docs/hard_experiment_01/results_v5.json` (5538 lines),
 `docs/HARD_EXPERIMENT_01_PREREG_AMENDMENT_02.md`,

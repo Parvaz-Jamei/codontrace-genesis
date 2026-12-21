@@ -1,14 +1,14 @@
-# دستور مستقیم به ایجنت — Integrated Living World
+# Direct order to the agent — Integrated Living World
 
-مشکل معماری قطعی است: پایلوت‌های ۴×۴، یک ژنوم و ۶ تیک فقط component smoke
-هستند. آن‌ها ثابت نمی‌کنند toolchain، VM، جهان، منابع، کپسول، تولیدمثل، جهش و
-دودمان یک سامانهٔ واحد ساخته‌اند. پایلوت‌ها را حذف نکن، اما از آن‌ها claim
-جهان کامل نساز.
+The architecture problem is settled: the 4×4 pilots, one genome, and 6 ticks are only
+component smoke. They do not show that the toolchain, the VM, the world, resources,
+the capsule, reproduction, mutation, and lineage have been built into one system.
+Do not delete the pilots, but do not make a whole-world claim from them.
 
-## مأموریت
+## Mission
 
-یک **Integrated Living World (ILW)** بساز که این زنجیره در یک `run_id`، یک
-`WorldSpec`، یک scheduler و یک event ledger واقعاً طی شود:
+Build an **Integrated Living World (ILW)** in which this chain actually runs inside
+one `run_id`, one `WorldSpec`, one scheduler, and one event ledger:
 
 ```text
 genome -> toolchain -> VM phenotype -> action -> resource/world consequence
@@ -17,36 +17,36 @@ genome -> toolchain -> VM phenotype -> action -> resource/world consequence
 -> next ecological state
 ```
 
-هر پیکان `edge_id`، telemetry before/after، attempt/success جدا، assay و
-knockout مستقل داشته باشد. outcome injection، oracle در treatment و fitness
-shortcut خارج از VM/world ممنوع است.
+Every arrow has an `edge_id`, before/after telemetry, separate attempt/success,
+an assay, and an independent knockout. Outcome injection, an oracle inside the
+treatment, and a fitness shortcut outside the VM/world are forbidden.
 
-## کوچک‌ترین برش عمودی
+## Smallest vertical slice
 
-- محیط فضایی با حداقل دو منبع محدود و تجدیدشونده و چند niche؛
-- ژنوم جهش‌پذیر که exploration، harvest، move، emit/read/adopt و reproduction
-  را کنترل کند؛
-- هزینهٔ واقعی محاسبه، حرکت، کپی و نوآوری؛
-- کپسول حاصل تجربهٔ واقعی عامل، نه payload دستی؛
-- تغییر resource regime تا اطلاعات قدیمی گاهی منقضی شود؛
-- organism phylogeny و capsule genealogy جدا ولی قابل join؛
-- strategy تازگی/اعتماد/انتخاب منبع، trait قابل تکامل باشد، نه hard-code.
+- a spatial environment with at least two limited, renewing resources and several niches;
+- a mutable genome that controls exploration, harvest, move, emit/read/adopt, and reproduction;
+- a real cost of computation, movement, copying, and innovation;
+- a capsule that comes from the agent's real experience, not from a hand-written payload;
+- a resource-regime change so that old information sometimes expires;
+- organism phylogeny and capsule genealogy kept separate but joinable;
+- novelty / trust / source-choice strategy is an evolvable trait, not hard-coded.
 
-## مقیاس
+## Scale
 
-`۴×۴ / ۶ tick` فقط S0 unit است. سپس:
+`4×4 / 6 ticks` is S0 unit only. Then:
 
-- S1: integrated smoke، مثلاً ۱۶×۱۶ و حداقل یک birth/death cycle؛
-- S2: pilot چندنسلی، مثلاً ۳۲×۳۲ با seedهای جدا؛
-- S3: research، مثلاً ۶۴×۶۴ یا بیشتر و ده‌ها/صدها turnover؛
-- S4: حداقل سه اندازه × سه horizon برای finite-size challenge.
+- S1: integrated smoke, for example 16×16 and at least one birth/death cycle;
+- S2: a multi-generation pilot, for example 32×32 with separate seeds;
+- S3: research, for example 64×64 or larger and tens/hundreds of turnovers;
+- S4: at least three sizes × three horizons for a finite-size challenge.
 
-اعداد دقیق بعد از benchmark و قبل از دیدن outcome قفل شوند. horizon را با
-generation turnover، lineage depth و regime changes نیز گزارش کن، نه فقط tick.
+Exact numbers are locked after the benchmark and before any outcome is seen. Report
+the horizon with generation turnover, lineage depth, and regime changes as well, not
+only with ticks.
 
-## آزمایش اتصال
+## Connection experiment
 
-روی همان جهان این edge knockouts را بساز:
+On that same world, build these edge knockouts:
 
 - `toolchain_to_action_off`
 - `experience_to_capsule_off`
@@ -56,31 +56,31 @@ generation turnover، lineage depth و regime changes نیز گزارش کن، �
 - `ecological_feedback_off`
 - `lineage_inheritance_off`
 
-هر knockout فقط یک edge را قطع کند؛ cost و throughput با sham/yoked control
-ثابت بماند. One-factor-at-a-time کافی نیست چون interaction را نمی‌بیند.
-Morris برای screening؛ سپس fractional-factorial برای toggleها و
-Definitive Screening Design سه‌سطحی برای factorهای پیوسته. حداقل interactionهای
-`toolchain × capsule`، `capsule × ecology`، `mutation × capsule` و
-`heterogeneity × population_size` برآورد شوند.
+Each knockout cuts exactly one edge; cost and throughput stay fixed by a sham/yoked
+control. One-factor-at-a-time is not enough, because it does not see interactions.
+Use Morris for screening; then a fractional factorial for the toggles and a
+three-level Definitive Screening Design for continuous factors. At least the
+interactions `toolchain × capsule`, `capsule × ecology`, `mutation × capsule`, and
+`heterogeneity × population_size` must be estimated.
 
-## گیت چندالگویی
+## Multi-pattern gate
 
-طبق Pattern-Oriented Modeling یک ATP mean کافی نیست. جهان باید همزمان:
+Under Pattern-Oriented Modeling, one ATP mean is not enough. The world must, at the same time:
 
-1. toolchain و phenotype معتبر بسازد؛
-2. conservation انرژی/منبع را حفظ کند؛
-3. چندنسلی persist کند و turnover واقعی داشته باشد؛
-4. تنوع ژنتیکی/phenotypic غیرصوری نشان دهد؛
-5. رقابت، niche و eco-evolutionary feedback بسازد؛
-6. انتقال کپسول واقعاً action و descendant fitness را تغییر دهد؛
-7. در null/yoked/edge-off این مسیر طبق پیش‌بینی قطع شود؛
-8. در چند مقیاس جهت اثر را حفظ یا شکستش را صادقانه گزارش کند.
+1. build a valid toolchain and phenotype;
+2. conserve energy/resource;
+3. persist across generations and have real turnover;
+4. show genetic/phenotypic diversity that is not merely nominal;
+5. produce competition, niche, and eco-evolutionary feedback;
+6. make capsule transfer actually change action and descendant fitness;
+7. have this path cut, under null/yoked/edge-off, as predicted;
+8. keep the direction of the effect across several scales, or report the failure honestly.
 
-برای cumulative cultural evolution تا چهار معیار Mesoudi و Thornton همزمان
-پاس نشده‌اند claim نکن: innovation، social transmission، performance
-improvement و تکرارِ بهبود ترتیبی در نسل‌ها.
+Do not claim cumulative cultural evolution until all four Mesoudi and Thornton criteria
+pass together: innovation, social transmission, performance improvement, and repetition
+of sequential improvement across generations.
 
-## telemetry اجباری
+## Mandatory telemetry
 
 ```text
 run_id, seed, tick, generation, world_spec_digest,
@@ -92,53 +92,53 @@ state_before_digest, state_after_digest,
 energy_delta, resource_delta, fitness_proxy_delta
 ```
 
-Replay باید final digest را bitwise بازسازد. required-edge coverage در
-integrated run باید ۱۰۰٪ باشد. attempt، accepted و applied هرگز یک counter
-نباشند.
+Replay must rebuild the final digest bitwise. Required-edge coverage in the
+integrated run must be 100%. attempt, accepted, and applied must never be one counter.
 
-## ترتیب commitها
+## Commit order
 
-1. **ILW-0:** فقط `INTEGRATION_DAG.json` و تست fail-first برای orphan subsystem
-   و event بدون consumer.
-2. **ILW-1:** WorldSpec، scheduler، event ledger و seed namespace مشترک؛
-   adapterهای فعلی حفظ شوند.
-3. **ILW-2:** اتصال کامل زنجیرهٔ genome تا lineage در محیط دو-resource.
-4. **ILW-3:** integrated smoke با replay، conservation و edge coverage؛
-   بدون claim علمی.
-5. **ILW-4:** prereg الگوها، interactionها، scale، horizon، seed و stop rule؛
-   سپس pilot.
-6. **ILW-5:** campaign factorial/ablation و scale challenge.
-7. **ILW-6:** MODES، phylogeny و novelty+learnability فقط exploratory.
+1. **ILW-0:** only `INTEGRATION_DAG.json` and a fail-first test for an orphan subsystem
+   and for an event with no consumer.
+2. **ILW-1:** WorldSpec, scheduler, event ledger, and a shared seed namespace;
+   keep the current adapters.
+3. **ILW-2:** the full genome-to-lineage chain connected in a two-resource environment.
+4. **ILW-3:** integrated smoke with replay, conservation, and edge coverage;
+   no scientific claim.
+5. **ILW-4:** preregister the patterns, interactions, scale, horizon, seeds, and stop rule;
+   then the pilot.
+6. **ILW-5:** a factorial/ablation campaign and a scale challenge.
+7. **ILW-6:** MODES, phylogeny, and novelty+learnability, exploratory only.
 
-## معیار پذیرش milestone اول
+## Acceptance criteria for the first milestone
 
-- یک command و یک spec کل جهان را اجرا کند؛
-- toolchain و capsule روی همان agents و همان run باشند؛
-- تجربه به capsule، capsule به action متفاوت، action به resource/energy و
-  آن اثر به reproduction/ancestry متصل باشد؛
-- چند turnover نسلی بدون fixture outcome رخ دهد؛
-- replay، conservation و تمام assays پاس شوند؛
-- هر required edge هم telemetry غیرصفر و هم knockout معتبر داشته باشد؛
-- smoke هیچ ladder promotion صادر نکند.
+- one command and one spec run the whole world;
+- toolchain and capsule are on the same agents and the same run;
+- experience connects to a capsule, the capsule to a different action, the action to
+  resource/energy, and that effect to reproduction/ancestry;
+- several generational turnovers occur without an outcome fixture;
+- replay, conservation, and every assay pass;
+- every required edge has both non-zero telemetry and a valid knockout;
+- smoke issues no ladder promotion.
 
-## خطوط قرمز
+## Red lines
 
-پایلوت جداگانهٔ جدید، بزرگ‌کردن نمایشی شبکه، config cherry-pick، ATP-only
-claim، oracle treatment، تست ضعیف‌شده، شکستن Phase A–E pins، tag/PyPI و
-افزایش ClaimGate ممنوع. سقف فعلی `runtime_observation` است. نام علمی فعلی
-`integrated eco-evolutionary runtime` است، نه intelligence/AGI/collective
+A new separate pilot, theatrical enlargement of the network, config cherry-picking, an
+ATP-only claim, an oracle treatment, a weakened test, breaking the Phase A–E pins,
+tag/PyPI, and raising ClaimGate are forbidden. The current ceiling is
+`runtime_observation`. The current scientific name is
+`integrated eco-evolutionary runtime`, not intelligence/AGI/collective
 intelligence.
 
-## پاسخ قبل از کدنویسی
+## Reply before coding
 
-حداکثر ۱۰ خط فارسی بده: DAG فعلی، orphanها، کوچک‌ترین برش عمودی، فایل‌های
-درگیر، تست fail-first، و تأیید اینکه ClaimGate و pinها تغییر نمی‌کنند. سپس
-ILW-0 را در یک commit مستقل اجرا کن.
+Give at most 10 lines: the current DAG, the orphans, the smallest vertical slice, the
+files involved, the fail-first test, and confirmation that ClaimGate and the pins do
+not change. Then land ILW-0 in one independent commit.
 
-## منابع اصلی
+## Primary sources
 
 - Pattern-Oriented Modeling: https://doi.org/10.1098/rstb.2011.0180
-- Global sensitivity / ضعف OAT: https://doi.org/10.1016/j.envsoft.2010.04.012
+- Global sensitivity / weakness of OAT: https://doi.org/10.1016/j.envsoft.2010.04.012
 - Definitive Screening Designs: https://doi.org/10.1080/00224065.2011.11917841
 - MODES Toolbox: https://doi.org/10.1162/artl_a_00280
 - Cumulative cultural evolution: https://doi.org/10.1098/rspb.2018.0712
@@ -146,4 +146,4 @@ ILW-0 را در یک commit مستقل اجرا کن.
 - Phylotrack: https://doi.org/10.48550/arXiv.2405.09389
 - Model docking: https://doi.org/10.1007/BF01299065
 
-نسخهٔ تفصیلی: `handoff/INTEGRATED_LIVING_WORLD_PLAN.md`
+Detailed version: `handoff/INTEGRATED_LIVING_WORLD_PLAN.md`

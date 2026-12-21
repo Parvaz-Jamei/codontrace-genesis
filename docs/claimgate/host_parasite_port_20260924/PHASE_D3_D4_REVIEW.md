@@ -30,7 +30,7 @@ Aevol replacement.
 
 ---
 
-## موج ۱ (pre-build)
+## wave 1 (pre-build)
 
 ### A
 1. Coupling must use existing HostParasiteEnv seats — no second infection physics.
@@ -45,7 +45,7 @@ Aevol replacement.
 4. **Adopt:** abstract triangle phenotype (Aevol-inspired math); infection cost as phenotype error (virulence–cost tradeoff analogy).
 5. **Reject:** flux-balance / real bacterial metabolism claims; SIR clinical R0 from error; exporting Aevol binaries.
 
-## موج ۲ pre-build sign-off: A/B/C/D approve.
+## wave 2 pre-build sign-off: A/B/C/D approve.
 
 ---
 
@@ -55,7 +55,7 @@ Aevol replacement.
 - `host_parasite_infection_phenotype_coupling.py` (D3)
 - Tests: `test_host_parasite_abstract_phenotype.py`, `test_host_parasite_infection_phenotype_coupling.py`
 
-## Post-build موج ۱
+## Post-build wave 1
 
 ### A
 1. Coupling uses HostParasiteEnv inject + retained CPU; no second infection core.
@@ -72,6 +72,6 @@ Aevol replacement.
 ### Fixes
 - `add_host` API (not register_host); simplified arm loop.
 
-## Post-build موج ۲ — sign-off
+## Post-build wave 2 — sign-off
 
 A/B/C/D sign-off D3+D4. Three De-toy build phases complete.

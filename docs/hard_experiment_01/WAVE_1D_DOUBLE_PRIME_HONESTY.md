@@ -27,15 +27,16 @@ sum of two primary contrasts; dose(4.0) is outside support (downturn, not
 saturate). Wave 1e (proper content-null + activity-matched arms) is deferred to
 Amendment 04.
 
-## TL;DR (فارسی — کوتاه)
+## TL;DR (short)
 
-موج 1d″ فقط **صداقت شواهد** است، نه ادعای جدید. کنترل
-`capsules_shuffled` یک **چرخش دوری** است که توزیع محتوا را حفظ می‌کند؛ پس
-`shuffled > capsules_off` از روی ساخت است، نه شکست سازوکار. حدود ۴۷٪ از
-مازاد درمان (~۳۰.۶۹ ATP) از کانال با استخر ۵۰/۵۰ و حدود ۵۳٪ از گیت است.
-`capsule_adoptions` تلاش است نه پذیرش موفق. سقف ClaimGate همان
-`runtime_observation` می‌ماند. Wave 1e (بازوهای null محتوا / هم‌سطح‌شدهٔ
-فعالیت) برای Amd 04 به تعویق افتاد.
+Wave 1d″ is only **evidence honesty**, not a new claim. The
+`capsules_shuffled` control is a **cyclic rotation** that preserves the content
+distribution; so `shuffled > capsules_off` is by construction, not a failure of
+the mechanism. About 47% of the treatment surplus (~30.69 ATP) is from the
+channel with a 50/50 pool, and about 53% is from the gate.
+`capsule_adoptions` is an attempt, not a successful accept. The ClaimGate
+ceiling remains `runtime_observation`. Wave 1e (content-null /
+activity-matched arms) was deferred to Amd 04.
 
 ---
 

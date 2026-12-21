@@ -43,7 +43,7 @@ innovation (1–5 each).
 | 26 | `host_parasite_entropy_contingency_bridge` / `attach_entropy_contingency_bridge` | Joint universal-rise falsified; `complexity_emergence_proved=False`; Red Queen block re-check | phase26 |
 
 Docs inventoried: `DEPTH_BRAINSTORM_WAVE6.md`, `PHASE{24,25,26}_REVIEW.md`
-(each with موج ۱ / موج ۲ — verified present), `WAVE6_ATTACH_KEYS` +
+(each with wave 1 / wave 2 — verified present), `WAVE6_ATTACH_KEYS` +
 `assert_wave6_attach_surface_wired()`, adapters in
 `claimgate/adapters/host_parasite.py`, evidence `he_hp_locked_digests.md`
 Wave-6 refresh section, README Wave-6 rows.
@@ -159,8 +159,8 @@ invented DOIs.
 | D7 | **REFUSE** | All hard-lock / Wave-6 refuse-list items |
 
 No vague “improve later.” Fixes are file-level and in-scope for a completeness
-hardening on the audit branch (not a new numbered phase requiring separate موج ۱
-/ موج ۲ reviews beyond this workshop’s documentation). Historical brainstorm
+hardening on the audit branch (not a new numbered phase requiring separate wave 1
+/ wave 2 reviews beyond this workshop’s documentation). Historical brainstorm
 docs that still say “Fortuna 2021” are left as session records; canonical
 `CITATIONS.md` + `evidence/` are authoritative.
 
@@ -197,7 +197,7 @@ docs that still say “Fortuna 2021” are left as session records; canonical
 
 **Soft-complete definition used here:** every Wave-6 phase has (a) dual-null or
 honesty refuse, (b) prereg-bound attach, (c) blocked-claim re-check where
-relevant, (d) review prose with two critique waves (موج ۱+۲ verified), (e)
+relevant, (d) review prose with two critique waves (wave 1+2 verified), (e)
 comparator DOI honesty, (f) pins/engine locks intact. It does **not** mean wet
 replication, Avida replacement, or proved dynamics.
 
@@ -249,10 +249,10 @@ numbered biology phase without a concrete ClaimGate gap.
 
 ## Persian one-liner
 
-موج ۶ پس از ادغام #48 در main نرم‌کامل است؛ نقص‌های مسدودکنندهٔ README کهنه،
-نسبت‌دهی اشتباه DOI Acosta & Zaman، عنوان اشتباه Fortuna 2017، و نبود یادداشت
-شواهد فاز ۲۶ در همین حسابرسی اصلاح شدند — بدون باز کردن قفل‌های ردشده و بدون
-بذر بیولوژی موج ۷.
+Wave 6 is soft-complete after merge #48 to main; the blocking defects of the stale README,
+the mis-attribution of the Acosta & Zaman DOI, the wrong Fortuna 2017 title, and the missing
+phase 26 evidence note were fixed in this audit — without opening the refused locks and without
+a wave 7 biology seed.
 
 ---
 

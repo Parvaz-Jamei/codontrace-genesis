@@ -1,270 +1,270 @@
-Moved here from the README. The Persian text is the program as written. The English text below it is the README rendering at `e90f9cd`, kept so nothing from that page was dropped. Neither text is a completed run.
+Moved here from the README. English text (translated from the Persian record) is the program as written. The English text below it is the README rendering at `e90f9cd`, kept so nothing from that page was dropped. Neither text is a completed run.
 
-# برنامهٔ آزمایش‌های طولانی و علمی Genesis روی Orange Pi Zero 3
+# Long and scientific Genesis experiments on the Orange Pi Zero 3
 
-تاریخ طراحی: ۱۰ اکتبر ۲۰۲۶ — برای مدیر، چهار کدنویس و دو تستر.
+Design date: 10 October 2026 — for the manager, four coders, and two testers.
 
-## هدف و مرز این تحویل
+## Aim and boundary of this delivery
 
-این فایل مشخصات طراحی و پذیرش آزمایش‌هاست؛ اسکریپت اجرایی آماده نیست. تیم باید رانرها و سنجه‌های لازم را پیاده کند، صحت آن‌ها را تأیید کند و سپس کمپین را روی برد اجرا کند. در این نوبت روی برد شما اجرا نشده و نرخ اجرای برد اندازه‌گیری نشده است.
+This file is the design and acceptance specification of the experiments; it is not a ready execution script. The team must implement the required runners and measures, confirm that they are correct, and then run the campaign on the board. It has not been run on your board in this turn, and the board’s run rate has not been measured.
 
-چهار فرضیه از `scripts/grand_frontier_4challenge_campaign.py` شناسایی شده‌اند: OEE_NOVELTY، MLS_PRICE، TRANSITION_MUTUALISM و CONTINGENCY_REPLAY. ملکهٔ سرخ، اطلاعات کارکردی و آزمایش‌های قابلیت موتور نیز جدا اضافه شده‌اند. اگر منظور از «چهار فرضیه» مجموعهٔ دیگری بود، مدیر باید پیش از قفل کمپین تطبیق اسامی را انجام دهد.
+Four hypotheses have been identified from `scripts/grand_frontier_4challenge_campaign.py`: OEE_NOVELTY, MLS_PRICE, TRANSITION_MUTUALISM, and CONTINGENCY_REPLAY. The Red Queen, functional information, and engine-capability experiments have also been added separately. If “the four hypotheses” meant another set, the manager must reconcile the names before the campaign is locked.
 
-ریپوی مرجع: https://github.com/Parvaz-Jamei/codontrace-genesis
+Reference repository: https://github.com/Parvaz-Jamei/codontrace-genesis
 
-HEAD راه‌دور هنگام بررسی: `bf5439355c3c378422b51b6c752156b5d9e5363c`. کد علمی بررسی‌شده در worktree با `b836396502b4a8f102f5e9d6944d8d773b1d2677` برابر است؛ اختلاف این دو فقط یک خط در کشف مسیر مدل‌های پنل است. این نتیجه شامل تغییرات پس از این تاریخ نیست.
+Remote HEAD at the time of review: `bf5439355c3c378422b51b6c752156b5d9e5363c`. The scientific code reviewed in the worktree equals `b836396502b4a8f102f5e9d6944d8d773b1d2677`; the difference between these two is only one line in the discovery of panel model paths. This result does not include changes after this date.
 
-اصل کار: مدت طولانی، قدرت محاسباتی و تعداد خطوط کد به‌تنهایی کشف علمی ایجاد نمی‌کنند. آزمایش باید سازوکار واقعی، کنترل هم‌سنگ، تکرار مستقل و دادهٔ قابل بازتحلیل داشته باشد. نتیجهٔ مثبتِ معتبر پذیرفته شود؛ نتیجهٔ منفیِ معتبر نیز نتیجه است. خطای فنی را اصلاح کنید، نه نتیجهٔ نامطلوب را.
+The principle of the work: a long duration, computational power, and a large line count do not by themselves create a scientific discovery. An experiment must have a real mechanism, a matched control, independent replication, and data that can be reanalyzed. A valid positive result is accepted; a valid negative result is also a result. Fix a technical error, not an unwanted result.
 
-## ۱. سه مسیر اجرا را صریحاً جدا کنید
+## 1. Separate the three execution paths explicitly
 
-| مسیر | چه چیزی واقعاً اجرا می‌شود؟ | ادعای مجاز |
+| Path | What actually runs? | Allowed claim |
 |---|---|---|
-| `REFERENCE` | مدل مستقل ریاضی، مانند کمپین چهارچالش فعلی | رفتار همان مدل، اعتبارسنجی سنجه، بازتولید نظریه |
-| `ENGINE` | GenesisEngine، ارگانیسم، ترجمه/کنش، اکولوژی و تولیدمثل واقعی | رفتار و قابلیت نسخهٔ مشخص موتور |
-| `INTEGRATED` | اتصال ثبت‌شدهٔ زیرمدل به موتور و تبادل واقعی داده/اثر | رفتار سامانهٔ یکپارچه با شاهد اتصال |
+| `REFERENCE` | An independent mathematical model, such as the current four-challenge campaign | Behavior of that model, validation of a measure, reproduction of a theory |
+| `ENGINE` | GenesisEngine, organism, translation/action, ecology, and real reproduction | Behavior and capability of a specified engine version |
+| `INTEGRATED` | A recorded attachment of a submodel to the engine and a real exchange of data/effect | Behavior of the integrated system, with evidence of the attachment |
 
-خروجی REFERENCE هرگز به‌عنوان استفاده از همهٔ امکانات موتور معرفی نشود. `engine_backend`، نام کلاس اجراکننده و مسیر فراخوانی در manifest بیاید. هر قابلیتی که مصرف‌کننده ندارد `NOT_IMPLEMENTED` بگیرد؛ داشتن فیلد config به معنی فعال‌بودن نیست.
+A REFERENCE output is never introduced as use of all of the engine’s facilities. `engine_backend`, the runner class name, and the call path go in the manifest. Any capability that has no consumer gets `NOT_IMPLEMENTED`; having a config field does not mean it is on.
 
-### اصلاحات ضروریِ مرتبط با کمپین چهارچالش موجود
+### Necessary corrections related to the existing four-challenge campaign
 
-این‌ها حاصل خواندن کد نسخهٔ بالا هستند و پیش‌شرط تفسیر علمی همان کمپین‌اند؛ لازم نیست بهانه‌ای برای بازنویسی تمام پروژه شوند.
+These come from reading the code of the version above and are a precondition for a scientific interpretation of that same campaign; they need not become an excuse to rewrite the whole project.
 
-1. **OEE:** مقدار `_match_count` محاسبه می‌شود ولی در انتخاب، تولیدمثل یا بقا مصرف نمی‌شود. جمعیت‌های میزبان و انگل فعلاً تغییرات جهشی دارند، اما این حلقه شاهد هم‌فرگشتی انتخابی نیست. «فعالیت تجمعی» با شمردن اجزای قدیمیِ دوباره مشاهده‌شده هم افزایش می‌یابد؛ شیب مثبت به‌تنهایی نوآوری نیست. ژنوم دو بایتی فضای محدود دارد. RNG رویداد جهش و انتخاب محل جهش جدا شود؛ استفاده از همان عدد شرطی به‌عنوان محل جهش توزیع را منحرف می‌کند.
-2. **MLS:** بین‌گروهی مثبت می‌تواند از فرمول برازش طراحی‌شده بیاید. همانی Price با تعداد فرزندان واقعی و سهم انتقال/جهش کنترل شود. نویز جهشِ افراد با اندیس یکسان، در نسل یکسان، برای همهٔ demeها از کلید یکسان می‌آید؛ کلید RNG باید deme و lineage را نیز داشته باشد، مگر هم‌بستگی عمداً متغیر آزمایش باشد.
-3. **Transition:** در مدل فعلی `w_h=1−0.85u` و `w_p=1.2(1−v)u+1.5v(1−0.85u)` است. شیب برازش انگل نسبت به آسیب‌رسانی `u` برابر `1.2−2.475v` است؛ علامت آن نزدیک `v=0.484848` عوض می‌شود. هم‌بستگی مثبت بعد از این نقطه می‌تواند نتیجهٔ جبری فرمول باشد. علاوه بر این، برازش میزبانِ همراه انگل از خط پایهٔ ۱ بیشتر نمی‌شود؛ کاهش آسیب هنوز اثبات سود متقابل نیست. شمار نسل‌ها برای هر regime جدا ثبت شود: در حلقهٔ موجود هر regime حدود `epoch_gens/5` گام می‌گیرد ولی شمار کلی `epoch_gens` افزایش می‌یابد.
-4. **Contingency:** حلقهٔ موجود انتخاب یا برازش کارکردی ندارد و ژنوم‌ها عمدتاً جهش می‌کنند. تحت `r<0.18`، عبارت `int(r*32)` فقط محل‌های ۰ تا ۵ را می‌دهد؛ تمام ۳۲ بیت به‌طور یکنواخت قابل جهش نیستند. founder واقعی از رشتهٔ ثابت ساخته می‌شود؛ پارامتر founder_seed عملاً جریان آینده را تغییر می‌دهد. فاصلهٔ ژنتیکی و آستانهٔ ۰٫۲۵، به‌تنهایی شاهد وابستگی تاریخیِ نوآوری نیستند.
-5. **همهٔ مسیرها:** seedهای قابل انتخاب، manifest قفل‌شده، checkpoint شامل RNG/سنجه، مقایسهٔ uninterrupted/resume و تحلیل مستقل لازم است. پایان بر اساس ساعت برای تست استقامت مناسب است؛ مقایسهٔ علمی باید افقِ زیستی/تعداد ارزیابی برابر داشته باشد.
+1. **OEE:** `_match_count` is computed but is not consumed in selection, reproduction, or survival. Host and parasite populations currently have mutational change, but this loop is not evidence of selective coevolution. “Cumulative activity” also increases by counting old parts that are observed again; a positive slope is not, by itself, novelty. The two-byte genome has a finite space. Separate the RNG of the mutation event from the choice of mutation site; using the same conditional number as the mutation site biases the distribution.
+2. **MLS:** A positive between-group term can come from a designed fitness formula. Check the Price identity with the realized offspring count and with the share of transmission/mutation controlled. Mutation noise of individuals with the same index, in the same generation, comes from the same key for all demes; the RNG key must also include deme and lineage, unless that correlation is deliberately the experimental variable.
+3. **Transition:** In the current model `w_h=1−0.85u` and `w_p=1.2(1−v)u+1.5v(1−0.85u)`. The slope of parasite fitness with respect to harm `u` equals `1.2−2.475v`; its sign changes near `v=0.484848`. A positive correlation after this point can be an algebraic consequence of the formula. In addition, the fitness of a host accompanied by the parasite does not rise above the baseline of 1; a reduction in harm is still not proof of mutual benefit. Record the generation count for each regime separately: in the existing loop each regime takes about `epoch_gens/5` steps, but the overall count increases by `epoch_gens`.
+4. **Contingency:** The existing loop has no selection or functional fitness, and genomes mostly mutate. Under `r<0.18`, the expression `int(r*32)` only gives sites 0 through 5; not all 32 bits are uniformly mutable. The real founder is built from a fixed string; the founder_seed parameter in practice changes the future stream. Genetic distance and the threshold 0.25 are not, by themselves, evidence of historical dependence of an innovation.
+5. **All paths:** selectable seeds, a locked manifest, a checkpoint that includes the RNG/measure, a comparison of uninterrupted/resume, and an independent analysis are required. Ending by the clock is suitable for an endurance test; a scientific comparison must have an equal biological horizon / equal number of evaluations.
 
-## ۲. قانون جست‌وجو و طراحی علمی برای تیم
+## 2. The search rule and scientific design for the team
 
-قبل از تغییر مرتبط با هر آزمایش، کد و HEAD را تازه کنید؛ روی checkout تمیز و SHA مشخص کار کنید. fetch به معنی merge خودکار نیست. نسخهٔ آزمایش پس از قفل تغییر نکند.
+Before a change related to any experiment, refresh the code and HEAD; work on a clean checkout at a specified SHA. A fetch does not mean an automatic merge. The experiment’s version does not change after the lock.
 
-برای هر آزمایش فایل `literature_review.md` بسازید: حداقل یک منبع بنیادی و دو کار نزدیک به سؤال، جست‌وجوی کارهای اخیر تا تاریخ شروع اجرا، DOI/URL، تاریخ مراجعه، وضعیت مقاله یا پیش‌چاپ، تعریف دقیق سنجه، و تفاوت پیشنهادی ما با کار قبلی. تعداد منابع جای کیفیت منبع را نمی‌گیرد. از متن و روش اصلی استفاده کنید؛ چکیده و پاسخ LLM برای ادعای جزئی کافی نیست. اگر کار تازه وجود ندارد، همین را مستند کنید؛ منبع تازهٔ نامرتبط اضافه نکنید.
+For each experiment, build a `literature_review.md` file: at least one foundational source and two works close to the question, a search of recent work up to the start date of the run, DOI/URL, the date consulted, the status of the paper or preprint, the exact definition of the measure, and how our proposal differs from the earlier work. A count of sources does not replace source quality. Use the original text and method; an abstract and an LLM answer are not enough for a detailed claim. If no recent work exists, document that; do not add an unrelated fresh source.
 
-قبل از نامیدن یک نتیجه «نوآوری»، نزدیک‌ترین مطالعات در ALife، زیست‌شناسی فرگشتی، یادگیری و کنترل/رباتیک را بررسی کنید. ترکیب بین‌رشته‌ای باید یک سؤال یا پیش‌بینی متمایز ایجاد کند. استفاده از ابزارهای شناخته‌شده به‌تنهایی تازگی نیست. در این طرح هیچ ادعایی مبنی بر اینکه «هیچ‌کس قبلاً انجام نداده» تأیید نشده است.
+Before naming a result an “innovation,” examine the nearest studies in ALife, evolutionary biology, learning, and control/robotics. A cross-disciplinary combination must create a distinct question or prediction. Use of known tools is not, by itself, novelty. This design confirms no claim that “nobody has done this before.”
 
-هر سنجه پیش از ران طولانی باید کنترل مثبت ساختگی، کنترل صفر و کنترل ضدنمونه را پاس کند. دادهٔ ساختگی فقط در `SYNTHETIC_CONTROL` باشد و وارد استنباط موتور نشود. سنجه‌های نامطمئن descriptor به‌جای alias از دادهٔ خام با extractor نسخه‌دار محاسبه شوند؛ طول ژنوم از ژنوم، دقت از نسبت درست/تلاش و اندازهٔ گراف از خود گراف خوانده شود.
+Every measure, before the long run, must pass a constructed positive control, a zero control, and a counterexample control. Synthetic data stay only in `SYNTHETIC_CONTROL` and do not enter the engine inference. Uncertain descriptor measures are computed from raw data by a versioned extractor, instead of from an alias; genome length is read from the genome, accuracy from the ratio of correct/attempts, and graph size from the graph itself.
 
-## ۳. اندازه و مدت: واقعاً طولانی، ولی قابل مدیریت روی برد
+## 3. Size and duration: genuinely long, but manageable on the board
 
-### پروفایل‌ها
+### Profiles
 
-| پروفایل | تکرار مستقل پایه | افق پیش‌فرض هر بازو | جمعیت / ticks هر نسل | کاربرد |
+| Profile | Baseline independent repeats | Default horizon per arm | Population / ticks per generation | Use |
 |---|---:|---:|---|---|
-| `CALIBRATION` | ۲ تا ۴ seed جدا | ۱۰۰ تا ۲۰۰ نسل | اندازهٔ نهاییِ پیشنهادی | سرعت، حافظه، صحت ابزار؛ بدون نتیجهٔ تأییدی |
-| `LONG` | ۲۴ seed جفت‌شده | ۲٬۰۰۰ نسل | ۹۶ / ۱۶ | کمپین اصلی موتور، کنترل‌ها با بودجه برابر |
-| `ULTRA` | ۲۴ seed جدید | ۶٬۰۰۰ نسل | ۹۶ / ۱۶ | پایداری بلندمدت در بازوهای منتخب و از پیش مشخص |
-| `REFERENCE_LONG` | ۲۴ seed | ۱۰۰٬۰۰۰ نسل | اندازهٔ تعریف‌شدهٔ مدل | فقط مدل مرجع سریع، همراه کنترل‌های کامل |
+| `CALIBRATION` | 2 to 4 separate seeds | 100 to 200 generations | the proposed final size | Speed, memory, tool correctness; no confirmatory result |
+| `LONG` | 24 paired seeds | 2,000 generations | 96 / 16 | The main engine campaign, controls with an equal budget |
+| `ULTRA` | 24 new seeds | 6,000 generations | 96 / 16 | Long-term stability on selected arms named in advance |
+| `REFERENCE_LONG` | 24 seeds | 100,000 generations | the size defined by the model | The fast reference model only, with full controls |
 
-این اعداد پیشنهاد طراحی‌اند، نه API حاضر یا ادعای زمان اجرای برد. آزمایش‌های دارای اندازهٔ متفاوت در بخش خود مشخص شده‌اند. ۲۴ seed تضمین توان آماری نیست: اثر حداقل معنادار و واریانس پایلوت باید قبل از تأیید افق نهایی بررسی شوند. اگر بودجه محدود بود، ابتدا تعداد سؤال‌ها را کم کنید. کاهش تکرارها به ۱۲، پیش از دیدن نتیجهٔ اصلی، با برچسب exploratory قابل انجام است؛ یک seedِ میلیون‌نسلی جای ۲۴ تکرار را نمی‌گیرد.
+These numbers are design proposals, not a present API or a claim about the board’s runtime. Experiments with a different size are specified in their own section. 24 seeds are not a guarantee of statistical power: the minimum meaningful effect and the pilot variance must be examined before the final horizon is confirmed. If the budget is limited, first reduce the number of questions. Cutting the repeats to 12, before the primary result is seen, can be done with an exploratory label; one seed of a million generations does not take the place of 24 repeats.
 
-در پروفایل LONG چهار بازو و ۲۴ seed حدود `24×4×2000×96×16 = 294,912,000` فرصت کنش دارند؛ زمان واقعی شامل هزینه‌های متفاوت کنش، snapshot، تولیدمثل و تحلیل است. اجرای تمام ۱۲ آزمایش روی یک برد، یک کمپین واحد ۷۲ساعته نیست و ممکن است چندین هفته یا بیشتر طول بکشد. زمان را اندازه بگیرید؛ وعدهٔ تقویمی ندهید.
+On the LONG profile, four arms and 24 seeds have about `24×4×2000×96×16 = 294,912,000` action opportunities; real time includes the unequal costs of action, snapshot, reproduction, and analysis. Running all 12 experiments on one board is not one 72-hour campaign and may take several weeks or longer. Measure the time; do not promise a calendar.
 
-### کالیبراسیون زمان
+### Time calibration
 
-روی برد با RAM واقعی ثبت‌شده و شرایط خنک‌کاری نهایی، ۶۰ تا ۱۲۰ دقیقه پروفایل اجرا کنید. هزینهٔ هر نسل و هر کنش، RSS همهٔ پردازش‌ها، رشد آرشیو، IO، دما و throttling را ثبت کنید. برآورد کمپین از تعداد seed×بازو×نسل و زمان متوسط نسل به دست آید؛ تخمین بر پایهٔ چهار برابر شدن سرعت با چهار worker مجاز نیست. برای داده و توقف/ازسرگیری ذخیرهٔ زمانی در نظر بگیرید.
+On the board, with the real recorded RAM and the final cooling conditions, run a profile for 60 to 120 minutes. Record the cost per generation and per action, the RSS of all processes, archive growth, IO, temperature, and throttling. The campaign estimate comes from the number of seeds × arms × generations and the mean generation time; an estimate based on a fourfold speedup with four workers is not allowed. Allow time for the data and for stop/resume.
 
-پیش از مشاهدهٔ endpointهای علمی، مدیر یکی از اندازه‌های قابل‌اتمام را قفل کند. اگر ۲٬۰۰۰ نسل به بودجه نمی‌خورد، افق را از قبل تغییر دهید یا تعداد آزمایش‌های هم‌زمان را کم کنید؛ اجراهای ناقص را کامل اعلام نکنید. اگر زمان زیاد آزاد ماند، فقط extensionِ از پیش ثبت‌شده یا cohort تازه اجرا کنید.
+Before the scientific endpoints are observed, the manager locks one size that can be finished. If 2,000 generations do not fit the budget, change the horizon in advance or reduce the number of simultaneous experiments; do not declare incomplete runs complete. If a lot of time is left free, run only a pre-registered extension or a fresh cohort.
 
-### زمان‌بندی برد
+### Board schedule
 
-شروع با دو worker محاسباتی و یک تحلیلگر سبک؛ پس از کالیبراسیون افزایش تا تعداد CPUهای واقعاً مجاز. محدودیت ثابت چهار هسته در رانر عمومی نگذارید؛ روی Zero 3 معمولاً ظرفیت سخت‌افزاری چهار هسته است، ولی affinity مجاز باید از سیستم خوانده و پس از اعمال تأیید شود. هر worker فقط یک seed/بازو فعال داشته باشد. BLAS/OpenMP داخلی یک thread بگیرد تا تودرتویی پردازش ایجاد نشود. UI و LLM نباید RAM آزمایش را بی‌حساب مصرف کنند.
+Start with two compute workers and one light analyst; after calibration, increase up to the number of CPUs that are actually allowed. Do not put a fixed limit of four cores in the general runner; on the Zero 3 the hardware capacity is usually four cores, but the allowed affinity must be read from the system and confirmed after it is applied. Each worker has only one active seed/arm. Internal BLAS/OpenMP takes one thread so that process nesting is not created. The UI and the LLM must not consume the experiment’s RAM without an account.
 
-افق زیستی برای همهٔ بازوهای مقایسه برابر؛ wall-time و انرژی مصرفی متغیر خروجی مستقل‌اند. ترتیب seed/بازو در صف تصادفیِ از پیش قفل‌شده باشد تا اثر روز، دما و زمان اجرا با درمان مخلوط نشود.
+The biological horizon is equal for all compared arms; wall-time and energy consumed are independent outcome variables. The seed/arm order in the queue is a random order locked in advance, so that the effect of day, temperature, and run time is not mixed with the treatment.
 
-## ۴. قواعد مشترک استنباط و توقف
+## 4. Shared rules of inference and stopping
 
-- واحد مستقل seed یا founder است؛ هزاران نسل، هزاران تکرار مستقل نیستند. بازوهای یک seed با founder مشترک و streamهای تصادفیِ نام‌دار اجرا شوند. برای بازوهای با ترتیب کنش متفاوت، مشترک‌سازی RNG باید بر رویداد معنی‌دار تکیه کند، نه اندیس تصادفیِ خام.
-- برای هر آزمایش یک endpoint اصلی، جهت فرضیه، حداقل اثر کاربردی، پنجرهٔ زمانی و مقایسهٔ اصلی قفل شود. آستانهٔ اثر از مقیاس مسئله/پایلوت تعیین شود؛ از نتیجهٔ تأییدی استخراج نشود.
-- CI در سطح seed؛ اثر جفت‌شده با permutation/sign-flip فقط با فرض تبادل‌پذیری مناسب، یا bootstrap جفت‌های seed. در contingency بازپخش‌ها داخل founder خوشه‌اند. سری زمانی با بلوک/مدل مناسب تحلیل شود؛ نسل‌ها مستقل فرض نشوند.
-- برای ۱۲ سؤال اصلی، family و روش کنترل چندگانگی پیش‌ثبت شود؛ پیش‌فرض Holm برای endpointهای اصلیِ کمپین کامل. تحلیل‌های تشخیصی و interactionهای اضافی exploratory باشند. انتخاب فقط بازو یا seed موفق ممنوع است.
-- اندازهٔ اثر و CI در کنار p-value؛ p کوچک به‌تنهایی سازوکار، بزرگی اثر یا تازگی را ثابت نمی‌کند. مدل آماری و بررسی حساسیت با روش مستقل بازتحلیل شود.
-- وضعیت‌های علمی: `SUPPORTED_IN_THIS_MODEL`، `NOT_SUPPORTED`، `INCONCLUSIVE`، `INVALID_MEASUREMENT`. وضعیت مهندسی و وضعیت علمی فیلد جدا داشته باشند. هیچ false ثابت یا true ثابت جای ارزیاب را نگیرد.
-- هر ۱۰ دقیقه پایش فنی خودکار: زنده‌بودن worker، پیشروی واقعی، خروجی قابل parse، RAM، فضای دیسک، RNG/checkpoint، دما و throttling. فقط باگ، خرابی داده یا عبور از حدود سخت‌افزاریِ ثبت‌شده موجب توقف فنی شود؛ نمودار ضعیف یا p غیرمعنادار موجب توقف/اصلاح موتور نشود.
-- حدود دما از مستندات سخت‌افزار و سیاست سیستم خوانده شود؛ عدد دلخواه مشترک برای همهٔ بردها نگذارید. نزدیک محدودیت، worker کم شود و رویداد ثبت شود. کمبود RAM با محدودکردن حافظهٔ محاسباتی حل شود؛ drop خاموش داده مجاز نیست.
-- اصلاح باگِ مؤثر بر نتایج: علت، diff، دادهٔ قدیمی و دامنهٔ آلودگی ثبت؛ بازوهای تأییدیِ تحت تأثیر در نسخهٔ جدید از نو، با نسخهٔ مجزا اجرا شوند. checkpoint نسخهٔ ناسازگار silently load نشود. نتیجهٔ معتبر منفی نیازمند «فیکس» نیست.
+- The independent unit is the seed or the founder; thousands of generations are not thousands of independent repeats. Arms of one seed are run with a shared founder and named random streams. For arms with a different action order, sharing of the RNG must rest on the meaningful event, not on a raw random index.
+- For each experiment, one primary endpoint, the direction of the hypothesis, the minimum practical effect, the time window, and the main comparison are locked. The effect threshold is set from the scale of the problem/pilot; it is not extracted from the confirmatory result.
+- CI at seed level; a paired effect with permutation/sign-flip only under a suitable exchangeability assumption, or a bootstrap of the seed pairs. In contingency, replays are clustered inside the founder. A time series is analyzed with a suitable block/model; generations are not assumed independent.
+- For the 12 primary questions, the family and the method of multiplicity control are pre-registered; the default is Holm for the primary endpoints of the full campaign. Diagnostic analyses and extra interactions are exploratory. Selecting only the successful arm or seed is forbidden.
+- Effect size and CI beside the p-value; a small p does not by itself prove a mechanism, a large effect, or novelty. The statistical model and the sensitivity check are reanalyzed by an independent method.
+- Scientific statuses: `SUPPORTED_IN_THIS_MODEL`, `NOT_SUPPORTED`, `INCONCLUSIVE`, `INVALID_MEASUREMENT`. Engineering status and scientific status have separate fields. No hard-coded false or hard-coded true takes the place of the evaluator.
+- Every 10 minutes, automatic technical monitoring: worker liveness, real progress, parseable output, RAM, disk space, RNG/checkpoint, temperature, and throttling. Only a bug, data corruption, or crossing a registered hardware limit causes a technical stop; a weak plot or a non-significant p does not cause the engine to be stopped or edited.
+- Temperature limits are read from the hardware documentation and the system policy; do not set one arbitrary number for all boards. Near the limit, reduce workers and record the event. A RAM shortage is solved by bounding compute memory; silent dropping of raw data is not allowed.
+- A bug fix that can affect results: record the cause, the diff, the old data, and the scope of contamination; affected confirmatory arms are run again from the start, on the new version, under a separate version. An incompatible checkpoint is not loaded silently. A valid negative result does not need a “fix.”
 
-## ۵. چهار آزمایش اصلی
+## 5. Four primary experiments
 
-### T01 — نوآوری کارکردیِ پایدار، فراتر از گردش جهش
+### T01 — stable functional novelty, beyond mutation turnover
 
-**سؤال:** آیا انتخاب اکولوژیک همراه آرشیو تنوع، راه‌حل‌های کارکردی تازه‌ای ایجاد می‌کند که در محیط‌های ندیده باقی بمانند، یا فقط ژنوم‌های متفاوت/اجزای قدیمی را می‌شمارد؟
+**Question:** Does ecological selection together with a diversity archive create new functional solutions that remain in unseen environments, or does it only count different genomes / old parts?
 
-**مسیر:** ENGINE؛ REFERENCE جدا برای سنجهٔ فعالیت و null. پروفایل LONG؛ extension ULTRA برای همهٔ بازوهای اصلی در cohort تازه، نه فقط بهترین seed. چهار بازو: انتخاب واقعی بدون QD؛ انتخاب واقعی با QD؛ جهش و تولیدمثل خنثیِ هم‌بودجه بدون وابستگی برازش؛ QD با descriptor تصادفی/کنترل حفظ توزیع. در بازوی تصادفی میزان آرشیو و تعداد ارزیابی با QD واقعی برابر شود.
+**Path:** ENGINE; a separate REFERENCE for the activity measure and the null. LONG profile; an ULTRA extension for all primary arms in a fresh cohort, not only the best seed. Four arms: real selection without QD; real selection with QD; neutral mutation and reproduction on the same budget, without fitness dependence; QD with a random descriptor / a control that preserves the distribution. On the random arm, archive occupancy and the number of evaluations are matched to real QD.
 
-محیط: توزیع ثابت و پیش‌ثبت‌شدهٔ مسائل ابزار، مسیریابی و منابع؛ خانواده‌های ارزیابی خارج از آموزش از ابتدا جدا باشند. دشواری را پس از دیدن موفقیت بالا نبرید. اگر curriculum استفاده می‌شود، زمان‌بندی آن مستقل از نتیجه و برای همهٔ بازوها برابر باشد. ورود taskهای جدید را نوآوری خودجوش جا نزنید.
+Environment: a fixed, pre-registered distribution of tool, routing, and resource problems; evaluation families outside training are separated from the start. Do not raise difficulty after seeing success. If a curriculum is used, its schedule is independent of the result and equal for all arms. Do not pass off the insertion of new tasks as spontaneous innovation.
 
-ثبت: genotype، phenotype کارکردی، اولین ظهور، تعداد بازپدیدارشدن، سهم نسل‌های فعال، lineage و عملکرد نگهداشت/held-out. نوآوری ژنتیکی، رفتاری و کارکردی جدا باشند. بازگشت یک جزء قدیمی «اولین ظهور» دوباره نشود؛ طول ژنوم معیار پیچیدگی کارکردی نیست.
+Record: genotype, functional phenotype, first appearance, number of reappearances, share of active generations, lineage, and retention/held-out performance. Genetic, behavioral, and functional novelty stay separate. The return of an old part is not made into a new “first appearance”; genome length is not a measure of functional complexity.
 
-**endpoint اصلی:** AUC تعداد phenotypeهای کارکردیِ معتبر روی held-out در نیمهٔ دوم کمپین، نسبت به بازوی بدون QD؛ هر phenotype با تعریف رفتاری قفل‌شده و آزمون مستقل اعتبارسنجی شود. ثانویه: نرخ اولین ظهورهای معتبر در چهار ربع، فعالیت نرمال‌شده در برابر null، extinction، archive saturation و هزینهٔ محاسباتی.
+**Primary endpoint:** AUC of the count of valid functional phenotypes on held-out in the second half of the campaign, relative to the arm without QD; each phenotype is validated by a locked behavioral definition and an independent test. Secondary: rate of valid first appearances in four quarters, activity normalized against the null, extinction, archive saturation, and computational cost.
 
-**کنترل سنجه:** چرخهٔ ساختگی با اجزای کاملاً تکراری باید نوآوری صفر بدهد، حتی اگر فعالیت تجمعی بالا رود؛ جریان دارای phenotype واقعاً تازه باید شناسایی شود. فضای محدود ممکن است اشباع شود؛ خروجی علمی «نوآوری پایدار در افق X» است و از یک ران محدود نمی‌توان نامحدودبودن ابدی را ثابت کرد.
+**Measure control:** a constructed cycle with fully repeated parts must give zero novelty, even if cumulative activity rises; a stream with a genuinely new phenotype must be identified. A finite space may saturate; the scientific output is “stable novelty over horizon X,” and one finite run cannot prove eternal unboundedness.
 
-**ارزش بالقوه:** مرز انرژی/ظرفیت آرشیو که تنوعِ مفید را از گردش خنثی جدا می‌کند. رشد شمار اجزای مشاهده‌شده به‌تنهایی کافی نیست.
+**Potential value:** an energy/archive-capacity boundary that separates useful diversity from neutral turnover. Growth in the count of observed parts is not, by itself, enough.
 
-### T02 — انتخاب چندسطحی با حسابداری واقعی تولیدمثل
+### T02 — multilevel selection with real reproductive accounting
 
-**سؤال:** آیا مزیت گروهی می‌تواند هزینهٔ فردیِ همکاری را جبران کند و نقش‌های قابل انتقال ایجاد کند؟
+**Question:** Can a group advantage compensate the individual cost of cooperation and create transferable roles?
 
-**مسیر:** ENGINE با deme و نسل/روابط والد–فرزند واقعی؛ اگر نسل‌های گروهی موجود نیستند، ابتدا REFERENCE و ادعای محدود. جمعیت ۱۲۸، ۸ deme×۱۶ فرد، ۲٬۰۰۰ نسل، ۲۴ founder. طرح ۲×۲: انتخاب بین گروه‌ها روشن/خاموش × مهاجرت کم/زیاد؛ مقدار مهاجرت در پایلوت و از منابع قفل شود. جایگزینی گروهی تصادفیِ هم‌تعداد در بازوی خاموش حفظ شود.
+**Path:** ENGINE with real demes and real generations/parent–child relations; if group generations do not exist, first REFERENCE and a limited claim. Population 128, 8 demes × 16 individuals, 2,000 generations, 24 founders. A 2×2 design: between-group selection on/off × low/high migration; the migration value is locked from the pilot and from the sources. Random group replacement of the same count is kept on the off arm.
 
-همکاری باید هزینهٔ واقعی ATP/زمان داشته باشد و به محصول مشترک یا خروجی بقا کمک کند. نقش از رفتار اجراشده تعریف شود، نه برچسب threshold روی trait. نقش، سهم کار، منفعت، فرزندان فردی و فرزندان گروهی ثبت شوند.
+Cooperation must have a real ATP/time cost and must contribute to a shared product or to a survival output. A role is defined from behavior that was executed, not from a threshold label on a trait. Record the role, the share of work, the benefit, individual offspring, and group offspring.
 
-برای هر گذار نسلی، با `w_i=تعداد فرزندان واقعی`، `z_i=trait والد` و `z'_i=میانگین trait فرزندان همان والد`، همانی زیر کنترل شود:
+For each generational transition, with `w_i=realized offspring count`, `z_i=parent trait`, and `z'_i=mean trait of that parent’s offspring`, the following identity is controlled:
 
 `Δz̄ = Cov(w,z)/w̄ + E[w(z'−z)]/w̄`.
 
-مولفهٔ covariance با وزن‌های درست به بین‌گروهی و درون‌گروهی تفکیک شود؛ مجموع باید تغییر مشاهده‌شده را، با احتساب انتقال/جهش و قواعد نمونه‌گیری، بازسازی کند. سهم mutation را در residual پنهان نکنید. اگر نسل‌ها هم‌پوشان یا مهاجرت پیچیده‌اند، نسخهٔ معادله با حسابداری مناسب همان مدل استنتاج شود. fitness فرمولیِ قبل از انتخاب و تعداد فرزندان تحقق‌یافته جدا ثبت شوند.
+The covariance component is split, with the correct weights, into between-group and within-group; the sum must reconstruct the observed change, taking transmission/mutation and the sampling rules into account. Do not hide the mutation share inside the residual. If generations overlap or migration is complicated, the version of the equation with accounting appropriate to that same model is derived. Formula fitness before selection and the realized offspring count are recorded separately.
 
-**endpoint اصلی:** اختلاف میانگین همکاری کارکردی در ۵۰۰ نسل آخر، بین انتخاب گروهی روشن و خاموش در مهاجرت کم. interaction مهاجرت endpoint ثانویه. هزینهٔ فردی و سهم تولید گروهی شاهد سازوکارند.
+**Primary endpoint:** the difference in mean functional cooperation over the last 500 generations, between group selection on and off, at low migration. The migration interaction is a secondary endpoint. The individual cost and the share of group production are the mechanism evidence.
 
-**کنترل‌ها:** بدون هزینهٔ همکاری؛ بدون منفعت مشترک؛ گروه‌بندی تصادفی هم‌اندازه؛ fixture حسابداری با نسل بدون جهش و با جهش. residual عددی باید در tolerance متناسب با دقت محاسبات باشد؛ قبول tolerance نباید اشتباه آماری را بپوشاند.
+**Controls:** no cooperation cost; no shared benefit; random grouping of the same size; an accounting fixture with a generation without mutation and with mutation. The numerical residual must be inside a tolerance matched to computational precision; accepting a tolerance must not cover a statistical mistake.
 
-**ارزش بالقوه:** تعیین محدوده‌ای که در آن انتخاب گروهی بر افت همکاری درون گروه غلبه می‌کند. مثبت‌بودن یک covariance در فرمول از پیش طراحی‌شده نتیجهٔ کامل نیست.
+**Potential value:** determining the range in which group selection overcomes the within-group decline of cooperation. A covariance being positive inside a pre-designed formula is not a complete result.
 
-### T03 — از کاهش آسیب تا سود متقابل و وراثت جمعی
+### T03 — from a reduction in harm to mutual benefit and collective inheritance
 
-**سؤال:** آیا انتقال عمودی و هزینهٔ واقعی هماهنگی می‌توانند وابستگی متقابل و واحد تولیدمثل جمعی ایجاد کنند؟
+**Question:** Can vertical transmission and a real coordination cost create mutual dependence and a collective reproductive unit?
 
-**مسیر:** INTEGRATED یا ENGINE با قرارداد واقعی تعامل/انتقال و فرزندان گروهی؛ مدل آسیب‌رسانی فعلی فقط baseline نظری. ۲۴ founder، ۲٬۰۰۰ نسل، جمعیت ۹۶. screening اکتشافی جدا در نرخ‌های انتقال عمودی ۰، ۰٫۲۵، ۰٫۵، ۰٫۷۵، ۱؛ سپس سه نرخ مستقلِ از پیش انتخاب‌شده برای مرحلهٔ اصلی × دو هزینهٔ همکاری. نرخ‌ها پس از screening قفل شوند؛ seedهای screening وارد تأیید نشوند.
+**Path:** INTEGRATED or ENGINE with a real interaction/transmission contract and group offspring; the current harm model is only a theoretical baseline. 24 founders, 2,000 generations, population 96. A separate exploratory screen at vertical-transmission rates 0, 0.25, 0.5, 0.75, 1; then three independent rates chosen in advance for the main stage × two cooperation costs. The rates are locked after screening; screening seeds do not enter confirmation.
 
-برای تشخیص mutualism، در snapshotهای نسل‌های ۵۰۰، ۱۰۰۰، ۱۵۰۰، ۲۰۰۰، میزبان و شریک را در چهار assay هم‌منبع بررسی کنید: همراه شریک واقعی؛ حذف شریک؛ شریک غیرهمکار هم‌هزینه؛ مخلوط‌کردن شرکای هم‌تعداد. حذف، ورودی‌های منابع را بی‌دلیل تغییر ندهد و اثر فوری از adaptation پس از حذف جدا باشد.
+To detect mutualism, at the snapshots of generations 500, 1000, 1500, and 2000, examine the host and the partner in four same-resource assays: with the real partner; partner removed; a non-cooperating partner at the same cost; mixing of partners at the same count. Removal must not change resource inputs without a reason, and the immediate effect is separated from adaptation after removal.
 
-**endpoint اصلی:** احتمال بقای رابطهٔ همراه با سود متقابل در پایان، نسبت به baseline نرخ انتقالِ قفل‌شده. «سود متقابل» یعنی هر دو طرف در assay استاندارد نسبت به خط پایهٔ بدون رابطه/با کنترل معتبر منفعت داشته باشند؛ کاهش زیان، معیار جداگانه است.
+**Primary endpoint:** the probability that a mutually beneficial partnership survives at the end, relative to the locked transmission-rate baseline. “Mutual benefit” means both sides, in the standard assay, have a benefit relative to the no-relationship baseline / a valid control; reduced harm is a separate criterion.
 
-**برای ادعای گذار به فردیت بالاتر:** افزون بر mutualism، تولید واحد جمعی، انتقال صفات جمعی به نسل بعد، وابستگی اجزا و پاسخ انتخاب در سطح جمعی لازم‌اند. صرف هم‌بستگی برازش، نقش‌های مختلف یا کاهش آسیب کافی نیست. هر شرط خروجی مستقل داشته باشد؛ اگر فقط mutualism حمایت شد، همان پذیرفته شود.
+**For a claim of a transition to higher individuality:** in addition to mutualism, reproduction of a collective unit, transmission of collective traits to the next generation, dependence of the parts, and a response to selection at the collective level are required. A fitness correlation alone, different roles, or reduced harm is not enough. Each condition has an independent output; if only mutualism is supported, that is what is accepted.
 
-**کنترل‌ها:** surrogate فرمولی باید تغییر علامت را در مرز جبری نشان دهد و به‌عنوان calibration برچسب بخورد؛ حذف تولیدمثل جمعی با حفظ تعامل؛ scrambling وراثت شریک با حفظ نرخ انتقال؛ کنترل منابع/هزینه. «کنترل مثبتی که گذار را از قبل به مدل تحمیل می‌کند» فقط سنجه را تست می‌کند.
+**Controls:** a formula surrogate must show the sign change at the algebraic boundary and be labeled as calibration; removal of collective reproduction while keeping the interaction; scrambling of partner inheritance while keeping the transmission rate; a resource/cost control. “A positive control that forces the transition into the model in advance” only tests the measure.
 
-**ارزش بالقوه:** آستانهٔ واقعی میان انتقال، هزینه و وراثت که سود متقابل را پایدار می‌کند؛ اثبات این‌که آستانه فقط خاصیت فرمول نیست.
+**Potential value:** a real threshold among transmission, cost, and inheritance that stabilizes mutual benefit; a demonstration that the threshold is not only a property of the formula.
 
-### T04 — بازپخش تاریخچه با جداکردن founder، تصادف و محیط
+### T04 — history replay, separating founder, chance, and environment
 
-**سؤال:** آیا وضعیت گذشتهٔ عامل، احتمال رسیدن به یک نوآوری کارکردی را تغییر می‌دهد، وقتی محیط آینده یکسان است؟
+**Question:** Does an agent’s past state change the probability of reaching a functional innovation, when the future environment is the same?
 
-**مسیر:** ENGINE با fork واقعی؛ ۱۲ تاریخچهٔ مستقل، snapshotهای نسل ۰، ۵۰۰، ۱۰۰۰؛ برای هر snapshot هشت stream آیندهٔ مستقل؛ هر شاخه ۱٬۵۰۰ نسل. این یعنی ۲۸۸ شاخه، نه ۲۸۸ founder مستقل. ترتیب اجرا تصادفی و آیندهٔ محیط در مقایسه‌ها ثابت باشد. checkpoint شامل ژنوم، حافظه، policy، RNG، اکولوژی و آرشیو باشد؛ چیز حذف‌شده صریحاً متغیر مداخله شود.
+**Path:** ENGINE with a real fork; 12 independent histories, snapshots at generations 0, 500, and 1000; for each snapshot, eight independent future streams; each branch 1,500 generations. That is 288 branches, not 288 independent founders. Execution order is random and the future environment is fixed in the comparisons. The checkpoint includes genome, memory, policy, RNG, ecology, and archive; anything omitted is explicitly the intervention variable.
 
-ابتدا deterministic replay با همان snapshot/RNG باید یکسان شود. سپس فقط RNG آینده را تغییر دهید. در مداخلات جدا حافظه/دانش را پاک یا تصادفی کنید ولی انرژی، اندازه و هزینهٔ نگهداری را هم‌سنگ نگه دارید؛ حذف ژن‌های زمینه‌ایِ مشخص فقط با assay کنترل‌شده و ثبت اثرهای جانبی انجام شود.
+First, deterministic replay with the same snapshot/RNG must match. Then change only the future RNG. In separate interventions, clear or randomize memory/knowledge while keeping energy, size, and maintenance cost matched; deletion of specified background genes is done only under a controlled assay and with side effects recorded.
 
-**endpoint اصلی:** تفاوت احتمال دستیابی به کارکرد held-out قفل‌شده میان snapshotهای زود و دیر، با تحلیل خوشه‌ای در سطح founder. عملکرد/phenotype همگرا می‌تواند با ژنوم‌های متفاوت ایجاد شود؛ فاصلهٔ Hamming صرفاً خروجی تشخیصی است. تصادف آینده و اثر تاریخچه با مدل سلسله‌مراتبی یا permutation سازگار با ساختار founder جدا شوند.
+**Primary endpoint:** the difference in the probability of reaching the locked held-out function between early and late snapshots, with clustered analysis at founder level. Convergent performance/phenotype can be produced by different genomes; Hamming distance is only a diagnostic output. Future chance and the historical effect are separated by a hierarchical model or by a permutation consistent with the founder structure.
 
-**کنترل‌ها:** مدل خنثی هم‌جهش برای genetic divergence؛ task با پاسخ یکتا برای تشخیص convergence؛ task دارای مسیرهای چندگانه برای شناسایی contingency؛ RNG یکنواخت با stream مستقل برای محل جهش. اثر پاک‌کردن حافظه با کاهش انرژی اشتباه نشود.
+**Controls:** a neutral same-mutation model for genetic divergence; a task with a unique answer to detect convergence; a task with multiple paths to identify contingency; a uniform RNG with an independent stream for the mutation site. The effect of clearing memory is not mistaken for a reduction in energy.
 
-**ارزش بالقوه:** شناسایی اینکه دانش ارثی، ساختار ژنوم یا وضعیت اکولوژی مسیرهای آینده را باز/بسته می‌کند. واگرایی هشت random walk، شاهد کافی وابستگی تاریخی نوآوری نیست.
+**Potential value:** identifying whether inherited knowledge, genome structure, or ecological state opens or closes future paths. Divergence of eight random walks is not sufficient evidence of historical dependence of an innovation.
 
-## ۶. هشت آزمایش مکمل برای قابلیت‌ها و علم موتور
+## 6. Eight complementary experiments for engine capabilities and science
 
-### T05 — ملکهٔ سرخ: بازپخش زمانی و علیت دوسویه
+### T05 — the Red Queen: temporal replay and two-sided causation
 
-**سؤال:** آیا تغییر هر جمعیت، فشار انتخابِ طرف مقابل را ایجاد می‌کند و الگوی سازگاری زمانیِ پیش‌ثبت‌شده پدید می‌آید؟
+**Question:** Does a change in each population create selection pressure on the other side, and does a pre-registered temporal pattern of adaptation appear?
 
-**مسیر:** زیرمدل host–parasite واقعی با مرز backend صریح؛ اگر به GenesisEngine متصل نیست، نتیجه متعلق به همان زیرمدل است. ۲۴ seed، ۴٬۰۰۰ نسل، snapshot هر ۱۰ نسل؛ sampling assay هر ۴۰ نسل و lagهای ۲۰، ۴۰، ۸۰ با lag اصلی ۴۰. اگر چرخهٔ سریع‌تر در پایلوت مشاهده شد، فاصلهٔ ذخیره‌سازی قبل از قفل کاهش یابد. این تنظیمات تضمین وجود چرخه نیستند.
+**Path:** a real host–parasite submodel with an explicit backend boundary; if it is not attached to GenesisEngine, the result belongs to that same submodel. 24 seeds, 4,000 generations, a snapshot every 10 generations; assay sampling every 40 generations and lags of 20, 40, and 80, with 40 as the primary lag. If a faster cycle is observed in the pilot, the save interval is reduced before the lock. These settings do not guarantee that a cycle exists.
 
-چهار بازو: هم‌فرگشتی دوسویه؛ انگل ثابت؛ میزبان ثابت؛ تعاملِ انتخابی قطع با حفظ بار تماس/هزینهٔ ثبت‌شده. در صورت سنجش فایدهٔ تبادل، تبادل روشن/خاموش به‌عنوان factor جدا با pairing برابر؛ تفاوت جفت‌گیری را به تبادل نسبت ندهید.
+Four arms: two-sided coevolution; frozen parasite; frozen host; a selective interaction cut while keeping the recorded contact load/cost. If the benefit of exchange is being measured, exchange on/off is a separate factor with equal pairing; do not attribute a mating difference to exchange.
 
-در assay، ماتریس خام `M(t_h,t_p)` از مقاومت/آلودگی واقعی و هم‌بودجه ساخته شود؛ گذشته–حال–آینده دو طرف با استاندارد ثابت آزمایش شوند. exposure، منابع و تعداد تماس‌ها یکسان باشد. نتیجهٔ time-shift به تعریف score وابسته است؛ جهت کنتراست باید از مدل قفل‌شده و calibration استخراج شود.
+In the assay, the raw matrix `M(t_h,t_p)` is built from real resistance/infection and a matched budget; past–present–future of both sides are tested against a fixed standard. Exposure, resources, and contact counts are the same. A time-shift result depends on the definition of the score; the direction of the contrast must be taken from the locked model and from calibration.
 
-**endpoint اصلی:** کنتراست زمانیِ جفت‌شدهٔ دوسویه در بازوی coevolution نسبت به کنترل‌های تک‌طرف ثابت؛ برای مدل چرخه‌ای از کنتراست lag/phase استفاده شود و برای arms race از directional escalation. یکی را پیش‌ثبت کنید؛ دیگری exploratory باشد. کنترل ثابت لزوماً مقدار اثر صفرِ همهٔ سنجه‌ها ندارد: طرف متغیر می‌تواند با طرف ثابت سازگار شود.
+**Primary endpoint:** the paired two-sided temporal contrast on the coevolution arm relative to the one-sided frozen controls; for a cyclic model use a lag/phase contrast, and for an arms race use directional escalation. Pre-register one of them; the other is exploratory. A frozen control does not necessarily put every measure’s effect at zero: the varying side can adapt to the frozen side.
 
-ثانویه: فراوانی ژن/trait، diversity، lag و autocorrelation، extinction و تحلیل spectral با null هم‌خودهم‌بستگی. وجود نوسان به‌تنهایی RQ نیست و برتری بر اجداد تنها یک امضاست. نتیجهٔ مثبتِ معتبر «شواهد حمایت‌کننده از RQ در مدل و رژیم مشخص» است و باید بی‌مقاومت پذیرفته شود؛ برای تأیید، پارامتر را آن‌قدر نچرخانید تا p کوچک شود.
+Secondary: gene/trait frequency, diversity, lag and autocorrelation, extinction, and spectral analysis with a null of the same autocorrelation. Oscillation alone is not RQ, and superiority over ancestors is only one signature. A valid positive result is “supporting evidence for RQ in the specified model and regime” and must be accepted without resistance; for confirmation, do not turn the parameter until p becomes small.
 
-### T06 — ارزش علّی دانش و ledger در بقا
+### T06 — the causal value of knowledge and the ledger in survival
 
-**سؤال:** آیا اطلاعات ledger/مدل علّی، تصمیم و بقا را واقعاً بهتر می‌کنند، یا فقط در خروجی گزارش می‌شوند؟
+**Question:** Does ledger information / a causal model actually improve decisions and survival, or is it only reported in the output?
 
-**مسیر:** ENGINE با مصرف‌کنندهٔ واقعی دانش در تصمیم/منابع؛ observer-only برای این ادعا کافی نیست. LONG، ۲۴ seed، چهار بازو: دانش واقعی؛ قطع یال علّیِ مرتبط؛ قطع تصادفی هم‌تعداد/هم‌درجه؛ sham بدون تغییر اطلاعات. در match تعداد دو یال، دو یال در هر دو کنترل حذف شود. ATP، زمان، حجم حافظه و log overhead هم‌سنگ باشند.
+**Path:** ENGINE with a real consumer of knowledge in the decision/resources; observer-only is not enough for this claim. LONG, 24 seeds, four arms: real knowledge; cut of the relevant causal edge; a random cut of the same count/degree; a sham with no change of information. In a match of two edges, two edges are removed in both controls. ATP, time, memory volume, and log overhead are matched.
 
-محیط دارای confounder آموزشی و تغییر held-out باشد، مثلاً نشانهٔ رنگ در آموزش با منبع هم‌بسته ولی در ارزیابی تغییر کند. رابطهٔ علّیِ واقعی فقط در کنترل سنجه معلوم و برای عامل hidden باشد. موتور فقط مشاهده/کنش مجاز را ببیند، نه جدول پاسخ simulator.
+The environment has a training confounder and a held-out change, for example a color cue correlated with the resource in training but changed at evaluation. The real causal relation is known only to the measure control and is hidden from the agent. The engine sees only the observation/action it is allowed to see, not the simulator’s answer table.
 
-**endpoint اصلی:** موفقیت در محیط intervention/held-out، اختلاف دانش واقعی و ablation هدفمند، همراه مقایسهٔ کنترل هم‌سنگ. survival AUC و ATP/موفقیت ثانویه. زنجیرهٔ `ledger change→decision/resource change→outcome` در لاگ ثبت شود. اگر ledger فقط از راه تغییر ATP اثر می‌گذارد، ادعا «اثر feedback منابع» است؛ «استدلال علّی عامل» نیازمند مصرف دانش در انتخاب کنش است.
+**Primary endpoint:** success in the intervention/held-out environment, the difference between real knowledge and the targeted ablation, together with a comparison to the matched control. Survival AUC and ATP/success are secondary. The chain `ledger change→decision/resource change→outcome` is recorded in the log. If the ledger acts only by changing ATP, the claim is “a resource-feedback effect”; “the agent’s causal reasoning” requires that knowledge is consumed in the choice of action.
 
-### T07 — انتقال کپسول، وراثت مهارت و نقش اجتماعی
+### T07 — capsule transfer, skill inheritance, and social role
 
-**سؤال:** دانش منتقل‌شده سرعت یادگیری مسئلهٔ تازه را بیشتر می‌کند یا فقط امکانات/ATP اضافی می‌دهد؟
+**Question:** Does transferred knowledge increase the speed of learning a new problem, or does it only give extra facilities/ATP?
 
-**مسیر:** ENGINE، LONG، ۲۴ seed؛ ۲×۲ انتقال روشن/خاموش × محتوای معتبر/shuffled، با sham انتقال در بازوی خاموش برای هم‌سنگی هزینه. منبع دانش را از عملکرد آموزش انتخاب کنید؛ hold-out نباید در کپسول یا prompt ظاهر شود.
+**Path:** ENGINE, LONG, 24 seeds; 2×2 transfer on/off × valid/shuffled content, with a sham transfer on the off arm for cost matching. Choose the knowledge source from training performance; the hold-out must not appear in the capsule or the prompt.
 
-در هر ۴۰۰ نسل task جدید از جدول از پیش قفل‌شده معرفی و سرعت رسیدن به معیار موفقیت ثبت شود. جهت جریان دانش donor→receiver→child با hash محتوای قبل/بعد، adoption، action bias و کنش واقعی ثبت شود. اگر policy ساخته ولی مصرف نشود، این ران برای فرضیه نامعتبر است.
+Every 400 generations a new task from a table locked in advance is introduced, and the speed of reaching the success criterion is recorded. The direction of knowledge flow donor→receiver→child is recorded with a content hash before/after, adoption, action bias, and the real action. If a policy is built but not consumed, this run is invalid for the hypothesis.
 
-**endpoint اصلی:** تعداد ارزیابی تا رسیدن به معیار کارکردی قفل‌شده در taskهای انتقال، با censoring درست برای عامل‌های ناموفق/منقرض. ثانویه: نگهداشت پس از انتقال، اثر lineage، آسیب دانش نامعتبر، specialization واقعی و ATP کل. نقشِ نام‌گذاری‌شده بدون اختلاف رفتار شاهد تقسیم کار نیست.
+**Primary endpoint:** the number of evaluations until the locked functional criterion on the transfer tasks, with correct censoring for unsuccessful/extinct agents. Secondary: retention after transfer, lineage effect, harm from invalid knowledge, real specialization, and total ATP. A named role without a behavioral difference is not evidence of division of labor.
 
-### T08 — فشرده‌سازی مهارت و اقتصاد انرژی
+### T08 — skill compression and the energy economy
 
-**سؤال:** ADF/ترکیب مهارت در هزینهٔ انرژی واقعی، انتقال کارکرد به مسئلهٔ ندیده را بهبود می‌دهد؟
+**Question:** Does ADF/skill composition, at a real energy cost, improve functional transfer to an unseen problem?
 
-**مسیر:** ENGINE، ۲۴ seed، ۳٬۰۰۰ نسل؛ ۲×۲ ADF روشن/خاموش × بودجهٔ انرژی کم/معمول. بودجه و قیمت هر کنش در پایلوت قفل شود. بازوی خاموش باید توالی primitive معادل و همان دسترسی به اطلاعات داشته باشد. هزینهٔ discovery، expansion، memory و اجرای کنش‌ها شمرده شود؛ یک macro که فقط حسابداری کنش را پنهان کرده «کاهش هزینهٔ واقعی» نیست.
+**Path:** ENGINE, 24 seeds, 3,000 generations; 2×2 ADF on/off × low/ordinary energy budget. The budget and the price of each action are locked in the pilot. The off arm must have the equivalent primitive sequence and the same access to information. The cost of discovery, expansion, memory, and execution of actions is counted; a macro that only hides the action account is not a “reduction in real cost.”
 
-**endpoint اصلی:** موفقیت کارکردی در held-out به ازای ATP واقعی، با گزارش جداگانهٔ موفقیت و ATP تا نسبت کم‌مخرج گمراه‌کننده نشود. ثانویه: طول trace واقعی، reuse از لاگ اجرا، trade-off سرعت/حافظه و وراثت macro. حذف/بازکردن macro از snapshot و assay مجدد، شاهد وابستگی به آن باشد.
+**Primary endpoint:** functional success on held-out per real ATP, with success and ATP reported separately so that a small-denominator ratio is not misleading. Secondary: real trace length, reuse from the execution log, the speed/memory trade-off, and macro inheritance. Removing/expanding the macro from a snapshot and assaying again is evidence of dependence on it.
 
-### T09 — اطلاعات کارکردی با فضای مرجع تعریف‌شده
+### T09 — functional information with a defined reference space
 
-**سؤال:** احتمال دستیابی به کارکرد خاص در فضای ثابت ژنوم/برنامه چگونه با فرگشت عوض می‌شود و چقدر به انتخاب فضای مرجع وابسته است؟
+**Question:** How does the probability of reaching a specific function in a fixed genome/program space change with evolution, and how much does it depend on the choice of reference space?
 
-**مسیر:** ENGINE برای کارکرد واقعی؛ توزیع sampler مستقل برای برآورد. ۲۴ seed، ۲٬۰۰۰ نسل، دو بازوی انتخاب/خنثی. در نسل‌های ۰، ۵۰۰، ۱۰۰۰، ۲۰۰۰ phenotype نماینده با قاعدهٔ از پیش ثبت‌شده assay شود. حداقل ۱۰٬۰۰۰ نمونهٔ مرجعِ مستقل برای هر تعریف اصلیِ فضا؛ اجرای shared reference pool با thresholdهای متفاوت باید وابستگی آماری‌اش ثبت شود.
+**Path:** ENGINE for the real function; an independent sampler distribution for the estimate. 24 seeds, 2,000 generations, two arms, selection/neutral. At generations 0, 500, 1000, and 2000 a representative phenotype is assayed under a pre-registered rule. At least 10,000 independent reference samples for each primary definition of the space; a run of a shared reference pool with different thresholds must have its statistical dependence recorded.
 
-تعریف `I(E)=−log2 F(E)` فقط وقتی روشن است که فضا، طول، توزیع نمونه‌گیری و threshold E مشخص‌اند. neutral network محلی حول elite جای نمونه‌گیری یکنواخت از کل فضا نیست. اگر طول ژنوم تغییر می‌کند، فضاهای شرطی بر طول یا توزیع طول ثابت از پیش تعریف شوند؛ مقایسهٔ بی‌واسطهٔ I در دو فضای متفاوت مجاز نیست.
+The definition `I(E)=−log2 F(E)` is clear only when the space, the length, the sampling distribution, and the threshold E are specified. A local neutral network around an elite is not a uniform sample of the whole space. If genome length changes, spaces conditional on length, or a length distribution fixed in advance, are defined; a direct comparison of I in two different spaces is not allowed.
 
-**endpoint اصلی:** تغییر اطلاعات کارکردیِ تعریف‌شده در فضای مرجع ثابت، نسبت به بازوی خنثی، با CI نمونه‌گیری و بین seed. اطلاعات محلی و سراسری جدا. صفر موفقیت در N نمونه یعنی احتمال موفقیت دقیقاً صفر نیست: کران بالای p، کران پایین I می‌دهد. «rule of three» تقریبی فقط برای Bernoulliهای مستقل هم‌توزیع و نمونه‌گیری مناسب به کار رود؛ exact binomial یا روش مناسب sampler ترجیح دارد.
+**Primary endpoint:** the change in defined functional information in a fixed reference space, relative to the neutral arm, with a sampling CI and a between-seed CI. Local and global information stay separate. Zero successes in N samples does not mean the success probability is exactly zero: an upper bound on p gives a lower bound on I. The “rule of three” approximation is used only for independent identically distributed Bernoullis and a suitable sampler; an exact binomial or a method appropriate to the sampler is preferred.
 
-### T10 — سازگاری اکولوژیک، فروپاشی و بازیابی
+### T10 — ecological adaptation, collapse, and recovery
 
-**سؤال:** تنوع و انتقال دانش، مقاومت و بازیابی را زیر شوک محیطی واقعی افزایش می‌دهند؟
+**Question:** Do diversity and knowledge transfer increase resistance and recovery under a real environmental shock?
 
-**مسیر:** ENGINE، LONG با افق ۳٬۰۰۰ نسل، ۲۴ seed؛ baseline، QD-only، transfer-only، هر دو. شوک اول نسل ۱۰۰۰: کاهش منابع با شدت قفل‌شده؛ شوک دوم نسل ۲۰۰۰: تغییر جغرافیای منابع. مداخله‌ها برای همهٔ بازوها همان schedule را داشته باشند. شیمی/element-grid فقط اگر ورودی واقعی مصرف/تولید در رفتار دارند وارد شوند.
+**Path:** ENGINE, LONG with a horizon of 3,000 generations, 24 seeds; baseline, QD-only, transfer-only, both. First shock at generation 1000: a resource reduction at a locked intensity; second shock at generation 2000: a change in resource geography. The interventions have the same schedule for all arms. Chemistry/element-grid enters only if consumption/production are real inputs to behavior.
 
-**endpoint اصلی:** مساحت افت خروجی کارکردی نسبت به سطح پیش از شوک در پنجرهٔ نسل ۱۰۰۰–۱۵۰۰. extinction رخداد جدا و recovery ناموفق censored/تعریف‌شده باشد؛ seed منقرض از میانگین حذف نشود. ثانویه: زمان بازیابی، diversity، مصرف منابع، مهاجرت و اثر شوک دوم.
+**Primary endpoint:** the area of the drop in functional output relative to the pre-shock level in the window of generations 1000–1500. Extinction is a separate event, and failed recovery is censored/defined; an extinct seed is not removed from the mean. Secondary: time to recovery, diversity, resource use, migration, and the effect of the second shock.
 
-کنترل مثبتِ بازیابی باید با جهان دارای replenishment معلوم نشان دهد سنجه توان تشخیص دارد. conservation انرژی/مواد و ورودی–خروجی با tolerance عددی بررسی شود. سلامت حسابداری با وجود اثر علمی دو شرط جدا هستند.
+A positive recovery control must show, in a world with known replenishment, that the measure has the power to detect. Conservation of energy/materials and input–output are checked with a numerical tolerance. A healthy account and the presence of a scientific effect are two separate conditions.
 
-### T11 — استقامت، replay و هم‌ارزی روی ARM
+### T11 — endurance, replay, and equivalence on ARM
 
-**هدف مهندسی:** معلوم شود موتور در اجراهای چندروزه، توقف و ازسرگیری و فشار UI داده/رفتار را تغییر نمی‌دهد. این تست به‌تنهایی کشف زیستی نیست، ولی اعتبار آزمایش‌ها را پشتیبانی می‌کند.
+**Engineering aim:** to find out whether the engine, in multi-day runs, through stop and resume, and under UI pressure, changes the data/behavior. This test is not, by itself, a biological discovery, but it supports the validity of the experiments.
 
-**مسیر:** ENGINE؛ ۷۲ ساعت پیوسته برای هر یک از سه workload: اکولوژی+تولیدمثل؛ حافظه+ADF+transfer؛ QD+ledger. seedهای تکراری برای مقایسهٔ uninterrupted و resume؛ قطع کنترل‌شده در چند checkpoint از پیش تعیین‌شده، نه برق‌کشی فیزیکی بدون پروتکل محافظت از فایل‌ها. crash injection فقط روی مسیر تست ایزوله باشد.
+**Path:** ENGINE; 72 continuous hours for each of three workloads: ecology+reproduction; memory+ADF+transfer; QD+ledger. Repeated seeds for comparison of uninterrupted and resume; a controlled cut at several checkpoints determined in advance, not a physical power pull without a file-protection protocol. Crash injection is only on an isolated test path.
 
-مقایسه در افقِ یکسان: اجرای یکپارچه، pause/resume، restart از checkpoint، workerهای ۱/۲/ظرفیت مجاز. پردازش موازیِ seedهای مستقل نباید نتایج هر seed را عوض کند؛ موازی‌سازی درون شبیه‌سازی قرارداد جدا می‌خواهد. state hash canonical بدون timestamp و PID مقایسه شود. برای عدد اعشاری قرارداد exact/tolerance از قبل ثبت شود؛ اختلاف معماری با tolerance پنهانِ پس از دیدن اختلاف حل نشود.
+Comparison at the same horizon: a continuous run, pause/resume, restart from a checkpoint, workers at 1/2/allowed capacity. Parallel processing of independent seeds must not change the results of each seed; parallelism inside a simulation needs a separate contract. A canonical state hash is compared without timestamp and PID. For floating-point numbers the exact/tolerance contract is registered in advance; an architecture difference is not solved by a hidden tolerance after the difference is seen.
 
-ثبت هر ۶۰ ثانیه: RSS/CPU/IO/دما/throttle، اندازهٔ cache/archive/abort-set، صف فرمان و lag نمایش. اثبات bounded memory با عدم رشد بی‌قید ساختارهای فعال، سیاست eviction و منحنی حافظه؛ مقایسهٔ خط صافِ دو ساعت با سه روز کافی نیست.
+Record every 60 seconds: RSS/CPU/IO/temperature/throttle, cache/archive/abort-set size, command queue, and display lag. Bounded memory is proved by the absence of unbounded growth of active structures, an eviction policy, and the memory curve; a comparison of a flat line over two hours with three days is not enough.
 
-تستر UI فرمان‌های pause/resume/stop با session و command_id بدهد؛ ACK باید از worker و tick واقعی باشد، نه صرف نوشتن فایل. درصد از کار واقعیِ تمام‌شده محاسبه شود؛ پیشرفت زمانی استقامت جدا نمایش داده شود. verdict قدیمی پس از refresh نباید نتیجهٔ run تازه را بپوشاند. log زنده معیار علمی نهایی نیست؛ raw sealed مرجع است.
+The UI tester issues pause/resume/stop commands with a session and a command_id; the ACK must come from the worker and the real tick, not merely from writing a file. Percent is computed from the real work finished; endurance time progress is shown separately. An old verdict must not cover the result of a fresh run after a refresh. The live log is not the final scientific criterion; the sealed raw artifact is the reference.
 
-اگر x86/دستگاه دوم در دسترس بود همان workload با CPU و نسخهٔ ثبت‌شده اجرا شود؛ بدون دستگاه دوم ادعای ARM/x86 equivalence نکنید. کارایی به ازای کار مساوی سنجیده شود؛ توان مصرفی فقط با ابزار اندازه‌گیری یا telemetry معتبر گزارش شود، نه درصد CPU.
+If an x86/second machine is available, the same workload is run with the recorded CPU and version; without a second machine, do not claim ARM/x86 equivalence. Efficiency is measured per equal work; power consumption is reported only with a measurement instrument or valid telemetry, not as a CPU percentage.
 
-### T12 — مسئلهٔ کاربردی swarm و کنترل با افق بلند
+### T12 — an applied swarm and control problem with a long horizon
 
-**سؤال:** سامانهٔ یادگیری/منطقی موتور در تأخیر، خرابی و اطلاعات ناقص، task واقعی‌نما را بهتر از سیاست‌های ساده حل می‌کند؟
+**Question:** Does the engine’s learning/logic system, under delay, failure, and incomplete information, solve a realistic task better than simple policies?
 
-**مسیر:** ENGINE با simulator محیط کنترل‌شده. یک مسئلهٔ مشخص: جمع‌آوری منابع با ۸ تا ۱۶ عامل، محدودیت باتری، بازگشت به ایستگاه، پیام محدود، مانع و خرابی حسگر. task، رابط کنش و هزینه‌ها قبل از اجرا قفل شوند. آموزش ۲٬۰۰۰ نسل برای ۲۴ seed؛ ارزیابی ۱۰۰ episode ندیده برای هر seed و هر وضعیت عادی/قطع پیام/تأخیر/خرابی حسگر/حذف عامل. episodeها زیرمجموعهٔ seed هستند، نه تکرارهای مستقل فرگشتی.
+**Path:** ENGINE with a controlled environment simulator. One specified problem: resource collection with 8 to 16 agents, a battery limit, return to station, limited messages, obstacles, and sensor failure. The task, the action interface, and the costs are locked before the run. Training for 2,000 generations for 24 seeds; evaluation of 100 unseen episodes for each seed and for each condition: ordinary / messages cut / delay / sensor failure / agent removed. Episodes are nested inside the seed; they are not independent evolutionary replicates.
 
-بازوها: موتور کاملِ دارای مسیرهای واقعی؛ بدون دانش/منطق؛ بدون پیام/نقش با حفظ هزینهٔ sham؛ baseline greedy/A*/سیاست کنترل سادهٔ متناسب. دسترسی به اطلاعات و بودجهٔ ارزیابی یکسان. الگوریتم پایه نباید با تنظیم عمدی ضعیف انتخاب شود؛ tuning فقط روی train/validation و به‌طور هم‌بودجه.
+Arms: the full engine with real paths; without knowledge/logic; without messages/roles while keeping the sham cost; a greedy/A*/simple control-policy baseline matched to the task. Access to information and the evaluation budget are the same. The baseline algorithm must not be chosen by deliberately weak tuning; tuning is only on train/validation and on the same budget.
 
-**endpoint اصلی:** منابع موفق تحویل‌شده در episodeهای held-out، نسبت به baseline قفل‌شده؛ ثانویه: تصادم، خاموشی باتری، fairness، زمان بازیابی و هزینهٔ ارتباط. اتصال به میکروکنترلر تنها با رابط واقعی sensor/action/ACK و ثبت timestamp ادعای hardware-in-loop بگیرد؛ stub و loopback شبیه‌سازی‌اند.
+**Primary endpoint:** resources successfully delivered in the held-out episodes, relative to the locked baseline; secondary: collisions, battery death, fairness, recovery time, and communication cost. A link to a microcontroller takes a hardware-in-the-loop claim only with a real sensor/action/ACK interface and recorded timestamps; a stub and a loopback are simulations.
 
-LLM اختیاری فقط پس از این baselineها: پلن ثابت/LLM ابزارمحور با سقف token، timeout و هزینهٔ کل ثبت‌شده. عدم استفاده از LLM در آزمایش‌های دیگر ثبت شود. اگر مدل سبک در RAM برد نمی‌گنجد، میزبان خارجی با latency واقعی مجاز است ولی نتیجه «همه‌چیز روی برد» نیست. زمان فکرکردن کمتر فقط با مقایسهٔ اندازه‌گیری‌شده و پاسخ درست ادعا شود.
+An LLM is optional only after these baselines: a fixed plan / a tool-using LLM with a token cap, a timeout, and the total cost recorded. Non-use of an LLM in the other experiments is recorded. If a small model does not fit in the board’s RAM, an external host with the real latency is allowed, but the result is not “everything on the board.” Less thinking time is claimed only with a measured comparison and a correct answer.
 
-## ۷. پوشش قابلیت‌ها و اجزای خارج از دامنه
+## 7. Capability coverage and components outside the scope
 
-| قابلیت | آزمایش اصلی | شاهد واقعی |
+| Capability | Main experiment | Real evidence |
 |---|---|---|
-| ترجمهٔ کدون، dispatch و کنش | همهٔ ENGINEها | trace ترجمه→کنش→تغییر world |
-| تولیدمثل، mutation، lineage و وراثت | T01–T05، T07–T10 | والد/فرزند، تفاوت ژنوم، config فرزند |
-| منابع، ATP، element grid و اکولوژی | T02، T03، T08، T10، T12 | حسابداری ورودی/خروجی، اثر بر بقا |
-| host–parasite و assay زمانی | T05 | ماتریس خام تعامل و lineage دوسویه |
-| deme، نقش، ارتباط و همکاری | T02، T03، T07، T12 | عمل واقعی، هزینه، خروجی جمعی |
-| دانش، ledger و یادگیری | T04، T06، T07 | مصرف اطلاعات و مداخلهٔ علّی |
-| ADF و skill composition | T07، T08 | trace expansion و reuse واقعی |
-| QD و آرشیو | T01، T10، T11 | extractor صحیح، انتخاب والد و نگهداشت |
-| checkpoint، RNG، replay و موازی‌سازی | T04، T11 | hash و رویدادهای هم‌ارز |
-| پنل، پیشرفت و فرمان‌ها | T11 | ACK worker، tick، run_id و raw artifact |
-| LLM/API و میکروکنترلر | extension T12 | call/response و latency واقعی |
-| شاخه‌های تخصصیِ پزشکی/مواد دیگر | خارج از این ۱۲ پرسش مگر مستقیماً مصرف شوند | پروتکل اعتبارسنجی مستقل دامنه لازم است |
+| Codon translation, dispatch, and action | All ENGINE runs | A trace from translation→action→world change |
+| Reproduction, mutation, lineage, and inheritance | T01–T05, T07–T10 | Parent/child, genome difference, child config |
+| Resources, ATP, element grid, and ecology | T02, T03, T08, T10, T12 | Input/output accounting, an effect on survival |
+| Host–parasite and the temporal assay | T05 | The raw interaction matrix and a two-sided lineage |
+| Deme, role, communication, and cooperation | T02, T03, T07, T12 | A real act, a cost, a collective output |
+| Knowledge, ledger, and learning | T04, T06, T07 | Consumption of information and a causal intervention |
+| ADF and skill composition | T07, T08 | Expansion trace and real reuse |
+| QD and the archive | T01, T10, T11 | A correct extractor, parent choice, and retention |
+| Checkpoint, RNG, replay, and parallelism | T04, T11 | Hash and equivalent events |
+| Panel, progress, and commands | T11 | Worker ACK, tick, run_id, and the raw artifact |
+| LLM/API and microcontroller | Extension of T12 | Call/response and the real latency |
+| Specialized medical/materials branches | Outside these 12 questions unless they are directly consumed | An independent domain-validation protocol is required |
 
-«نهایت قابلیت‌ها» به معنی روشن‌کردن همهٔ گزینه‌ها در یک آزمایش نیست. همه‌چیز روشن ممکن است علت اثر را پنهان کند. بعد از ablationهای محدود، stress یکپارچهٔ T11 نشان می‌دهد اجزای تأییدشده کنار هم کار می‌کنند. ادعای پوشش صددرصد فقط پس از inventory خودکار مسیرهای واقعی و featureهای باقی‌مانده ممکن است.
+“The fullest capabilities” does not mean turning every option on in one experiment. Everything on may hide the cause of an effect. After the limited ablations, the integrated stress of T11 shows that the pieces which passed work side by side. A claim of one-hundred-percent coverage is possible only after an automatic inventory of real paths and of the remaining features.
 
-## ۸. لاگ زنده، dataset و مهر نتیجه
+## 8. Live log, dataset, and the seal of the result
 
-برای هر run ساختار زیر الزامی باشد. نام‌ها قرارداد تحویل‌اند و لزوماً همه اکنون در ریپو پیاده نشده‌اند.
+For each run the structure below is required. The names are a delivery contract and are not necessarily all implemented in the repository now.
 
 ```text
 campaign_id/
@@ -292,45 +292,45 @@ campaign_id/
     limitations.md
 ```
 
-`manifest`: SHA، dirty flag و diff hash، source hashهای واقعی، config/spec hash، extractor source/version hash، dependency lock، Python/OS/ARM، RAM، backend، seedها و stream map، جدول بودجه و نام snapshot والد.
+`manifest`: SHA, dirty flag and diff hash, real source hashes, config/spec hash, extractor source/version hash, dependency lock, Python/OS/ARM, RAM, backend, seeds and the stream map, the budget table, and the parent snapshot name.
 
-`metrics`: run_id، seed، arm، نسل، tick واقعی، شمار زنده، births/deaths، ATP، task success/attempts، diversity و numerator/denominatorهای سنجه‌ها. raw counts بدون گردکردنِ مخرب نگه داشته شوند.
+`metrics`: run_id, seed, arm, generation, the real tick, living count, births/deaths, ATP, task success/attempts, diversity, and the numerators/denominators of the measures. Raw counts are kept without destructive rounding.
 
-`events`: mutation/parentage، انتقال کپسول، کنش/نتیجه، مداخله و تغییر ledger. لاگ کنش کامل با IO برد کالیبره شود؛ sampling احتمالی از پیش مشخص و وزن/احتمال نمونه‌گیری ثبت شود. برای conservation، endpoint و provenance، رخدادهای لازم کامل نگه داشته شوند. chunkهای فشرده و hash مستقل به‌کار رود؛ truncate خاموش ممنوع.
+`events`: mutation/parentage, capsule transfer, action/outcome, intervention, and ledger change. A full action log is calibrated against the board’s IO; probabilistic sampling is specified in advance and the sampling weight/probability is recorded. For conservation, the endpoint, and provenance, the required events are kept in full. Compressed chunks and an independent hash are used; silent truncation is forbidden.
 
-`assays`: برای T05 ماتریس کامل با محورهای زمانی و تعداد تماس؛ برای T06 trace مداخله؛ برای T09 تعریف sampler و موفقیت‌ها؛ برای T04 snapshot و lineage شاخه‌ها. نمودار بدون این داده‌ها تحویل کامل نیست.
+`assays`: for T05 the full matrix with time axes and the contact count; for T06 the intervention trace; for T09 the sampler definition and the successes; for T04 the snapshot and the lineage of the branches. A plot without these data is not a complete delivery.
 
-`completion`: تعداد کارِ هدف/تمام‌شده، stop_reason، exit_code واقعی، missing data، validity و assessment جدا. `COMPLETE` فقط پس از رسیدن به افق و بررسی artifact ساخته شود؛ فایل marker به‌تنهایی شاهد کامل‌بودن نیست.
+`completion`: target/finished work count, stop_reason, the real exit_code, missing data, validity, and assessment, separate. `COMPLETE` is built only after the horizon is reached and the artifacts have been checked; a marker file is not, by itself, evidence of completeness.
 
-پنل حین اجرا باید seed/arm فعال، نسل فعلی/هدف، انجام‌شده/کل seedها، ETA تقریبی با روش محاسبه، سلامت worker، RAM/دما، نمودار metric و لینک raw را نمایش دهد. برچسب `RUNNING — UNSEALED` برای نتایج موقت. UIِ عمومی عنوان «Genesis Experiments» داشته باشد؛ تمام کارت‌ها با RQ/false ثابت نام‌گذاری نشوند. نام فرضیه و وضعیت واقعیِ ارزیابی نمایش داده شود.
+During the run the panel must show the active seed/arm, current/target generation, finished/total seeds, an approximate ETA with the method of calculation, worker health, RAM/temperature, the metric plot, and a link to the raw record. The label `RUNNING — UNSEALED` for provisional results. The public UI has the title “Genesis Experiments”; not every card is named with RQ/a hard-coded false. The hypothesis name and the real status of the evaluation are shown.
 
-analysis باید از raw و manifest کار کند، نه متن خلاصه یا flag داخل رانر. hash بایت فایل‌ها دوباره محاسبه شود. artifact خالی، فایل ساختگی و digest جعلی در تست منفی رد شوند. تمام عددهای گزارش‌شده به فایل/ردیف/تابع محاسبه وصل باشند. کدنویسِ رانر، تنها ارزیابِ صحت همان رانر نباشد.
+Analysis must work from the raw data and the manifest, not from summary text or a flag inside the runner. File-byte hashes are recomputed. An empty artifact, a fabricated file, and a forged digest are rejected in a negative test. Every reported number is tied to the file/row/function that computed it. The coder of the runner is not the only evaluator of that runner’s correctness.
 
-## ۹. پنج فاز مشترک برای هر آزمایش و تقسیم کار
+## 9. Five shared phases for each experiment, and the division of work
 
-هر آزمایش مستقل این پنج فاز را طی کند. برای هر فاز: پنج دور طوفان فکری پیش از ساخت، تقسیم وظایف توسط مدیر، دو دور نقد پس از ساخت، اجرای تست، دو دور نقد نتیجه. اگر خطای فنی باقی ماند حداکثر دو چرخهٔ اصلاح در همان فاز؛ سپس manager علت/مانع را صریح گزارش کند. نتیجهٔ علمی منفی دلیل تکرار چرخهٔ اصلاح نیست. دورها کوتاه، خروجی مکتوب و سؤال متفاوت داشته باشند؛ حجم مکالمه جای اعتبارسنجی را نگیرد.
+Each experiment independently goes through these five phases. For each phase: five brainstorming rounds before building, a division of tasks by the manager, two critique rounds after building, execution of the test, two critique rounds on the result. If a technical error remains, at most two correction cycles inside the same phase; then the manager reports the cause/blocker explicitly. A negative scientific result is not a reason to repeat the correction cycle. The rounds are short, have a written output, and ask a different question; volume of conversation does not take the place of validation.
 
-1. **سؤال و شواهد:** جست‌وجوی علمی، نزدیک‌ترین کارها، backend، فرضیه، سازوکار و مرز ادعا. خروجی: مرور منابع و prereg draft.
-2. **رانر و اندازه‌گیری:** اتصال واقعی featureهای لازم، سنجه و کنترل مثبت/صفر، fixture و invariants. خروجی: trace معتبر و extractor صحیح.
-3. **پایلوت و قفل:** سرعت/حافظه/اثر حداقل، برنامهٔ نمونه‌گیری، power/sensitivity، کنترل هم‌سنگ، resume. خروجی: SHA/config/seed/budget/analysis قفل‌شده.
-4. **کمپین طولانی:** صف seed/arm، پایش ده‌دقیقه‌ای، دادهٔ زنده و checkpoint. خروجی: dataset کامل یا وضعیت ناقص شفاف. هیچ تغییر پنهان پارامتر برای بهترشدن نمودار.
-5. **بازتحلیل مستقل:** صحت artifact، آمار، کنترل‌ها، اندازهٔ اثر، limitations و تکرار cohort تازه در صورت برنامه. خروجی: گزارش قابل دفاع با پذیرش مثبت یا منفی معتبر.
+1. **Question and evidence:** scientific search, the nearest works, backend, hypothesis, mechanism, and the boundary of the claim. Output: a literature review and a prereg draft.
+2. **Runner and measurement:** real attachment of the required features, the measure and the positive/zero control, a fixture, and invariants. Output: a valid trace and a correct extractor.
+3. **Pilot and lock:** speed/memory/minimum effect, the sampling plan, power/sensitivity, a matched control, resume. Output: locked SHA/config/seed/budget/analysis.
+4. **Long campaign:** the seed/arm queue, monitoring every ten minutes, live data, and checkpoint. Output: a complete dataset or a transparent incomplete status. No hidden parameter change to make a plot look better.
+5. **Independent reanalysis:** artifact correctness, statistics, controls, effect size, limitations, and a repeat of a fresh cohort if planned. Output: a defensible report that accepts a valid positive or a valid negative.
 
-| عضو | مسئولیت |
+| Member | Responsibility |
 |---|---|
-| مدیر | قفل سؤال/نسخه/بودجه، توزیع کار، صف برد و تصمیم صحت/تکمیل |
-| کدنویس ۱ | T01/T02: انتخاب، QD، deme و حسابداری Price |
-| کدنویس ۲ | T03/T05/T10: تعامل، اکولوژی، منابع و assay |
-| کدنویس ۳ | T04/T06/T07/T08: fork، دانش، انتقال و مهارت |
-| کدنویس ۴ | T09/T11/T12: sampler، زیرساخت اجرا، داده/UI و کاربرد |
-| تستر ۱ | کنترل‌ها، اتصال engine، invariants، replay و mutation sensitivity |
-| تستر ۲ | pipeline مستقل آمار/artifact، آزمایش UI و اعتبارسنجی علمی |
+| Manager | Lock of question/version/budget, distribution of work, the board queue, and the call on validity/completion |
+| Coder 1 | T01/T02: selection, QD, deme, and Price accounting |
+| Coder 2 | T03/T05/T10: interaction, ecology, resources, and assay |
+| Coder 3 | T04/T06/T07/T08: fork, knowledge, transfer, and skill |
+| Coder 4 | T09/T11/T12: sampler, run infrastructure, data/UI, and the applied task |
+| Tester 1 | Controls, engine attachment, invariants, replay, and mutation sensitivity |
+| Tester 2 | An independent statistics/artifact pipeline, UI testing, and scientific validation |
 
-ترتیب پیشنهادی به‌جای هجوم همهٔ ران‌ها: ابتدا کالیبراسیون و T11 کوتاهِ مسیرهای منتخب؛ سپس T05 و T06 برای تعامل/علیت؛ بعد چهار فرضیه T01–T04؛ سپس T07–T10 و T12. استقامت کامل T11 هم‌زمان با cohort دارای اندازهٔ سازگار اجرا شود، بدون رقابت بی‌حساب منابع. کار توسعه قابل موازی است؛ صف برد را با ظرفیت واقعی محدود کنید.
+The suggested order, instead of rushing all the runs: first calibration and a short T11 of the selected paths; then T05 and T06 for interaction/causation; then the four hypotheses T01–T04; then T07–T10 and T12. The full T11 endurance is run at the same time as a cohort of compatible size, without an unaccounted competition for resources. Development work can be parallel; limit the board queue by real capacity.
 
-## ۱۰. قالب پیش‌ثبت قابل کپی
+## 10. A copyable preregistration template
 
-این YAML قرارداد پیشنهادی تیم است و دستور CLI موجود محسوب نمی‌شود. مقادیر null/REQUIRED باید قبل از قفل تکمیل شوند.
+This YAML is the team’s proposed contract and is not considered an existing CLI command. Null/REQUIRED values must be filled before the lock.
 
 ```yaml
 campaign_id: genesis_board_long_v1
@@ -385,33 +385,33 @@ assessment:
   scientific_status: UNASSESSED
 ```
 
-## ۱۱. شروط تحویل نهایی تیم
+## 11. Conditions for the team’s final delivery
 
-قبل از ران طولانیِ هر سؤال، فقط پیش‌شرط‌های همان سؤال باید پاس شوند؛ پروژه را برای اجزای نامرتبط متوقف نکنید. شواهد لازم:
+Before the long run of each question, only the preconditions of that same question must pass; do not stop the project for unrelated components. Required evidence:
 
-- manifest نسخهٔ تازه و واقعی؛ اثر runtime featureهای ضروری نشان داده شده؛ کنترل سنجه معتبر؛ پیش‌ثبت کامل؛ پایلوت برد و بودجهٔ قابل اتمام؛ resume درست.
-- بعد از ران: تمام seed/armها یا دلایل نقص؛ فایل خامِ همهٔ endpointها؛ hash واقعی؛ تحلیل مستقل؛ مقدار اثر و CI؛ شروط سازوکار؛ limitations و دامنهٔ نتیجه.
-- نتیجهٔ مثبت معتبر باید پذیرفته شود. نتیجهٔ null با CI باریک می‌تواند informative باشد؛ CI پهن یعنی هنوز نامطمئن. کارکرد مهندسیِ خوب هم دستاورد است، حتی اگر کشف زیستی رخ ندهد.
-- عدد placeholder، synthetic، REFERENCE و ENGINE در دیتاست و گزارش با برچسب جدا؛ ادعای «تمام قابلیت‌ها» فقط با ماتریس پوشش واقعی.
+- A manifest of the fresh, real version; a shown runtime effect of the necessary features; a valid measure control; a complete preregistration; a board pilot and a budget that can be finished; a correct resume.
+- After the run: all seeds/arms, or the reasons for a gap; the raw file of every endpoint; a real hash; an independent analysis; the effect size and CI; the mechanism conditions; limitations and the scope of the result.
+- A valid positive result must be accepted. A null result with a narrow CI can be informative; a wide CI means still uncertain. Good engineering function is also an achievement, even if no biological discovery occurs.
+- Placeholder, synthetic, REFERENCE, and ENGINE numbers are labeled separately in the dataset and the report; a claim of “all capabilities” only with the real coverage matrix.
 
-## ۱۲. منابع علمی بررسی‌شده و کاربرد آن‌ها
+## 12. Scientific sources reviewed, and their use
 
-این فهرست نقطهٔ شروع است. تیم باید قبل از قفل هر آزمایش، متن روش‌های مرتبط و نزدیک‌ترین کارهای تازه را بخواند. پیش‌چاپ با مقالهٔ داوری‌شده یکسان معرفی نشود. ادعاهای تازگیِ پیشنهادی این طرح هنوز نیازمند مرور هدفمند هستند.
+This list is a starting point. Before locking each experiment, the team must read the text of the related methods and the nearest new work. A preprint is not presented as the same thing as a refereed paper. The novelty claims proposed by this design still need a targeted review.
 
-1. Dolson et al. (2019), **The MODES Toolbox: Measurements of Open-Ended Dynamics in Evolving Systems**, Artificial Life 25(1). فعالیت/تغییر/نوآوری و سنجش چندوجهی؛ T01. https://direct.mit.edu/artl/article/25/1/50/2915/The-MODES-Toolbox-Measurements-of-Open-Ended
-2. de Pinho & Sinapayen (2026), **A speciation simulation that partly passes open-endedness tests**, پیش‌چاپ arXiv:2603.01701. فعالیت تجمعی ممکن است رشد کند درحالی‌که فعالیت جدید صفر و معیارهای نرمال‌شده محدودند؛ نمونهٔ نزدیک برای جلوگیری از نتیجه‌گیری از شیب ساده. https://arxiv.org/abs/2603.01701
-3. Hedayatian & Nikolaidis, **AutoQD: Automatic Discovery of Diverse Behaviors with Quality-Diversity Optimization**, arXiv:2506.05634v2 (مارس ۲۰۲۶؛ صفحه اعلام پذیرش ICLR 2026 دارد). descriptor رفتارمحور و occupancy؛ برای T01 و بررسی جایگاه نوآوری QD. https://arxiv.org/abs/2506.05634
-4. **CausalEvolve: Towards Open-Ended Discovery with Causal Scratchpad** (2026), arXiv:2603.14575، پیش‌چاپ. کار نزدیک به ترکیب فرگشت و reasoning/LLM؛ برای جست‌وجوی عدم‌تکرار T06 و extension T12، نه تضمین اثر روش ما. https://arxiv.org/abs/2603.14575
-5. Ratcliff et al. (2012), **Experimental evolution of multicellularity**, PNAS. تولیدمثل، bottleneck و گذار جمعی؛ T02/T03. https://pmc.ncbi.nlm.nih.gov/articles/PMC3277146/
-6. West et al. (2015), **Major evolutionary transitions in individuality**, PNAS، DOI:10.1073/pnas.1421402112. تعریف گذار و تمایز با همکاری ساده؛ T03. https://pmc.ncbi.nlm.nih.gov/articles/PMC4547252/
-7. Blount, Borland & Lenski (2008), **Historical contingency and the evolution of a key innovation in an experimental population of Escherichia coli**, PNAS، DOI:10.1073/pnas.0803151105. بازپخش و نوآوری مشروط به تاریخچه؛ T04. https://pmc.ncbi.nlm.nih.gov/articles/PMC2430337/
-8. Morran et al. (2011), **Running with the Red Queen: Host-Parasite Coevolution Selects for Biparental Sex**, Science، DOI:10.1126/science.1206360. طراحی مقایسهٔ coevolving/fixed و حدود نتیجهٔ مبادله/جفت‌گیری؛ T05. https://pmc.ncbi.nlm.nih.gov/articles/PMC3402160/
-9. Betts et al. (2018), **High Parasite Diversity Accelerates Host Adaptation and Diversification**, Science، DOI:10.1126/science.aam9974. time-shift و تعامل دوسویه؛ T05. https://pmc.ncbi.nlm.nih.gov/articles/PMC7612933/
-10. Hazen et al. (2007), **Functional information and the emergence of biocomplexity**, PNAS، DOI:10.1073/pnas.0701744104. فضای مرجع، کارکرد و اطلاعات؛ T09. https://pmc.ncbi.nlm.nih.gov/articles/PMC1876432/
+1. Dolson et al. (2019), **The MODES Toolbox: Measurements of Open-Ended Dynamics in Evolving Systems**, Artificial Life 25(1). Activity/change/novelty and multi-part measurement; T01. https://direct.mit.edu/artl/article/25/1/50/2915/The-MODES-Toolbox-Measurements-of-Open-Ended
+2. de Pinho & Sinapayen (2026), **A speciation simulation that partly passes open-endedness tests**, preprint arXiv:2603.01701. Cumulative activity may grow while new activity is zero and the normalized criteria are bounded; a nearby example for avoiding a conclusion from a simple slope. https://arxiv.org/abs/2603.01701
+3. Hedayatian & Nikolaidis, **AutoQD: Automatic Discovery of Diverse Behaviors with Quality-Diversity Optimization**, arXiv:2506.05634v2 (March 2026; the page announces acceptance at ICLR 2026). Behavior-based descriptor and occupancy; for T01 and for examining the place of QD novelty. https://arxiv.org/abs/2506.05634
+4. **CausalEvolve: Towards Open-Ended Discovery with Causal Scratchpad** (2026), arXiv:2603.14575, preprint. Work close to the combination of evolution and reasoning/LLM; for the search of non-repetition of T06 and the T12 extension, not a guarantee of the effect of our method. https://arxiv.org/abs/2603.14575
+5. Ratcliff et al. (2012), **Experimental evolution of multicellularity**, PNAS. Reproduction, bottleneck, and collective transition; T02/T03. https://pmc.ncbi.nlm.nih.gov/articles/PMC3277146/
+6. West et al. (2015), **Major evolutionary transitions in individuality**, PNAS, DOI:10.1073/pnas.1421402112. The definition of a transition and the distinction from simple cooperation; T03. https://pmc.ncbi.nlm.nih.gov/articles/PMC4547252/
+7. Blount, Borland & Lenski (2008), **Historical contingency and the evolution of a key innovation in an experimental population of Escherichia coli**, PNAS, DOI:10.1073/pnas.0803151105. Replay and an innovation conditional on history; T04. https://pmc.ncbi.nlm.nih.gov/articles/PMC2430337/
+8. Morran et al. (2011), **Running with the Red Queen: Host-Parasite Coevolution Selects for Biparental Sex**, Science, DOI:10.1126/science.1206360. A design comparing coevolving/fixed, and the limits of an exchange/mating result; T05. https://pmc.ncbi.nlm.nih.gov/articles/PMC3402160/
+9. Betts et al. (2018), **High Parasite Diversity Accelerates Host Adaptation and Diversification**, Science, DOI:10.1126/science.aam9974. Time-shift and two-sided interaction; T05. https://pmc.ncbi.nlm.nih.gov/articles/PMC7612933/
+10. Hazen et al. (2007), **Functional information and the emergence of biocomplexity**, PNAS, DOI:10.1073/pnas.0701744104. Reference space, function, and information; T09. https://pmc.ncbi.nlm.nih.gov/articles/PMC1876432/
 
-منابع Price/MLS درج‌شده در header ریپو باید با عنوان/نسخه و روش اصلی دوباره تطبیق شوند؛ این طرح صرف نام‌های header را تأیید مستقلِ همهٔ ارجاعات تلقی نمی‌کند. ارزیابی تازگی بر پایهٔ نتیجهٔ نهایی، نزدیک‌ترین مطالعات و سازوکار قابل بازتولید انجام شود.
+Price/MLS sources inserted in the repository header must be matched again against title/version and the original method; this design does not treat the mere header names as an independent confirmation of every citation. The evaluation of novelty is done on the basis of the final result, the nearest studies, and a reproducible mechanism.
 
-**پیام اجرایی به تیم:** هدف ساختن کمپینی است که اثر واقعی را با توان کافی آشکار کند و دلیل آن را نشان دهد. اول سنجه و مسیر درست، بعد seedهای مستقل و افق طولانی، سپس پذیرش نتیجه بر اساس داده. با این ترتیب، ران برد هم برای علم قابل استفاده می‌شود و هم معلوم می‌کند کدام قابلیت موتور واقعاً به حل مسئله کمک کرده است.
+**Operational message to the team:** the aim is to build a campaign that can reveal a real effect with enough power and show the reason for it. First the measure and the right path, then independent seeds and a long horizon, then acceptance of the result on the basis of the data. In that order, a board run both becomes usable for science and makes clear which engine capability actually helped solve the problem.
 
 ---
 

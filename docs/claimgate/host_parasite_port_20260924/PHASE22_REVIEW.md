@@ -16,7 +16,7 @@ C — ClaimGate / V&V / causal methodology.
 - `attach_sequential_cornish_campaign` (prereg digest must match bundle).
 - Tests in `tests/test_host_parasite_phase22.py`.
 
-## موج ۱ / Critique round 1 (experts A / B / C)
+## wave 1 / Critique round 1 (experts A / B / C)
 
 ### A
 
@@ -44,7 +44,7 @@ C — ClaimGate / V&V / causal methodology.
 
 Phase 22 green; `intervention_supported` stays False.
 
-## موج ۲ / Critique round 2 (experts A / B / C)
+## wave 2 / Critique round 2 (experts A / B / C)
 
 ### A
 

@@ -309,9 +309,9 @@ AI/agent meta in docs; invented DOIs.
 
 ## Persian one-liner
 
-موج ۵: پس از تکمیل حالت‌ها، پروتکل‌های قابل‌حسابرسی ClaimGate برای گذار
-ARD→FSD، فاکتوریل منابع، contingency چندبذری، Cornish ترتیبی، و (اختیاری)
-mutator اسکَنلان — بدون اثبات Red Queen یا درمان فاژی.
+Wave 5: after the modes are complete, auditable ClaimGate protocols for the
+ARD→FSD transition, the resource factorial, multi-seed contingency, sequential Cornish, and (optional)
+Scanlan mutator — without proving Red Queen or phage therapy.
 
 ---
 

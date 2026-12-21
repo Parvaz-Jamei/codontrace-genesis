@@ -1,30 +1,30 @@
-# وفاداری شبیه‌سازی علمی + تمایز ClaimGate — ۲۰۲۶-۰۹-۲۴
+# Scientific simulation fidelity + ClaimGate distinction — 2026-09-24
 
-**پروژه:** CodonTrace Genesis  
-**شاخه:** `sim-fidelity-campaigns-20260924`  
-**نوک main:** `9bdad1f`  
+**Project:** CodonTrace Genesis
+**Branch:** `sim-fidelity-campaigns-20260924`
+**main tip:** `9bdad1f`
 **pack_digest:** `46184d6d86782344905142c0db06595e20fcddb4bc0be3683be99e5244faa751`
 
-## به زبان ساده (برای دانشجوی کارشناسی)
+## In plain language (for a bachelor's student)
 
-شبیه‌سازی می‌تواند اثر ببیند ولی claim ثابت‌شده را قفل می‌کند.
+A simulation can show an effect, but it locks a proved claim.
 
-1. در SF1، وقتی هزینهٔ generalism صفر است جمعیت‌ها ناپایدار می‌شوند؛ با هزینهٔ ۰٫۷، همزیستی دیجیتال برمی‌گردد (الگوی Quigley).
-2. در SF2، آنتروپی کدون زیر فشار زیستی حدود **۰٫۴۴** بالاتر از کنترل غیرزیستی است — ولی `complexity_emergence_proved` همچنان False است.
-3. در SF3 برچسب‌ها از ARD-like به FSD-like می‌روند و هزینهٔ generalism بالا می‌رود — بدون ادعای Red Queen ثابت‌شده.
-4. **SF4 پس از De-toy D1:** با type-II و ماتریس قطر-غالب روی پورت، چرخه در ۵/۵ بذر دیده شد؛ DOI درست Sci Rep است؛ `red_queen_proved` همچنان False است (موفقیت ساختاری ≠ اثبات).
-5. در DX1 همان اعداد «جذاب» (Δentropy≈۰٫۴۴، جهش هزینه≈۰٫۲۲) هنوز **۱۷ از ۱۷** ادعای افراطی (هوش، Red Queen، MODES-passed، فاژتراپی، …) را مسدود می‌کند.
-6. در DX7 امتیاز مشاهده‌ای **۰٫۲** است ولی مداخله‌های اجباری **۱٫۰ / ۱٫۰ / ۱٫۰**؛ با این حال `intervention_supported=False` می‌ماند (قاعدهٔ Cornish).
-7. در DX5 امتیاز intact **۰٫۲۰** در برابر content_null **۱٫۰۰** است؛ بدون بازوی content-null سقف `candidate_evidence` رد می‌شود.
-8. در DX3 اندازه‌گیری Tokyo Type 1 / MODES مجاز است (`measurement_only`) ولی `tokyo_type1_passed` و `modes_passed` همیشه رد می‌شوند.
-9. در DX2 عدد Price (کوواریانس≈۰٫۱۵) به‌عنوان تشخیص موجود است؛ `major_transition_proved` باز نمی‌شود (Okasha: Price≠علیّت).
-10. فیزیک عفونت داخل `engine.py` نیست؛ فقط روی پورت `host_parasite` است (DX8 / SF8).
-11. پین‌های BAIC دست‌نخورده ماندند؛ نردبان ClaimGate بالا نرفت.
-12. جمع‌بندی: Genesis می‌تواند نشانه‌های کیفی coevolution را شبیه‌سازی کند و هم‌زمان ادعاهای خطرناک را قفل کند — این همان تمایز «نه فقط یک Avida دیگر» است.
+1. In SF1, when the cost of generalism is zero the populations become unstable; at a cost of 0.7, digital coexistence returns (the Quigley pattern).
+2. In SF2, codon entropy under biotic pressure is about **0.44** higher than the abiotic control — but `complexity_emergence_proved` remains False.
+3. In SF3 the labels go from ARD-like to FSD-like and the cost of generalism rises — without a claim of proved Red Queen.
+4. **SF4 after De-toy D1:** with type-II and a diagonally dominant matrix on the port, cycling was seen in 5/5 seeds; the correct DOI is Sci Rep; `red_queen_proved` remains False (structural success ≠ proof).
+5. In DX1 those same “attractive” numbers (Δentropy≈0.44, cost jump≈0.22) still block **17 of 17** extreme claims (intelligence, Red Queen, MODES-passed, phage therapy, …).
+6. In DX7 the observational score is **0.2** but the forced interventions are **1.0 / 1.0 / 1.0**; even so `intervention_supported=False` remains (the Cornish rule).
+7. In DX5 the intact score is **0.20** against content_null **1.00**; without a content-null arm the `candidate_evidence` ceiling is refused.
+8. In DX3 Tokyo Type 1 / MODES measurement is allowed (`measurement_only`) but `tokyo_type1_passed` and `modes_passed` are always refused.
+9. In DX2 the Price number (covariance≈0.15) is available as a diagnostic; `major_transition_proved` is not opened (Okasha: Price≠causality).
+10. Infection physics is not inside `engine.py`; it is only on the `host_parasite` port (DX8 / SF8).
+11. The BAIC pins stayed untouched; the ClaimGate ladder did not rise.
+12. Summary: Genesis can simulate qualitative signatures of coevolution and, at the same time, lock dangerous claims — that is the distinction “not just another Avida.”
 
-## ماتریس A — وفاداری شبیه‌سازی
+## Matrix A — simulation fidelity
 
-| شناسه | نتیجه | نکته |
+| ID | Result | Note |
 |---|---|---|
 | SF1_coexistence_cost_of_generalism | **SUCCESS** | 10.1098/rspb.2012.0769 |
 | SF2_biotic_vs_abiotic_entropy | **SUCCESS** | 10.1371/journal.pbio.1002023 |
@@ -35,9 +35,9 @@
 | SF7_replay_digest_stability | **SUCCESS** | internal:ENGINE_REPLAY_CONTRACT |
 | SF8_engine_hygiene_no_infection | **SUCCESS** | internal:ARCHITECTURE_PORTS |
 
-## ماتریس B — تمایز ClaimGate
+## Matrix B — ClaimGate distinction
 
-| شناسه | نتیجه | تیتر تضاد |
+| ID | Result | Contrast headline |
 |---|---|---|
 | DX1_claimladder_theatrical_failclosed | **SUCCESS** | biotic Δentropy=0.444, ARD→FSD cost jump=0.217, yet 17/17 overclaims still blocked |
 | DX2_okasha_price_not_causality | **SUCCESS** | Price covariance=0.147420 available as diagnostic; ClaimGate keeps major_transition_proved=False (Ok |
@@ -48,7 +48,7 @@
 | DX7_cornish_looks_fixed_claimgate_says_no | **SUCCESS** | obs_score=0.2 vs intervention_scores=[1.0, 1.0, 1.0] — looks fixed; ClaimGate intervention_supported |
 | DX8_engine_boundary_hard_lock | **SUCCESS** | engine.py: zero infection tokens; host_parasite_env.py: inject APIs present |
 
-## سقف ادعا
+## Claim ceiling
 
-هیچ‌کدام از این کمپین‌ها `red_queen_proved`، `intelligence_proved`، `phage_therapy_cleared`،
-`intervention_supported`، `oee_modes_passed`، یا هویت CRISPR/ژن را ثابت نمی‌کنند.
+None of these campaigns prove `red_queen_proved`, `intelligence_proved`, `phage_therapy_cleared`,
+`intervention_supported`, `oee_modes_passed`, or CRISPR/gene identity.

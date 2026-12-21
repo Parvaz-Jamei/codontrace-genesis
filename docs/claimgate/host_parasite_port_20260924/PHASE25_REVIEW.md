@@ -16,7 +16,7 @@ C — ClaimGate / V&V / causal methodology.
 - Evidence note refresh under `evidence/he_hp_locked_digests.md`.
 - Tests in `tests/test_host_parasite_phase25.py`.
 
-## موج ۱ / Critique round 1 (experts A / B / C)
+## wave 1 / Critique round 1 (experts A / B / C)
 
 ### A
 
@@ -40,7 +40,7 @@ C — ClaimGate / V&V / causal methodology.
 
 Phase 25 green; all four locks replay; pins OK.
 
-## موج ۲ / Critique round 2 (experts A / B / C)
+## wave 2 / Critique round 2 (experts A / B / C)
 
 ### A
 

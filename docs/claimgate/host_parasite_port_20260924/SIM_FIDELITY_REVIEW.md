@@ -19,7 +19,7 @@ C — ClaimGate / V&V / causal methodology.
   `sim_fidelity_campaigns_results.json`.
 - De-toy D0+D1: SF4 Sci Rep DOI + type-II/diagonal stepper; SUCCESS under capable defaults; red_queen_proved still False.
 
-## موج ۱ / Critique round 1 (experts A / B / C)
+## wave 1 / Critique round 1 (experts A / B / C)
 
 ### A (ALife)
 
@@ -60,7 +60,7 @@ tests/test_host_parasite_hard_regressions.py
 tests/test_host_parasite_cell_microbe_hard_campaigns.py` green.
 Cross-process pack digest stable. BAIC pins intact.
 
-## موج ۲ / Critique round 2 (experts A / B / C)
+## wave 2 / Critique round 2 (experts A / B / C)
 
 ### A
 
@@ -71,7 +71,7 @@ Cross-process pack digest stable. BAIC pins intact.
 ### B
 
 3. Persian summary must state the bachelor-level sentence:
-   «شبیه‌سازی می‌تواند اثر ببیند ولی claim ثابت‌شده را قفل می‌کند»
+   «A simulation can show an effect, but it locks a proved claim»
    with concrete DX1 / DX5 / DX7 numbers.
 4. Quigley published DOI must be `10.1098/rspb.2012.0769` (not an RSTB guess).
 

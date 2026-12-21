@@ -1,51 +1,51 @@
-# CausalTape-1 — پیش‌ثبت (خلاصهٔ فارسی)
+# CausalTape-1 — preregistration (summary)
 
-**تاریخ:** ۲۰۲۶-۰۹-۲۷ · **وضعیت:** قبل از دیدن هیچ عدد تأییدی اجرا شد
-**بستر:** CodonTrace Genesis، کلون محلی (`5a161081`)؛ هیچ نوشتن/پوش روی گیت‌هاب انجام نشد.
+**Date:** 2026-09-27 · **Status:** written before any confirmatory number was seen
+**Substrate:** CodonTrace Genesis, local clone (`5a161081`); nothing was written to or pushed to GitHub.
 
-## این مطالعه چیست و چیست نیست
+## What this study is and is not
 
-**هست:** یک «ابزار با زمین‌حقیقت معلوم» (known-ground-truth instrument). چون نوار جهش قطعی (deterministic) است و بازوی خلاف‌واقع همان جریان RNG بازوی واقعی را جلو می‌برد، `do(m سرکوب‌شده)` دقیق است و `Y(0)` برای هر دودمان قابل محاسبه است. بنابراین دو کمیتی که معمولاً «تخمین» زده می‌شوند اینجا **محاسبه** می‌شوند:
+**It is:** a known-ground-truth instrument. Because the mutation tape is deterministic and the counterfactual arm advances the same RNG stream as the factual arm, `do(m suppressed)` is exact and `Y(0)` is computable for every lineage. Two quantities that are usually *estimated* are therefore **computed** here:
 
-* اثر علّی دقیق یک جهش در هر دودمان، و در نتیجه پراکندگی دقیق آن بین دودمان‌ها (سهم سرنوشت تاریخی/genetic background).
-* تجزیهٔ دقیقِ همان تخمینگری که همه از داده استفاده می‌کنند:
+* the exact causal effect of one mutation in each lineage, and therefore its exact dispersion across lineages (the contribution of historical fate / genetic background).
+* an exact decomposition of the same estimator everyone computes from data:
   `E[Y | m] − E[Y | ¬m] = ATT + selection_bias`.
 
-**نیست:** ادعای «کاربرد تازهٔ do-calculus در فرگشت». مقالهٔ Díaz-Uriarte و همکاران (arXiv:2606.12597) پیش‌تر همین صوری‌سازی را برای مدل‌های انباشت فرگشتی انجام داده و نشان داده شرطی‌کردن روی «نبودِ جهش» پیش‌بینی غلط می‌دهد. اینجا آن ادعا تکرار نمی‌شود؛ فقط پرسیده می‌شود **اندازهٔ خطا چقدر است و با اپیستازی و عمق چطور بزرگ می‌شود**. ادعای زیستی ندارد. `red_queen_proved` و بقیهٔ refuseها دست‌نخورده و false می‌مانند.
+**It is not:** a claim of "a new application of do-calculus to evolution". Díaz-Uriarte and colleagues (arXiv:2606.12597) already carried out this formalization for evolutionary accumulation models and showed that conditioning on "absence of the mutation" gives the wrong prediction. That claim is not repeated here; the only question is **how large the error is, and how it grows with epistasis and depth**. There is no biological claim. `red_queen_proved` and the other refuse flags stay untouched and false.
 
-## بستر و معنای مداخله
+## Substrate and the meaning of the intervention
 
-* **S (اصلی، تحلیلی):** ژنوم ۱۸ بیتی (۶ کدون × ۳ بیت)، تندرستی
-  `F(x) = Σ w_i x_i + ε Σ_{i<j} J_ij x_i x_j` با `J` متقارن و قطر صفر. اثر منفردِ جهش روی نیای همه-صفر دقیقاً `w_i` است و همین مرجعِ اعتبارسنجی است.
-* **A (ثانویه، موتور-native):** ژنوم با `WhiteBoxAgent` در `World2D` اجرا و خروجی، ATP باقی‌مانده از دفتر بستهٔ `ATPAccount` است.
-* نوار: هر نسل یک جهش نقطه‌ای از `RNGManager(seed).fork("tape")` با همان ترتیب قرعه‌کشی موتور (اندیس کدون، اندیس بیت، نماد جانشین) و پذیرش فقط در صورت بهبود اکید تندرستی.
-* **مداخله:** وقتی قرعهٔ کشیده‌شده دقیقاً همان `m` باشد، اعمال نمی‌شود؛ جریان RNG **عقب برده یا دوباره کلیدزنی نمی‌شود**، پس همهٔ قرعه‌کشی‌های بعدی مثل بازوی واقعی می‌مانند (Gate B یکسان‌بودن digest جریان را چک می‌کند).
+* **S (primary, analytic):** an 18-bit genome (6 codons × 3 bits), fitness
+  `F(x) = Σ w_i x_i + ε Σ_{i<j} J_ij x_i x_j` with `J` symmetric and zero diagonal. The marginal effect of a mutation on the all-zero ancestor is exactly `w_i`, and that is the validation reference.
+* **A (secondary, engine-native):** the genome is executed by `WhiteBoxAgent` in `World2D`, and the outcome is remaining ATP from the `ATPAccount` ledger.
+* Tape: one point mutation per generation from `RNGManager(seed).fork("tape")`, using the engine's draw order (codon index, bit index, substitute symbol), accepted only on a strict fitness improvement.
+* **Intervention:** when the draw is exactly `m`, it is not applied; the RNG stream is **not rewound and not reseeded**, so every later draw matches the factual arm (Gate B checks that the stream digest is identical).
 
-## برآوردگرها
+## Estimators
 
-* `ATT_m`: اثر دقیق روی دودمان‌هایی که جهش را دارند (زمین‌حقیقت).
-* `naive_m`: `E[Y|m] − E[Y|¬m]` (چیزی که از داده محاسبه می‌شود).
-* `adjusted_m`: ضریب OLS روی همان بیت با همهٔ ۱۸ بیت به‌عنوان کوواریت.
-* `τ_direct = w_i` (کنتراست نیا) و `τ_epi = ATT_m − w_i`؛ مرجع، کنتراست **نیا** است، نه میانگین روی پس‌زمینه‌های تصادفی.
-* باند پوچ (null band): صدک ۹۵ از `|ATT_i − ATT_j|` بین جایگاه‌های کانونی.
+* `ATT_m`: the exact effect on lineages that carry the mutation (ground truth).
+* `naive_m`: `E[Y|m] − E[Y|¬m]` (what is computed from the data).
+* `adjusted_m`: the OLS coefficient on that same bit, with all 18 bits as covariates.
+* `τ_direct = w_i` (ancestor contrast) and `τ_epi = ATT_m − w_i`; the reference is the **ancestor** contrast, not the mean over random backgrounds.
+* Null band: the 95th percentile of `|ATT_i − ATT_j|` across focal loci.
 
-## قواعد پیش‌ثبت‌شده
+## Preregistered rules
 
-| قاعده | شرط | اگر برقرار نشود |
+| Rule | Condition | If it does not hold |
 |---|---|---|
-| R1 | گیت‌های ابزار (قطعی‌بودن، کمینه‌بودن مداخله، هم‌ارزی مسیر سریع، نابرابری digest بین بذرها) | ابزار نامعتبر؛ فقط گزارش شکست |
-| R2 | `ε=0`: `|adjusted − ATT| ≤ 1e-9` | مقایسهٔ برآوردگرها بی‌اعتبار |
-| R3 | `ε=0`: `median(selection_bias) > 1e-3` | جهت انتظاری رد می‌شود |
-| R4 | `ε=0`: `sd(τ_total)=0` و `ε=0.8`: `median sd > 0` | ابزار/طراحی زیر سؤال |
-| R5 | میانهٔ `|specification bias|` با ε بزرگ می‌شود | خبر منفی صادقانه |
-| R6 | پراکندگی اثر بین دودمان‌ها گزارش شود | — |
-| R7 | `ε=0`: `|τ_epi| ≤ 1e-9` | ناسازگاری جمع‌پذیری |
-| R8 | در `ε=0.8` میانهٔ `|τ_epi|` > باند پوچ | خبر منفی صادقانه |
+| R1 | instrument gates (determinism, intervention minimality, fast-path equivalence, digest inequality across seeds) | instrument invalid; report the failure only |
+| R2 | `ε=0`: `|adjusted − ATT| ≤ 1e-9` | estimator comparison is invalid |
+| R3 | `ε=0`: `median(selection_bias) > 1e-3` | the expected direction is rejected |
+| R4 | `ε=0`: `sd(τ_total)=0` and `ε=0.8`: `median sd > 0` | instrument/design is in question |
+| R5 | median `|specification bias|` grows with ε | honest negative news |
+| R6 | between-lineage effect dispersion is reported | — |
+| R7 | `ε=0`: `|τ_epi| ≤ 1e-9` | additivity inconsistency |
+| R8 | at `ε=0.8`, median `|τ_epi|` > null band | honest negative news |
 
-## بذرها و توان
+## Seeds and power
 
-بذرهای پایلوت `0…149` فقط برای انتخاب ۸ جهش کانونی؛ بذرهای تأییدی `1000…1299` (n=300، زوج‌شده). بازهٔ اطمینان با ۱۰۰۰ بازنمونه‌گیری زوجی. شبکهٔ آزمایش: `ε ∈ {0, 0.05, 0.1, 0.2, 0.4, 0.8}` × عمق `G ∈ {20, 40, 80}`. هیچ بذری حذف نمی‌شود و هیچ اجرایی برای گرفتن عدد قشنگ‌تر تکرار نمی‌شود.
+Pilot seeds `0…149` are used only to choose the 8 focal mutations; confirmatory seeds `1000…1299` (n=300, paired). Confidence intervals use 1000 paired resamples. The experiment grid is `ε ∈ {0, 0.05, 0.1, 0.2, 0.4, 0.8}` × depth `G ∈ {20, 40, 80}`. No seed is dropped, and no run is repeated in order to obtain a prettier number.
 
-## محدودیت‌های دامنه (از پیش اعلام‌شده)
+## Scope limits (declared in advance)
 
-محیط ثابت است (بدون niche construction یا فرگشت وابسته به فراوانی)؛ مداخلهٔ ترتیب جهش در این نسخه پیاده نشده چون بدون «digest زمان‌بندی جهش هم‌تطبیق» اثر ترتیب تا ۵۲ برابر باد می‌کند (نکتهٔ D5 بازبینی رَدتیم)؛ فقط یک مداخله از پنج مداخلهٔ ممکن برآورد می‌شود؛ واحد تصادفی‌سازی فقط بذر است، نه تیک یا فرد.
+The environment is fixed (no niche construction and no frequency-dependent evolution); a mutation-order intervention is not implemented in this version because, without a "matched mutation-timing digest", the order effect inflates by up to 52× (red-team review point D5); only one of the five possible interventions is estimated; the randomization unit is the seed only, not the tick or the individual.

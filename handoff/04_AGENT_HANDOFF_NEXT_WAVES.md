@@ -1,53 +1,53 @@
-# CodonTrace Genesis — Handoff به ایجنت بعدی (بعد از موج ۱c)
+# CodonTrace Genesis — handoff to the next agent (after Wave 1c)
 
-تاریخ: 2026-09-12. مخزن هدف: `Parvaz-Jamei/codontrace-genesis` (شاخهٔ `main` در `49b9f2c`). این فایل را همراه با `AGENT_PROMPT_WAVES_0_3.md` (قوانین ثابت، Addendum 1 و Addendum 2) و پوشهٔ `handoff/` به ایجنت جدید بده.
+Date: 2026-09-12. Target repository: `Parvaz-Jamei/codontrace-genesis` (`main` at `49b9f2c`). Give this file to the new agent together with `AGENT_PROMPT_WAVES_0_3.md` (standing rules, Addendum 1, and Addendum 2) and the `handoff/` folder.
 
-## بخش ۱ — وضعیت فعلی (فارسی، کوتاه)
+## Section 1 — current status (short)
 
-### چه چیزی merge شده (روی main)
+### What has merged (on main)
 
-| PR | موج | نتیجه |
+| PR | Wave | Result |
 |---|---|---|
-| #20–#22 | موج ۰ | اصلاح ایرادات audit |
-| #23 (`460791c`) | موج ۱ | HE01 prereg + طرح چهاربازو + research v1 (null، dz=0) |
-| #24 (`e58d983`) | موج ۱b | کالیبراسیون بقا + research v2 (adoptions 169، اما همهٔ بازوها bitwise-identical) |
-| — (`49b9f2c`) | موج ۲ | ClaimGate auditor مستقل؛ v2 را `assay_invalid` برچسب می‌زند |
+| #20–#22 | Wave 0 | audit-defect fixes |
+| #23 (`460791c`) | Wave 1 | HE01 prereg + four-arm design + research v1 (null, dz=0) |
+| #24 (`e58d983`) | Wave 1b | survival calibration + research v2 (adoptions 169, but every arm bitwise-identical) |
+| — (`49b9f2c`) | Wave 2 | standalone ClaimGate auditor; it labels v2 `assay_invalid` |
 
-### دو کار موازی برای موج ۱c (فقط یکی باید merge شود)
+### Two parallel pieces of work for Wave 1c (exactly one must merge)
 
-1. **PR #25** (`cursor/fix-he01-assay-validity-f6b1`, draft) — از ایجنت قبلی. زیرلایهٔ `phase_e_substrate_world`. نتیجه: manipulation check شکست خورد (22/30 seed)، `assay_failed = true`. یعنی هنوز یک assay معتبر نیست.
-2. **Patch من:** `handoff/0001-wave-1c-e2-coupling.patch` (commit `34f9da2` روی base `49b9f2c`؛ ۱۲ فایل، +6442/−128). زیرلایهٔ `life_loop_world` + یک knob اختیاری در موتور که یال DAG «capsule → action» (e2) را می‌سازد. نتیجه: manipulation check پاس شد، assay معتبر، اما واریانس بین seedها صفر است (sd = 0)، پس آمار جفتی تعریف‌نشده است (`dz_undefined`). سقف ClaimGate همچنان `runtime_observation`.
+1. **PR #25** (`cursor/fix-he01-assay-validity-f6b1`, draft) — from the previous agent. Substrate `phase_e_substrate_world`. Result: the manipulation check failed (22/30 seeds), `assay_failed = true`. So this is still not a valid assay.
+2. **My patch:** `handoff/0001-wave-1c-e2-coupling.patch` (commit `34f9da2` on base `49b9f2c`; 12 files, +6442/−128). Substrate `life_loop_world` plus one optional engine knob that builds the DAG edge "capsule → action" (e2). Result: the manipulation check passed, the assay is valid, but between-seed variance is zero (sd = 0), so the paired statistic is undefined (`dz_undefined`). The ClaimGate ceiling is still `runtime_observation`.
 
-> چون این محیط به GitHub دسترسی push نداشت، کار من به‌صورت patch بسته شده و باید توسط ایجنت جدید روی مخزن اعمال و PR شود (دستور دقیق در بخش ۳).
+> Because this environment had no push access to GitHub, my work is packaged as a patch and must be applied to the repository and opened as a PR by the new agent (exact instructions in section 3).
 
-### چرا v2 نامعتبر بود (ریشه، تأییدشده در کد)
+### Why v2 was invalid (root cause, confirmed in code)
 
-- در `life_loop_world`، `adopt_causal_capsule` فقط یک گره/یال به گراف اضافه می‌کرد؛ `GenesisOrganism.step` هرگز گراف را برای انتخاب action نمی‌خواند → یال e2 در DAG وجود نداشت → همهٔ بازوها به‌ناچار یکسان.
-- یک emitter، غذای تجدیدناپذیر (respawn هرگز زیر ارگانیسم نمی‌افتاد؛ `EAT_LUMEN` یک‌بار مصرف).
-- Source fitness کپسول = «آخرین امتیاز انتخابی تیک قبل» → gate یک تابع پله‌ای است، نه پیوسته.
+- In `life_loop_world`, `adopt_causal_capsule` only added a node/edge to the graph; `GenesisOrganism.step` never read the graph to choose an action → edge e2 did not exist in the DAG → every arm was necessarily identical.
+- One emitter, and non-renewing food (respawn never landed under an organism; `EAT_LUMEN` is single-use).
+- Capsule source fitness = "the previous tick's last selection score" → the gate is a step function, not continuous.
 
-### چه چیزی در patch من هست (خلاصهٔ فنی)
+### What is in my patch (technical summary)
 
-- `CapsuleTransferConfig.adoption_effect_action: bool=False`, `adoption_substitutable_actions=("WAIT",)` — فقط وقتی True است در `to_dict` سریال می‌شود (digestهای قبلی دست‌نخورده).
-- `GenesisOrganism`: bias کپسول فقط جای action «قابل‌جایگزینی» (WAIT) می‌نشیند؛ در `world_delta` کلیدهای `capsule_action_bias_*` ثبت می‌شود (manipulation check از همین‌ها می‌خواند).
-- `RuntimeResourcePolicy.respawn_under_organisms=False`, `respawn_draws_per_tick=1` (پیش‌فرض خاموش).
-- HE01 v3: نقش‌ها emitter (`101110000`، payload EAT_LUMEN، fitness 3.0) / poor-emitter (`010110000`، payload SENSE_DANGER، fitness 1.0) / receiver (`000000000`)؛ بازوی پنجم `oracle_capsule` (کنترل مثبت)؛ outcome اولیه `receiver_mean_terminal_runtime_atp`؛ کدهای `assay_failed_*` برای manipulation check؛ قانون شاهد منفی از «هم‌ارز نبودن» به «برتر نبودن» (`shuffled_better_than_capsules_off`) تغییر کرد؛ dose ladder به تست الگوی `step_up_then_saturate` با permutation.
-- `docs/HARD_EXPERIMENT_01_PREREG_AMENDMENT_01.md` (digest `6d156e82…de8`)، `docs/hard_experiment_01/results_v3.json` (digest `e71321fa…aef`)، بخش «Results (research v3) — Wave 1c» در `docs/HARD_EXPERIMENT_01.md`، CLAIMS.md §4.4.
-- ClaimGate adapter: `oracle_capsule → positive_control`، خواندن `primary_outcome` و `assay_manipulation_failures`؛ پیش‌فرض v3 با fallback به v2.
-- اعداد v3 (۳۰ seed، 40 tick، جمعیت ۱۶): on 78.05 / off 70.575 / capsules_off 28.0 / shuffled 28.49 / oracle 78.375؛ gate فقط در بازوی treatment رد می‌کند (~۹۱ رد در هر seed)؛ dose 70.6→78.1→28.0 (p≈1e-4)؛ **sd=0 در همهٔ بازوها**.
-- تست‌ها: `tests/test_hard_experiment_01.py` + adapters + auditor + pinهای Phase D/E سبز؛ ruff روی فایل‌های لمس‌شده پاک؛ `tools/check_core_boundary.py` سبز.
+- `CapsuleTransferConfig.adoption_effect_action: bool=False`, `adoption_substitutable_actions=("WAIT",)` — serialized in `to_dict` only when True (previous digests untouched).
+- `GenesisOrganism`: the capsule bias lands only in place of a "substitutable" action (WAIT); `world_delta` records the keys `capsule_action_bias_*` (the manipulation check reads these).
+- `RuntimeResourcePolicy.respawn_under_organisms=False`, `respawn_draws_per_tick=1` (default off).
+- HE01 v3: roles are emitter (`101110000`, payload EAT_LUMEN, fitness 3.0) / poor-emitter (`010110000`, payload SENSE_DANGER, fitness 1.0) / receiver (`000000000`); a fifth arm `oracle_capsule` (positive control); primary outcome `receiver_mean_terminal_runtime_atp`; `assay_failed_*` codes for the manipulation check; the negative-control rule changed from "not equivalent" to "not superior" (`shuffled_better_than_capsules_off`); the dose ladder became a `step_up_then_saturate` pattern test with permutation.
+- `docs/HARD_EXPERIMENT_01_PREREG_AMENDMENT_01.md` (digest `6d156e82…de8`), `docs/hard_experiment_01/results_v3.json` (digest `e71321fa…aef`), the section "Results (research v3) — Wave 1c" in `docs/HARD_EXPERIMENT_01.md`, CLAIMS.md §4.4.
+- ClaimGate adapter: `oracle_capsule → positive_control`, reading `primary_outcome` and `assay_manipulation_failures`; default v3 with fallback to v2.
+- v3 numbers (30 seeds, 40 ticks, population 16): on 78.05 / off 70.575 / capsules_off 28.0 / shuffled 28.49 / oracle 78.375; the gate rejects only in the treatment arm (~91 rejections per seed); dose 70.6→78.1→28.0 (p≈1e-4); **sd=0 in every arm**.
+- Tests: `tests/test_hard_experiment_01.py` + adapters + auditor + Phase D/E pins green; ruff clean on the touched files; `tools/check_core_boundary.py` green.
 
-## بخش ۲ — قوانین ثابت (همان‌هایی که در `AGENT_PROMPT_WAVES_0_3.md` هست؛ عیناً)
+## Section 2 — standing rules (the same ones in `AGENT_PROMPT_WAVES_0_3.md`, verbatim)
 
-- حداقل tool call، بدون گزارش لحظه‌به‌لحظه، بدون Google Drive، بدون tag/PyPI مگر دستور صریح.
-- ClaimGate هرگز شل نمی‌شود. هیچ Phase حرفی جدید (M به بعد). نام محصول همیشه **CodonTrace Genesis**.
-- ادعاهای ممنوع: intelligence / collective_intelligence / AGI / «Tokyo Type 1 passed» / «جایگزین Avida».
-- pinهای Phase A–E نباید بشکنند: `life_loop_world(seed=7, tick_count=12, population=6)` → spec `7d199ae51345872215dbbb0c45cf8f141aacfb4c31d6537eda6de246c0cb7aac`، snapshot `76a5e62cb0123b20a089adde25acd1cfb6dc460bdfab52f33ee460533d76f43a`.
-- هویت `0.3.0b4.dev0` می‌ماند (PyPI tip `0.3.0b3`).
-- هر موج یک PR، squash-merge؛ گزارش کوتاه فارسی در پایان هر موج.
-- هر knob جدید موتور: `@dataclass(frozen=True, slots=True)`، `enabled=False` پیش‌فرض، اعتبارسنجی در `__post_init__` با `ConfigurationError`، در `to_dict` فقط وقتی غیرپیش‌فرض است سریال شود (پایداری digest)، `digest()` با `canonical_digest`، هر knob ↔ یک یال DAG، و دو تست اجباری: «pinها با X خاموش تغییر نمی‌کنند» و «X روشن حداقل یک رکورد runtime را عوض می‌کند».
+- Minimum tool calls, no play-by-play reporting, no Google Drive, no tag/PyPI unless explicitly ordered.
+- ClaimGate is never loosened. No new lettered Phase (M onward). The product name is always **CodonTrace Genesis**.
+- Forbidden claims: intelligence / collective_intelligence / AGI / "Tokyo Type 1 passed" / "Avida replacement".
+- Phase A–E pins must not break: `life_loop_world(seed=7, tick_count=12, population=6)` → spec `7d199ae51345872215dbbb0c45cf8f141aacfb4c31d6537eda6de246c0cb7aac`, snapshot `76a5e62cb0123b20a089adde25acd1cfb6dc460bdfab52f33ee460533d76f43a`.
+- Identity stays `0.3.0b4.dev0` (PyPI tip `0.3.0b3`).
+- One PR per wave, squash-merge; a short report at the end of each wave.
+- Every new engine knob: `@dataclass(frozen=True, slots=True)`, `enabled=False` by default, validation in `__post_init__` with `ConfigurationError`, serialized in `to_dict` only when non-default (digest stability), `digest()` via `canonical_digest`, each knob ↔ one DAG edge, and two mandatory tests: "pins do not change with X off" and "X on changes at least one runtime record".
 
-## بخش ۳ — PROMPT برای ایجنت جدید (از این‌جا کپی کن)
+## Section 3 — PROMPT for the new agent (copy from here)
 
 ```
 You are continuing CodonTrace Genesis (repo Parvaz-Jamei/codontrace-genesis, main at 49b9f2c).
@@ -86,11 +86,11 @@ STEP 5 — conditional E4 ScaffoldConfig (only if HE02 shows a Holm-surviving si
 Reporting per wave (Persian, ≤10 lines): PR link, assay valid?, decision rule passed?, ClaimGate label, pins status, identity, anything deferred.
 ```
 
-## بخش ۴ — فایل‌های این handoff
+## Section 4 — files in this handoff
 
-- `handoff/0001-wave-1c-e2-coupling.patch` — commit کامل موج ۱c (base `49b9f2c`)، قابل اعمال با `git am --3way`. sha256 (۱۶ رقم اول): `af6db978e31ec381`.
-- `AGENT_PROMPT_WAVES_0_3.md` — قوانین + Addendum 1 (موج ۱c) + Addendum 2 (E1–E7 با مرجع).
+- `handoff/0001-wave-1c-e2-coupling.patch` — the complete Wave 1c commit (base `49b9f2c`), applicable with `git am --3way`. sha256 (first 16 hex digits): `af6db978e31ec381`.
+- `AGENT_PROMPT_WAVES_0_3.md` — the rules + Addendum 1 (Wave 1c) + Addendum 2 (E1–E7 with references).
 
-## بخش ۵ — مراجع کلیدی که نباید گم شوند
+## Section 5 — key references that must not get lost
 
-Okasha & Otsuka 2020 (DAG انتخاب چندسطحی)؛ Goldsby et al. 2012 (task-switching → DoL)؛ Grimm et al. 2005/2020 (pattern-oriented modelling, ODD)؛ Nosek et al. 2018 (prereg)؛ Lakens 2017 (equivalence/non-superiority)؛ Morris 1991 / Campolongo 2007 (screening)؛ Gorelick et al. 2004 (NMI برای DoL).
+Okasha & Otsuka 2020 (multi-level selection DAG); Goldsby et al. 2012 (task-switching → DoL); Grimm et al. 2005/2020 (pattern-oriented modelling, ODD); Nosek et al. 2018 (preregistration); Lakens 2017 (equivalence/non-superiority); Morris 1991 / Campolongo 2007 (screening); Gorelick et al. 2004 (NMI for DoL).

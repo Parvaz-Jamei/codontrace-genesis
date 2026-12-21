@@ -24,8 +24,8 @@ passed / intelligence proved.
 | W6-b | 25 | HE_HP locked-digest refresh note | Pins byte-identical; locks still replay |
 | W6-c | 26 | Phase 11×21 entropy×contingency bridge | `complexity_emergence_proved=False`; no Red Queen |
 
-Each phase has two critique waves in `PHASE{N}_REVIEW.md` (موج ۱ defects → fix;
-موج ۲ sign-off).
+Each phase has two critique waves in `PHASE{N}_REVIEW.md` (wave 1 defects → fix;
+wave 2 sign-off).
 
 ## Explicit refuse list (unchanged)
 

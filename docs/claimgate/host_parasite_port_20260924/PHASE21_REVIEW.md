@@ -16,7 +16,7 @@ C — ClaimGate / V&V / causal methodology.
 - `attach_multi_seed_contingency` (prereg-bound).
 - Tests in `tests/test_host_parasite_phase21.py`.
 
-## موج ۱ / Critique round 1 (experts A / B / C)
+## wave 1 / Critique round 1 (experts A / B / C)
 
 ### A
 
@@ -43,7 +43,7 @@ C — ClaimGate / V&V / causal methodology.
 
 Phase 21 green; hypothesis falsified when contingent seeds appear.
 
-## موج ۲ / Critique round 2 (experts A / B / C)
+## wave 2 / Critique round 2 (experts A / B / C)
 
 ### A
 

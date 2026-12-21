@@ -1,68 +1,67 @@
-# خلاصهٔ پورت میزبان–انگل دیجیتال CodonTrace (۲۰۲۶-۰۹-۲۴)
+# Summary of the CodonTrace digital host–parasite port (2026-09-24)
 
-این بسته یک **DomainProfile اختیاری** به‌نام `host_parasite` است؛ **موتور جدا**
-نیست و فیزیک عفونت را در `engine.py` پیاده نمی‌کند. این پروفایل فقط ادعاها را
-برچسب‌گذاری می‌کند و پروتکل‌های اختیاری محیط/کمپین را فراهم می‌سازد.
+This pack is an **optional DomainProfile** named `host_parasite`; it is **not a separate engine**
+and it does not implement infection physics in `engine.py`. This profile only labels claims
+and supplies optional environment/campaign protocols.
 
-## معماری و وضعیت تحویل
+## Architecture and delivery status
 
-موتور Genesis و سلول‌های آن بستر ALife دامنه‌خنثی باقی می‌مانند. پورت
-`host_parasite` افزوده و اختیاری است و فازهای زیر را پوشش می‌دهد؛ همهٔ فازهای
-فازهای ۱ تا ۹ روی main هستند؛ موج ۳ زیر موج ۴ قرار می‌گیرد. موج ۴ (فازهای ۱۴–۱۷) روی `feat/host-parasite-wave4-modes` است. `DEPTH_BRAINSTORM_WAVE4.md` و `MODE_AUDIT_WAVE4.md` را ببینید.
+The Genesis engine and its cells remain a domain-neutral ALife substrate. The
+`host_parasite` port is an optional add-on and covers the phases below; all of
+phases 1 through 9 are on main; wave 3 is placed under wave 4. Wave 4 (phases 14–17) is on `feat/host-parasite-wave4-modes`. See `DEPTH_BRAINSTORM_WAVE4.md` and `MODE_AUDIT_WAVE4.md`.
 
-1. منوی مداخلهٔ اعلامی و مسدودسازی سخت‌گیرانه — **تحویل شد**.
-2. `HostParasiteEnv` اختیاری و الگوی دو null — **تحویل شد**.
-3. ابطال‌پذیری مداخله و دروازه‌های صداقت ادعا — **تحویل شد**.
-4. کمپین چندبذری، digestهای canonical و کارخانهٔ ClaimGate — **تحویل شد**.
-5. ساختار مکانی، انتقال عمودی/ترکیبی و تشخیص بازه — **تحویل شد**.
-6. فاکتوریل abiotic×biotic، digest شبکه و پیش‌ثبت — **تحویل شد**.
-7. کمپین سه‌دسته‌ای freeze/replay/reciprocal و digest غنای repertoire — **تحویل شد**.
-8. پیوستار تعامل و فاکتوریل انتقال عمودی × حالت مکانی — **تحویل شد**.
-9. آزمون ابطال‌پذیری تکامل‌پذیری، کمپین Cornish، ماتریس مقایسه و digestهای HE_HP — **تحویل شد**.
-10. هضم دوژنوم روی بازوهای Zaman (موج ۳) — **این PR**.
-11. آنتروپی کدون / فاصله Hamming با dual-null (موج ۳) — **این PR**.
-12. پروتکل HGT-مانند + بستهٔ درون‌سلولی/آزادزی (موج ۳) — **این PR**.
-13. نقشهٔ اعلامی task–gene (earn-in موج ۳).
-14. سخت‌سازی کامل‌بودن حالت‌ها (موج ۴) — **این PR**.
-15. فاکتوریل ژنوم × VT × مکانی × پیوستار (موج ۴) — **این PR**.
-16. پروکسی کیفیت ویرولانس/مقاومت (موج ۴) — **این PR**.
-17. آزمون امتناع Price≠علیّت (earn-in موج ۴).
-18. بستهٔ نرم‌کامل رجیستری attach ژورنالی (موج ۵) — **این PR**.
-19. گذار ARD→FSD و هزینهٔ همه‌خواری (موج ۵) — **این PR**.
-20. فاکتوریل منابع × پویایی هم‌تکاملی (موج ۵) — **این PR**.
-21. contingency چندبذری زیر انگلی (S1؛ موج ۵) — **این PR**.
-22. تعمیق Cornish مداخلهٔ ترتیبی (موج ۵) — **این PR**.
-23. dual-null جهش‌گر اسکَنلان (earn-in موج ۵) — **این PR**.
+1. Declarative intervention menu and strict blocking — **delivered**.
+2. Optional `HostParasiteEnv` and the dual-null pattern — **delivered**.
+3. Intervention falsifiability and claim-honesty gates — **delivered**.
+4. Multi-seed campaign, canonical digests, and the ClaimGate factory — **delivered**.
+5. Spatial structure, vertical/hybrid transmission, and range diagnostics — **delivered**.
+6. Abiotic×biotic factorial, network digest, and preregistration — **delivered**.
+7. Three-arm freeze/replay/reciprocal campaign and repertoire-richness digest — **delivered**.
+8. Interaction continuum and vertical-transmission × spatial-mode factorial — **delivered**.
+9. Evolvability falsifiability test, Cornish campaign, comparator matrix, and HE_HP digests — **delivered**.
+10. Dual-genome digest on the Zaman arms (wave 3) — **this PR**.
+11. Codon entropy / Hamming distance with dual-null (wave 3) — **this PR**.
+12. HGT-like protocol + intracellular/free-living pack (wave 3) — **this PR**.
+13. Declarative task–gene map (wave 3 earn-in).
+14. Mode-completeness hardening (wave 4) — **this PR**.
+15. Genome × VT × spatial × continuum factorial (wave 4) — **this PR**.
+16. Virulence/resistance quality proxy (wave 4) — **this PR**.
+17. Price≠causality refusal test (wave 4 earn-in).
+18. Soft-complete journal attach-registry pack (wave 5) — **this PR**.
+19. ARD→FSD transition and cost of generalism (wave 5) — **this PR**.
+20. Resources × coevolutionary-dynamics factorial (wave 5) — **this PR**.
+21. Multi-seed contingency under parasitism (S1; wave 5) — **this PR**.
+22. Sequential-intervention Cornish deepening (wave 5) — **this PR**.
+23. Scanlan mutator dual-null (wave 5 earn-in) — **this PR**.
 
-## قفل دامنه
+## Domain lock
 
-برای این پورت، نقش‌های دیجیتال **میزبان** و **انگل** با قیاس میکروب–ویروس
-کافی هستند. برای باکتری، آرکی یا سلول‌های آزمایشگاهی `DomainProfile` جداگانه
-اضافه نمی‌شود. سلول‌های Genesis همان بستر ALife دامنه‌خنثی می‌مانند و
-`host_parasite` فقط ادعاها و پروتکل‌های اختیاری محیط/کمپین را برچسب‌گذاری
-می‌کند. ژنتیک CRISPR، عفونت درون موتور و بسته‌های گونه‌شناختی خارج از دامنه‌اند.
-جزئیات بستهٔ افزودهٔ HE_HP در
-[`docs/hard_experiment_hp/`](../../hard_experiment_hp/) آمده است.
+For this port, digital **host** and **parasite** roles, with a microbe–virus
+analogy, are enough. A separate `DomainProfile` is not added for bacteria, archaea, or laboratory cells. Genesis cells remain the domain-neutral ALife substrate, and
+`host_parasite` only labels claims and optional environment/campaign
+protocols. CRISPR genetics, in-engine infection, and taxonomic packs are out of scope.
+Details of the additive HE_HP pack are in
+[`docs/hard_experiment_hp/`](../../hard_experiment_hp/).
 
-## دامنهٔ ادعا
+## Claim scope
 
-این پورت هیچ ادعای بالینی، اثربخشی واکسن/ضدویروس، درمان با فاژ، پیش‌بینی
-اپیدمی، یا گواهی BSL ارائه نمی‌کند. شواهد و نتایج آن در محدودهٔ دیجیتال و برای
-ممیزی ClaimGate باقی می‌مانند.
+This port makes no clinical claim, and no claim of vaccine/antiviral efficacy, phage therapy, epidemic
+prediction, or BSL certification. Its evidence and results stay inside the digital scope and for
+ClaimGate audit.
 
-## اسناد مرتبط
+## Related documents
 
-- `API_SKETCH.md` — قرارداد آداپتر و API.
-- `REQUIREMENTS.md` — الزامات و موارد خارج از دامنه.
-- `PHASE1_REVIEW.md` تا `PHASE9_REVIEW.md` — مرور فازهای تحویل‌شده.
-- `CITATIONS.md` — کتاب‌شناسی و قیاس‌های پژوهشی.
+- `API_SKETCH.md` — adapter contract and API.
+- `REQUIREMENTS.md` — requirements and out-of-scope items.
+- `PHASE1_REVIEW.md` through `PHASE9_REVIEW.md` — reviews of the delivered phases.
+- `CITATIONS.md` — bibliography and research analogies.
 
-## طوفان‌فکری خروج از اسباب‌بازی (۲۰۲۶-۰۹-۲۴)
+## De-toy brainstorm (2026-09-24)
 
-پس از کمپین‌های SF (۷ موفق / ۱ شکست صادقانه در SF4)، کارگاه پنج‌دوره:
+After the SF campaigns (7 successes / 1 honest failure in SF4), a five-round workshop:
 
-- `DETOY_BRAINSTORM_5ROUND_20260924_FA.md` — خلاصه فارسی
-- `DETOY_BRAINSTORM_5ROUND_20260924.md` — متن کامل انگلیسی + موج ۱ / موج ۲
-- `DETOY_PHASE_PLAN.md` — فازهای D0–D7 (اولین برش کد: D0+D1)
+- `DETOY_BRAINSTORM_5ROUND_20260924_FA.md` — Persian summary
+- `DETOY_BRAINSTORM_5ROUND_20260924.md` — full English text + wave 1 / wave 2
+- `DETOY_PHASE_PLAN.md` — phases D0–D7 (first code slice: D0+D1)
 
-جملهٔ کلیدی: شبیه‌سازی می‌تواند اثر ببیند ولی claim ثابت‌شده را قفل می‌کند.
+Key sentence: a simulation can show an effect, but it locks a proved claim.

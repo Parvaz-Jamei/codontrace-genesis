@@ -1,46 +1,45 @@
-# موج ۵ — طوفان فکری پنج‌دوره‌ای (خلاصه فارسی)
+# Wave 5 — five-round brainstorm (Persian summary)
 
-**زمینه:** فازهای ۱–۱۷ (امواج ۱–۴) تحویل شده‌اند. این سند قفل برنامهٔ موج ۵
-است؛ فقط brainstorm و فازهای earn-in — بدون پیاده‌سازی کد در این PR.
+**Context:** phases 1–17 (waves 1–4) have been delivered. This document locks the wave 5
+plan; brainstorm and earn-in phases only — no code implementation in this PR.
 
-## روش
+## Method
 
-سه کارشناس (ALife / میکروبی–فاژ / ClaimGate–V&V) ابتدا ادبیات و رقیب‌ها را
-جستجو کردند، سپس در پنج دور اختلاف اجباری ایدهها را روی
-**امکان‌پذیری × کیفیت × سودمندی × نوآوریِ قابل‌آزمون** امتیاز دادند.
+Three experts (ALife / microbial–phage / ClaimGate–V&V) first searched the literature and the competitors, then across five rounds scored forced disagreements on
+**feasibility × quality × usefulness × testable innovation**.
 
-## یافتهٔ جستجو (یک خط)
+## Search finding (one line)
 
-Avida/Symbulation/سامانه‌های فاژ–باکتری پدیده‌های غنی دارند؛ تقریباً هیچ‌کدام
-**attach با dual-null و prereg و مسدودسازی درمان/بالینی** به سبک ClaimGate
-ندارند. شکاف Genesis: گذار زمانی ARD→FSD، فاکتوریل منابع، contingency چندبذری،
-Cornish ترتیبی، mutator اسکَنلان.
+Avida/Symbulation/phage–bacterium systems have rich phenomena; almost none of them
+have **attach with dual-null and prereg and therapy/clinical blocking** in the ClaimGate style.
+The Genesis gap: a temporal ARD→FSD transition, a resource factorial, multi-seed contingency,
+sequential Cornish, and the Scanlan mutator.
 
-## نگه داشته‌شده (رتبه‌بندی)
+## Kept (ranked)
 
-1. گذار ARD→FSD + هزینهٔ generalism  
-2. فاکتوریل منابع × پویایی همفرگشت  
-3. contingency / تکرارپذیری چندبذری زیر پارازیتیسم (S1)  
-4. تعمیق Cornish با مداخلهٔ ترتیبی  
-5. dual-null موتاتور اسکَنلان (اختیاری پس از سبز شدن ۱۸–۲۲)
+1. ARD→FSD transition + cost of generalism
+2. Resources × coevolutionary-dynamics factorial
+3. Contingency / multi-seed repeatability under parasitism (S1)
+4. Cornish deepening with sequential intervention
+5. Scanlan mutator dual-null (optional after 18–22 are green)
 
-## رد صریح
+## Explicitly refused
 
-پروفایل دامنهٔ باکتری/سلول؛ فیزیک عفونت در `engine.py`؛ پین BAIC؛ درمان فاژی /
-BSL / بالینی / واکسن / CRISPR؛ اثبات Red Queen / major transition / OEE؛
-موتور MLS گولدزبی؛ هویت Avida؛ DOI جعلی.
+A bacterium/cell domain profile; infection physics in `engine.py`; the BAIC pin; phage therapy /
+BSL / clinical / vaccine / CRISPR; proof of Red Queen / major transition / OEE;
+the Goldsby MLS engine; Avida identity; an invented DOI.
 
-## فازهای earn-in موج ۵
+## Wave 5 earn-in phases
 
-- ۱۸: بستهٔ نرم‌کامل رجیستری ClaimGate برای داور  
-- ۱۹: گذار ARD→FSD + هزینهٔ generalism  
-- ۲۰: فاکتوریل منابع × پویایی  
-- ۲۱: contingency چندبذری (S1)  
-- ۲۲: Cornish ترتیبی  
-- ۲۳ (اختیاری): mutator اسکَنلان
+- 18: soft-complete ClaimGate registry pack for a reviewer
+- 19: ARD→FSD transition + cost of generalism
+- 20: resources × dynamics factorial
+- 21: multi-seed contingency (S1)
+- 22: sequential Cornish
+- 23 (optional): Scanlan mutator
 
-## یک‌خطی
+## One-liner
 
-موج ۵: پس از تکمیل حالت‌ها، پروتکل‌های قابل‌حسابرسی ClaimGate برای گذار
-ARD→FSD، فاکتوریل منابع، contingency چندبذری، Cornish ترتیبی، و (اختیاری)
-mutator اسکَنلان — بدون اثبات Red Queen یا درمان فاژی.
+Wave 5: after the modes are complete, auditable ClaimGate protocols for the
+ARD→FSD transition, the resource factorial, multi-seed contingency, sequential Cornish, and (optional)
+Scanlan mutator — without proving Red Queen or phage therapy.

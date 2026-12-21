@@ -1,95 +1,95 @@
-# Swarm/Atlas V5 — اصلاحات تأییدشده و حسگرهای قابل‌تنظیم
+# Swarm/Atlas V5 — confirmed fixes and configurable sensors (now in English)
 
-مبنا b29 / `694af75`، ورودی ZIP V4 ضمیمه‌شدهٔ کاربر، تاریخ ۲۰۲۶-۱۰-۱۱. core فرگشت، RNG علمی و expected digest دستکاری نشده‌اند. قابلیت UI قبلی حذف نشده؛ فایل‌های generated قدیمی با build واحد جایگزین شده‌اند.
+Basis b29 / `694af75`, the user's attached V4 ZIP input, date 2026-10-11. The evolution core, the scientific RNG, and the expected digest have not been altered. Previous UI capability has not been removed; old generated files have been replaced by a single build.
 
-## ارزیابی گزارش تیم
+## Evaluation of the team report
 
-اصل ایرادهای build، journal بدون recovery/rotation، client ID ثابت، مسیر پیش‌فرض وابسته به CWD، exception پل و محدودیت scalar از کد V4 تأیید شد. آزمون paho در محیط بدون extra نیز ModuleNotFoundError داد. print و عدد catalog اصلاح شدند، بدون حذف خروجی CLI یا تست قابلیت. عدد ابزارها ۱۷ است و نام‌های لازم/یکتایی هم بررسی می‌شود.
+The substance of the build defects, a journal without recovery/rotation, a fixed client ID, a default path that depends on the CWD, the bridge exception, and the scalar limit was confirmed from the V4 code. The paho test in an environment without the extra also raised ModuleNotFoundError. print and the catalog count were corrected, without removing CLI output or the capability test. The number of tools is 17, and required names and uniqueness are checked as well.
 
-«۱۶/۱۶» کنترل‌های ثابت گزارش V4، ۱۶ تکرار fixture قطعی است؛ ۱۶ آزمایش مستقل نیست. متن قبلیِ آن حذف نشده، اما باید با این توضیح خوانده شود. پوشش interval همچنان از traceهای مستقل محاسبه می‌شود؛ چنین محدودیتی به controls قطعی مربوط است.
+The "16/16" fixed controls in the V4 report are 16 repetitions of a deterministic fixture; they are not 16 independent experiments. That earlier text has not been removed, but it must be read with this explanation. Interval coverage is still computed from independent traces; a limitation of that kind belongs to the deterministic controls.
 
-سه شکست مشاهده‌شده در آغاز suite عمومی روی b29 بدون پچ نیز بازتولید شدند:
+Three failures observed at the start of the general suite were also reproduced on b29 without the patch:
 
 - test_idea2_engine_seed_variance_survival
 - test_p2_survival_varies_across_seeds
 - test_p3_four_quantities_match_and_stay_a_planted_mirror
 
-تعداد collection عمومی هنگام بررسی ۳۰۰۷ بود. اجرای کامل عمومی پایان نیافت؛ این بسته ادعای all-repository green ندارد. تست‌های تغییرات و digest اختصاصی اجرا شده‌اند. نتیجهٔ digest وابسته به ترتیب در گزارش تیم، در اجرای اختصاصی ما بازتولید نشد؛ عدد مبنا عوض نشده و آن ادعا نباید «حل‌شده» تلقی شود.
+The general collection count at the time of review was 3007. The full general run did not finish; this package does not claim all-repository green. The tests of the changes and the dedicated digest were run. The order-dependent digest result in the team report was not reproduced in our dedicated run; the baseline number was not changed, and that claim should not be treated as "solved."
 
-## تغییرات اجرایی
+## Implementation changes
 
-### Build و graphics
+### Build and graphics
 
-یک Vite build چندentry هم console و هم simulation.html را تولید می‌کند؛ build:simulation نیز همین مسیر را استفاده می‌کند تا یکی خروجی دیگری را پاک نکند. emptyOutDir=true، public assets واقعی حفظ شده و swarm.html منبع خودش را در console/public دارد. server.browser chunk از build واقعی آمده؛ packaging تمام فایل‌های خروجی لازم را شامل می‌شود. ارتقا فقط generated assets مشخص با hash مبنا را حذف می‌کند.
+One multi-entry Vite build produces both the console and simulation.html; build:simulation uses this same path, so that one does not wipe the other's output. emptyOutDir=true, the real public assets are kept, and swarm.html has its own source in console/public. The server.browser chunk comes from the real build; packaging includes every required output file. The upgrade deletes only the specified generated assets that have the baseline hash.
 
-جست‌وجوی ارجاعات فایل: ۱۲۶ مرجع local بررسی، فایل گم‌شده صفر. هر ۱۴۵ فایل static با HTTP واقعی پاسخ ۲۰۰ داد. ۳۳ آزمون UI، typecheck/build پاس. DOM صفحه حسگر با API واقعی، اطلاعات FDC، تنظیم normalization و stop/archive بررسی شد. این تست جایگزین بازبینی چیدمان در مرورگر بومی/موبایل یا آزمون برد نیست.
+File-reference search: 126 local references checked, zero missing files. Each of 145 static files returned 200 over real HTTP. 33 UI tests, and typecheck/build, passed. The sensor-page DOM was checked against the real API, FDC information, the normalization setting, and stop/archive. This test is not a substitute for a layout review in a native or mobile browser, or for a board test.
 
-### Journal و recovery
+### Journal and recovery
 
-active journal به صورت segment شماره‌دار می‌چرخد؛ default threshold چهار MiB، قابل تنظیم در constructor. archives حذف نمی‌شوند و زنجیره hash/sequence هنگام replay بررسی می‌شود. سقف رشد active مساوی سقف کل مصرف دیسک نیست؛ برای archive و نگهداری بلندمدت فضای دیسک لازم است. این نسخه checkpoint/retention خودکار ندارد و تاریخچه معتبر را برای کوچک‌شدن فایل دور نمی‌ریزد.
+The active journal rotates as numbered segments; the default threshold is four MiB, and it is configurable in the constructor. Archives are not deleted, and the hash/sequence chain is checked on replay. The cap on active growth is not the cap on total disk use; disk space is required for the archive and for long-term retention. This version has no automatic checkpoint or retention, and it does not throw away valid history in order to shrink the file.
 
-خطای نوشتن state حافظه را commit نمی‌کند و journal_health=recovery_required ظاهر می‌شود. `journal_recover` عمل مدیریتی صریح است؛ کامل‌بودن tail، chain و config را بررسی و سپس فایل را fsync می‌کند. tail ناقص یا خراب را بی‌صدا truncate نمی‌کند. اگر write تا قبل از خطای fsync روی دیسک کامل شده باشد، recovery ممکن است آن record معتبر را adopt کند؛ state_changed این موضوع را نشان می‌دهد. قبل تکرار command پس از recovery شناسه و state آن بررسی شود.
+A write error does not commit in-memory state, and journal_health=recovery_required appears. `journal_recover` is an explicit administrative action; it checks that the tail, the chain, and the config are complete, then fsyncs the file. It does not silently truncate an incomplete or corrupt tail. If the write had completed on disk before the fsync error, recovery may adopt that valid record; state_changed shows this. Before repeating a command after recovery, check its identifier and its state.
 
-قفل نوشتن بین‌process روی POSIX nonblocking است؛ writer قدیمی بدون replay اجازه fork زنجیره ندارد. hash chain مدرک authenticity cryptographic در برابر مهاجم دارای write access نیست.
+The inter-process write lock is nonblocking on POSIX; an old writer is not allowed to fork the chain without a replay. The hash chain is not cryptographic proof of authenticity against an attacker who has write access.
 
-### پل موتور و MQTT
+### Engine bridge and MQTT
 
-Link اختیاری خطای قابل‌انتظار IO/validation پل را در last_error/errors ثبت می‌کند و موتور دیجیتال مستقل ادامه می‌دهد. اگر required=True یا environment_mapper داده حسگر را به جهان می‌برد، نبود داده تازه قبل از گام خطا می‌دهد؛ خطای evidence در boundary نیز پنهان نمی‌شود. خطای programming/غیرمنتظره را کورکورانه swallow نمی‌کنیم. run_ticks wrapper باید برای mapping استفاده شود.
+The optional link records an expected bridge IO/validation error in last_error/errors, and the independent digital engine continues. If required=True, or if environment_mapper carries sensor data into the world, missing fresh data raises an error before the step; an evidence error at the boundary is not hidden either. We do not blindly swallow a programming error or an unexpected error. The run_ticks wrapper must be used for mapping.
 
-هر MqttSwarmBridge شناسهٔ زیرساختی یکتا دارد، ثابت در reconnect همان object؛ client_id صریح هم ممکن است. caller موظف است ID صریح را میان processهای هم‌زمان تکرار نکند. تولید UUID زیرساختی در RNG علمی دخالت ندارد. callback API نسخه ۲، TLS و reconnect backoff حفظ شده‌اند. تست MQTT با extra نصب‌شده اجرا شد؛ نبود dependency فقط در test اختیاری skip می‌شود، نه در job Swarm دارای extra.
+Every MqttSwarmBridge has a unique infrastructure identifier, stable across reconnect of the same object; an explicit client_id is also possible. The caller must not repeat an explicit ID across concurrent processes. Generating an infrastructure UUID does not touch the scientific RNG. Callback API version 2, TLS, and reconnect backoff are kept. The MQTT test was run with the extra installed; a missing dependency is skipped only in the optional test, not in the Swarm job that has the extra.
 
-پیش‌فرض storage از CWD مستقل و در ~/.local/share/codontrace/swarm_runs است. در deployment مسیر absolute `CODONTRACE_SWARM_DIR` را تنظیم کنید؛ مسیر نسبی رد می‌شود. این مسیر باید برای user سرویس writable باشد.
+The storage default is independent of the CWD and is `~/.local/share/codontrace/swarm_runs`. In deployment, set the absolute path `CODONTRACE_SWARM_DIR`; a relative path is rejected. This path must be writable for the service user.
 
 ### Recorder
 
-از snapshot committed همان generation که core قبلاً ساخته استفاده می‌شود؛ snapshot/digest دوباره صرفاً برای recorder تولید نمی‌شود. تنها lineage مربوط به interval بین دو فریم serialize می‌شود. هر فریم مستقل atomic publish دارد و history کامل بازنویسی نمی‌شود.
+The committed snapshot of the same generation that the core already built is used; a snapshot/digest is not produced again only for the recorder. Only the lineage for the interval between two frames is serialized. Each frame has its own atomic publish, and the full history is not rewritten.
 
-اسکن lineage هنوز O(total lineage) است و retention snapshotهای خود core تغییر نکرده؛ رشدهای باقی‌مانده را «حل کامل performance موتور» نمی‌نامیم. benchmark سخت‌افزاری بلندمدت Orange Pi باقی است. schema/رویداد واقعی/عدم استنتاج مرگ از ناپدیدشدن حفظ شده‌اند.
+The lineage scan is still O(total lineage), and the core's own snapshot retention has not changed; we do not call the remaining growth "a complete fix of engine performance." A long-term hardware benchmark on Orange Pi remains. The schema, the real event, and not inferring death from disappearance are preserved.
 
-## حسگرهای جنریک: مسیر واقعی، نه صرفاً نام در فهرست
+## Generic sensors: a real path, not merely a name on a list
 
-نسخه ۱ بدون تغییر قرارداد قبلی کار می‌کند. نسخه ۲ با schema=`genesis_swarm_v2` در همان endpoint `/api/swarm` و MQTT route دریافت می‌شود. پنج نوع مقدار فعلی: scalar، vector با axes، waveform کوتاه با length و sample_period_us اختیاری، boolean و category. همه archive/inspection/export دارند؛ fusion و pipeline فعلی فقط scalar معتبر را می‌پذیرند.
+Version 1 works without a change to the previous contract. Version 2, with schema=`genesis_swarm_v2`, is received on the same endpoint `/api/swarm` and on the MQTT route. There are five current value types: scalar, vector with axes, a short waveform with length and an optional sample_period_us, boolean, and category. All of them have archive/inspection/export; the current fusion and pipeline accept only a valid scalar.
 
-استقلال از vendor/driver یعنی برد Wi-Fi دلخواه JSON مطابق قرارداد می‌فرستد؛ موتور درایور I2C/SPI یا firmware آن را اجرا نمی‌کند. دوربین/تصویر بزرگ، quaternion averaging، angular filtering و covariance fusion در این نسخه پیاده نشده‌اند. برای حسگر جدیدی با یکی از پنج نوع، descriptor/config کافی است؛ برای نوع پردازش تازه adapter/schema باید گسترش یابد.
+Independence from a vendor/driver means that an arbitrary Wi-Fi board sends JSON that matches the contract; the engine does not run that board's I2C/SPI driver or its firmware. Camera/large image, quaternion averaging, angular filtering, and covariance fusion are not implemented in this version. For a new sensor that is one of the five types, a descriptor/config is enough; for a new processing type, the adapter/schema must be extended.
 
-descriptor اجباری v2: value_type، measurement_model (direct/derived/proxy/raw)، feature_id، source_unit و config_id. derived/proxy نیازمند model_id است. axes، coordinate_frame، waveform length/period، range و rate_hz محدود قابل تنظیم‌اند. unit/quantity channel صریح‌اند؛ تفاوت source/output unit بدون normalization رد می‌شود.
+Required v2 descriptor: value_type, measurement_model (direct/derived/proxy/raw), feature_id, source_unit, and config_id. derived/proxy requires model_id. axes, coordinate_frame, waveform length/period, range, and rate_hz are bounded and configurable. The channel unit and quantity are explicit; a difference between source and output unit without normalization is rejected.
 
-normalization: affine با scale/offset یا table با ۲..۶۴ knot و بدون extrapolation. evidence_id شواهد producer را مشخص می‌کند؛ موتور وجود/کیفیت کالیبراسیون را از یک رشته تضمین نمی‌کند. uncertainty استاندارد scalar فقط برای تبدیل affine/identity با واحد source وارد و با قدرمطلق scale تبدیل می‌شود. propagated uncertainty مدل nonlinear/table خودکار ساخته نمی‌شود.
+normalization: affine with scale/offset, or a table with 2..64 knots and no extrapolation. evidence_id identifies the producer's evidence; the engine does not guarantee that a calibration exists, or its quality, from a string. Standard scalar uncertainty is accepted only for an affine/identity transform, with the source unit, and it is transformed by the absolute value of the scale. Propagated uncertainty for a nonlinear or table model is not built automatically.
 
-reading v2 علاوه بر فیلدهای v1، valid/status/config_id دارد. invalid فقط null؛ صفر، NaN و last value به اسم تازه جای آن نمی‌نشیند. source_value/source_unit و sensor_descriptor/digest حفظ می‌شوند. مرجع scalar باید reference_unit برابر واحد normalized داشته باشد. metadata flat محدود برای registers/status/clock ممکن است. measurement shape/type و config قبل commit بررسی می‌شوند.
+A v2 reading has valid/status/config_id in addition to the v1 fields. invalid is only null; zero, NaN, and the last value do not stand in for it under the name of a fresh reading. source_value/source_unit and sensor_descriptor/digest are kept. A scalar reference must have reference_unit equal to the normalized unit. Limited flat metadata is allowed for registers/status/clock. Measurement shape/type and config are checked before commit.
 
-fusion همسانی feature_id، measurement_model و model_id را کنترل می‌کند؛ direct/derived یا مکان‌های نامتناسب ادغام نمی‌شوند. rate خارج قابلیت اعلام‌شده رد می‌شود. capsule/pipeline اسکالر روی vector یا category رد می‌شود.
+Fusion checks that feature_id, measurement_model, and model_id match; direct/derived, or mismatched places, are not merged. A rate outside the declared capability is rejected. A scalar capsule/pipeline is rejected on a vector or a category.
 
-عمل operator `configure_channel` normalization/range میزبان را transactionally تغییر می‌دهد؛ frame قدیمی و trust قبلی پاک و تا نمونه بعدی داده نامعتبر برای تحلیل باقی نمی‌ماند. این عمل firmware را reprogram نمی‌کند و ACK سخت‌افزاری ادعا ندارد. با reboot، override میزبان قدیمی پاک می‌شود تا config جدید دستگاه به اشتباه تفسیر نشود.
+The operator action `configure_channel` changes host normalization/range transactionally; the old frame and the previous trust are cleared, and invalid data does not remain for analysis until the next sample. This action does not reprogram firmware and does not claim a hardware ACK. On reboot, the old host override is cleared so that the device's new config is not misinterpreted.
 
-پنل /swarm.html metadata، نوع داده، source/normalized و رنگ محورهای vector را نشان می‌دهد؛ waveform در نمودار پنجره و boolean/category در جدول متنی وضعیت دیده می‌شوند. ویرایشگر normalization/range JSON validator دارد و پس از apply منتظر نمونه تازه است. channel حتی بدون frame جدید قابل انتخاب می‌ماند.
+The panel at /swarm.html shows metadata, the data type, source/normalized, and the color of vector axes; a waveform is shown on the window chart, and boolean/category are shown in a textual status table. The normalization/range editor has a JSON validator and, after apply, waits for a fresh sample. A channel stays selectable even without a new frame.
 
-## اتصال FDCxCapSense خود شما
+## Connecting your own FDCxCapSense
 
-کد نسخه 0.6.13 / commit `215031db9a6bc37ac26cd1d2b6dca96bbe3b4da7` خوانده شد و host unit + smoke/contract native پاس شدند. آداپتر Python `fdc_sample` reading اصلی را می‌گیرد؛ فقط toSample کافی نیست چون raw/CAPDAC یا clock از دست می‌روند.
+Code version 0.6.13 / commit `215031db9a6bc37ac26cd1d2b6dca96bbe3b4da7` was read, and the host unit plus the native smoke/contract passed. The Python adapter `fdc_sample` takes the original reading; toSample alone is not enough, because raw/CAPDAC or the clock would be lost.
 
-FDC1004/Q1: raw24 signed، capacitancePf، capdacCode/enabled، diagnosticFlags، channel/status حفظ می‌شود. مقدار نهایی pF فقط به F scale می‌شود؛ CAPDAC دوباره اعمال نمی‌شود. خطای خواندن—even اگر کتابخانه صفر placeholder بدهد—به null/invalid تبدیل می‌شود.
+FDC1004/Q1: raw24 signed, capacitancePf, capdacCode/enabled, diagnosticFlags, and channel/status are kept. The final value in pF is only scaled to F; CAPDAC is not applied again. A read error — even if the library returns a zero placeholder — is turned into null/invalid.
 
-FDC2212/2214: rawCode، reference frequency، divider، multiplier و dataReady حفظ؛ خروجی frequency Hz با منشأ reference-clock مدل است. تبدیل capacitance از LC در این آداپتر انجام نمی‌شود، چون L/parasitic/model uncertainty لازم است. variant/channel/clock/status نامعتبر رد می‌شود.
+FDC2212/2214: rawCode, reference frequency, divider, multiplier, and dataReady are kept; the frequency output in Hz originates in the model's reference clock. Conversion from LC to capacitance is not done in this adapter, because L, parasitic, and model uncertainty are required. An invalid variant/channel/clock/status is rejected.
 
-FDC2112/2114: مسیر frequency conversion نسخه کتابخانه فعلی NotSupported است. آداپتر خروجی موفق ساختگی را رد می‌کند و وضعیت NotSupported را می‌تواند با raw metadata archive کند. درایور raw-only را اگر استفاده می‌کنید به عنوان quantity raw_code/measurement_model raw در descriptor جدا اعلام کنید؛ پشتیبانی دقیق Hz/PF را ادعا نکنید.
+FDC2112/2114: the frequency-conversion path in the current library version is NotSupported. The adapter rejects a fabricated success output, and it can archive a NotSupported status together with raw metadata. If you use a raw-only driver, declare it as quantity raw_code and measurement_model raw in a separate descriptor; do not claim exact Hz/PF support.
 
-`fdc_decode` روی API یک preview آداپتر operator-only است؛ خودش ingest نمی‌کند. hello با channel برگشتی و reading با payload برگشتی باید ارسال شوند؛ نمونه کامل در examples/swarm_generic_sensors.py است. firmware هیچ وابستگی به کد Python ندارد و می‌تواند مستقیماً همین schema را از هر کتابخانه‌ای منتشر کند.
+`fdc_decode` on the API is an operator-only adapter preview; it does not ingest by itself. A hello with the returned channel, and a reading with the returned payload, must be sent; the complete sample is in examples/swarm_generic_sensors.py. Firmware has no dependency on the Python code and can publish this same schema directly from any library.
 
-## اجرای نمونه
+## Sample run
 
 ```bash
 python examples/swarm_generic_sensors.py --output simulation_runs/generic_probe
 ```
 
-نمونه synthetic است؛ خروجی موجود overwrite نمی‌شود. شامل FDC، vector، boolean، category، waveform، journal چرخیده و snapshot در stop است. scope این مثال integration contract است، نه اندازه‌گیری دستگاه واقعی یا کشف علمی.
+The sample is synthetic; an existing output is not overwritten. It includes FDC, vector, boolean, category, waveform, a rotated journal, and a snapshot at stop. The scope of this example is the integration contract, not a measurement of a real device and not a scientific discovery.
 
-## ادامه علمی در پنج فاز
+## Scientific continuation in five phases
 
-۱. quantity/unit/model/type و clock/reference را برای هر خانواده قفل و validator/fault fixture اجرا کنید.
-۲. trace واقعی چند device/day با raw، source/normalized، config و calibration ثبت؛ confidence heuristic را از uncertainty جدا کنید.
-۳. بودجه sensing، interval و shadow guard در baseline هم‌سنگ و factorial هشت‌بازویی سنجیده شوند؛ true reference جدا و تمام نتایج منفی حفظ شوند.
-۴. انتقال policy واقعاً command→ACK→processing_version جدید داشته باشد؛ کیفیت، latency، bytes واقعی و انرژی اندازه‌گیری‌شده مستقل از fitness دیجیتال گزارش شوند.
-۵. آزمایش قفل‌شده روی device/day ندیده، drift/packet loss/corruption و معیارهای latency/event preservation/coverage/false rollback؛ نتیجه معتبر مثبت پذیرفته شود، threshold پس از دیدن test تغییر نکند.
+1. Lock quantity/unit/model/type and clock/reference for each family, and run the validator and fault fixtures.
+2. Record a real trace of several device/day values, with raw, source/normalized, config, and calibration; keep the confidence heuristic separate from uncertainty.
+3. Measure the sensing budget, the interval, and the shadow guard on a matched baseline and in an eight-arm factorial; keep the true reference separate, and keep every negative result.
+4. Real policy transfer has command, then ACK, then a new processing_version; report quality, latency, real bytes, and measured energy independently of digital fitness.
+5. A locked experiment on an unseen device/day, with drift/packet loss/corruption, and the criteria latency, event preservation, coverage, and false rollback; a valid positive result is accepted, and the threshold is not changed after seeing the test.
 
-منابع اولیهٔ خوانده‌شده: TI FDC1004 Rev C، TI FDC2214، IETF RFC8428 SenML، W3C SSN/SOSA، BIPM VIM calibration/uncertainty، Paho Client API و Vite emptyOutDir؛ لینک‌ها در SOURCES.md و گزارش تکمیلی همراه بسته‌اند. قرارداد الهام‌گرفته از استانداردهاست؛ بدون validator رسمی ادعای SenML conformance نداریم. اجزای روش سابقه دارند؛ نوآوری ترکیب به نتیجه آزمایش مقایسه‌ای نیاز دارد.
+Primary sources read: TI FDC1004 Rev C, TI FDC2214, IETF RFC8428 SenML, W3C SSN/SOSA, BIPM VIM calibration/uncertainty, the Paho Client API, and Vite emptyOutDir; the links are in SOURCES.md and in the supplementary report that accompanies the package. The contract is inspired by the standards; without an official validator we do not claim SenML conformance. The parts of the method have prior work; innovation of the combination needs the result of a comparative experiment.

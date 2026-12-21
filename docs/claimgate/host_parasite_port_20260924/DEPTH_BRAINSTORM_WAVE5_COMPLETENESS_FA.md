@@ -1,92 +1,91 @@
-# کارگاه طراحی — حسابرسی کامل‌بودن موج ۵ (خلاصه فارسی)
+# Design workshop — wave 5 completeness audit (Persian summary)
 
-**پروژه:** CodonTrace Genesis  
-**پایه:** `main` در SHA `f093ed826876b916a140c39e9bba1ef7baeff257` (ادغام اسکواش #43–#46)  
-**شاخه حسابرسی:** `docs/host-parasite-wave5-completeness-audit`
+**Project:** CodonTrace Genesis
+**Base:** `main` at SHA `f093ed826876b916a140c39e9bba1ef7baeff257` (squash-merge #43–#46)
+**Audit branch:** `docs/host-parasite-wave5-completeness-audit`
 
-این سند خلاصهٔ پنج دور کارشناسی انگلیسی
-(`DEPTH_BRAINSTORM_WAVE5_COMPLETENESS.md`) برای تصمیم‌گیری گام بعدی است.
+This document summarizes the five English expert rounds
+(`DEPTH_BRAINSTORM_WAVE5_COMPLETENESS.md`) for deciding the next step.
 
-## نقش‌ها
+## Roles
 
-- **A** فرگشت دیجیتال / ALife  
-- **B** صداقت میکروبی / ژنوم  
-- **C** ClaimGate / راستی‌آزمایی علّی  
+- **A** digital evolution / ALife
+- **B** microbial honesty / genome
+- **C** ClaimGate / causal verification
 
-## دور ۱ — فهرست و شکار نقص
+## Round 1 — inventory and defect hunt
 
-موج ۵ (فازهای ۱۸–۲۳) روی main نشسته: رجیستری attach نرم‌کامل، گذار ARD→FSD،
-فاکتوریل منابع×دینامیک، contingency چندبذری، Cornish ترتیبی، mutator اسکَنلان.
+Wave 5 (phases 18–23) sits on main: a soft-complete attach registry, the ARD→FSD transition,
+a resources×dynamics factorial, multi-seed contingency, sequential Cornish, and the Scanlan mutator.
 
-**نقص‌های مشخص:**
+**Specific defects:**
 
-1. **مسدودکننده:** عنوان اشتباه مقاله Lopez Pascua 2014 در
-   `evidence/hall_lopez_pascua_ard_fsd.md` (عنوان واقعی: Higher resources
-   decrease fluctuating selection…؛ DOI درست بود). عنوان Hall هم ناقص بود.
-2. **مسدودکننده:** فاز ۲۳ بدون یادداشت شواهد اختصاصی Scanlan 2015.
-3. **مسدودکننده (V&V):** کلیدهای `WAVE5_ATTACH_KEYS` بدون assert سیم‌کشی به
-   توابع `attach_*`.
-4. **اسنادی:** DOIهای Hall/Lopez در ردیف ARD/FSD ماتریس مقایسه‌گر ناقص بود.
+1. **Blocking:** wrong title of the Lopez Pascua 2014 paper in
+   `evidence/hall_lopez_pascua_ard_fsd.md` (real title: Higher resources
+   decrease fluctuating selection…; the DOI was correct). Hall’s title was also incomplete.
+2. **Blocking:** phase 23 had no dedicated Scanlan 2015 evidence note.
+3. **Blocking (V&V):** `WAVE5_ATTACH_KEYS` had no wiring assert to the
+   `attach_*` functions.
+4. **Documentary:** the Hall/Lopez DOIs on the ARD/FSD row of the comparator matrix were incomplete.
 
-قفل‌های سخت سالم بودند: یک DomainProfile، بدون عفونت در `engine.py`، پینهای
-BAIC دست‌نخورده، بدون `population/`، بدون ادعای Red Queen / درمان فاژی / CRISPR.
+The hard locks were healthy: one DomainProfile, no infection in `engine.py`, BAIC pins
+untouched, no `population/`, no claim of Red Queen / phage therapy / CRISPR.
 
-## دور ۲ — فشار ادبیات
+## Round 2 — literature pressure
 
-DOIهای واقعی تأیید شد (Hall 2011، Lopez Pascua 2014، Scanlan 2015، Koskella
-2014، Zaman 2014، Fortuna 2021، Cornish، MODES، Channon، Goldsby، JaxLife).
-فشار کیفیت: پروتکل‌های ClaimGate درست‌اند؛ باقی‌ماندهٔ کار بسته‌بندی صداقت
-شواهد و سیم‌کشی attach است — نه فیزیک عفونت جدید و نه پورت JaxLife/Avida.
+Real DOIs were confirmed (Hall 2011, Lopez Pascua 2014, Scanlan 2015, Koskella
+2014, Zaman 2014, Fortuna 2021, Cornish, MODES, Channon, Goldsby, JaxLife).
+Quality pressure: the ClaimGate protocols are correct; the remaining work is evidence-honesty
+packaging and attach wiring — not new infection physics and not a JaxLife/Avida port.
 
-## دور ۳ — اصلاح یا رد
+## Round 3 — fix or refuse
 
-| نقص | تصمیم |
+| Defect | Decision |
 |-----|--------|
-| عنوان شواهد Hall/Lopez | **اصلاح** |
-| یادداشت Scanlan | **اصلاح** |
-| assert سیم‌کشی موج ۵ | **اصلاح** + تست |
-| DOI ماتریس | **اصلاح** |
-| هم‌تکاملی زنده Avida-مقیاس داخل فاز ۱۹/۲۰ | **رد** (خزش موتور / تئاتر هویت) |
-| MLS / OEE ثابت‌شده / درمان / CRISPR / پروفایل جدا / پین BAIC | **رد** (قفل سخت) |
+| Hall/Lopez evidence title | **FIX** |
+| Scanlan note | **FIX** |
+| Wave 5 wiring assert | **FIX** + test |
+| Matrix DOI | **FIX** |
+| Live Avida-scale coevolution inside phase 19/20 | **REFUSE** (engine creep / identity theater) |
+| MLS / proved OEE / therapy / CRISPR / separate profile / BAIC pin | **REFUSE** (hard lock) |
 
-## دور ۴ — دروازه کامل‌بودن
+## Round 4 — completeness gate
 
-**آیا موج ۵ برای این برش پورت soft-complete است؟**  
-**بله، با شرط** اجرای اصلاحات P0/P1 بالا، سبز بودن pytest، پین‌های BAIC، و
-diff خالی `engine.py` نسبت به main.
+**Is wave 5 soft-complete for this port slice?**
+**Yes, conditional** on running the P0/P1 fixes above, green pytest, the BAIC pins, and
+an empty `engine.py` diff against main.
 
-- **باید قبل از اعلام اتمام موج ۵:** D1–D4 (در همین PR حسابرسی)  
-- **خوب است ولی ضروری نیست:** اتصال غنی‌تر env زنده؛ re-export در
-  `adapters/__init__`  
-- **خارج از محدوده:** عفونت در engine، DomainProfile جدا، MLS، صادرات هویت
-  Avida، JaxLife HP، چندصندلی co-infection، HGT/CRISPR/درمان/BSL/بالینی، اثبات
-  Red Queen یا OEE-MODES
+- **Must, before declaring wave 5 finished:** D1–D4 (in this audit PR)
+- **Nice to have but not required:** richer live-env coupling; re-export in
+  `adapters/__init__`
+- **Out of scope:** infection in the engine, a separate DomainProfile, MLS, exporting Avida
+  identity, JaxLife HP, multi-seat co-infection, HGT/CRISPR/therapy/BSL/clinical, proof of
+  Red Queen or OEE-MODES
 
-## دور ۵ — امضا و بذرهای موج ۶ (فقط اگر شایسته)
+## Round 5 — sign-off and wave 6 seeds (only if earned)
 
-نمرات پس از اصلاح: A/B/C همگی soft-complete را می‌پذیرند (کیفیت A کمی کمتر به‌خاطر
-assayهای ترکیبی دیجیتال، نه هم‌تکاملی زنده).
+Post-fix scores: A/B/C all accept soft-complete (A’s quality a bit lower because of
+composite digital assays, not live coevolution).
 
-**بذرهای موج ۶ که از پنج دور جان سالم به‌در بردند:**
+**Wave 6 seeds that survived the five rounds:**
 
-- **W6-a** بسته دود یک‌جا: attach ترتیبی فازهای ۱۸–۲۳ روی یک bundle با audit نردبان  
-- **W6-b** یادداشت تازه‌سازی digestهای قفل‌شده HE_HP بدون دست زدن به پین BAIC  
-- **W6-c** (اختیاری) پل contingency بین فاز ۱۱ (آنتروپی) و فاز ۲۱ بدون ادعای بیولوژی جدید  
+- **W6-a** one-pack smoke bundle: sequential attach of phases 18–23 on one bundle with a ladder audit
+- **W6-b** a refresh note for the locked HE_HP digests without touching the BAIC pin
+- **W6-c** (optional) a contingency bridge between phase 11 (entropy) and phase 21 without a new biology claim
 
-بذرهای کشته‌شده: موتور MLS، ادعای OEE/MODES passed، عفونت در engine، و بقیهٔ
-فهرست رد.
+Killed seeds: the MLS engine, an OEE/MODES-passed claim, infection in the engine, and the rest of
+the refuse list.
 
-## اصلاحات انجام‌شده در همین شاخه
+## Fixes made on this branch
 
-- اصلاح عنوان Hall/Lopez در شواهد + اشاره به فاز ۱۹/۲۰  
-- افزودن `evidence/scanlan_2015_mutator_abiotic.md` و ردیف README شواهد  
-- `WAVE5_ATTACH_CALLABLES` + `assert_wave5_attach_surface_wired` + تست فاز ۱۸  
-- DOI و فرمت `COMPARATOR_MATRIX`  
+- Hall/Lopez title corrected in the evidence + a pointer to phases 19/20
+- Added `evidence/scanlan_2015_mutator_abiotic.md` and an evidence README row
+- `WAVE5_ATTACH_CALLABLES` + `assert_wave5_attach_surface_wired` + a phase 18 test
+- DOI and `COMPARATOR_MATRIX` format
 
-## تصمیم پیشنهادی برای شما
+## Suggested decision for you
 
-1. ادغام همین PR حسابرسی به main → موج ۵ رسماً soft-complete.  
-2. اگر می‌خواهید ادامه دهید: فقط بذرهای W6-a/b (و اختیاری c) را باز کنید؛ بقیه را
-   باز نکنید.  
-3. اگر اولویت جای دیگر است (مثلاً HE یا کشف باز)، موج ۶ را عقب بیندازید — قفل‌های
-   host–parasite پایدارند.
+1. Merge this audit PR to main → wave 5 is officially soft-complete.
+2. If you want to continue: open only seeds W6-a/b (and optional c); do not open the rest.
+3. If the priority is elsewhere (for example HE or open discovery), postpone wave 6 — the
+   host–parasite locks are stable.

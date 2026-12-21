@@ -1,122 +1,122 @@
-# دستور ممیزی و تکمیل کل Genesis برای مدیر، چهار کدر و دو تستر
+# Audit and completion order for all of Genesis, for the lead, four coders, and two testers
 
-تاریخ بررسی: ۷ اکتبر ۲۰۲۶ — ریپو: `Parvaz-Jamei/codontrace-genesis`
+Review date: 7 October 2026 — repo: `Parvaz-Jamei/codontrace-genesis`
 
-کامیت نهایی بررسی‌شده: `9cd8c46b672b4a7ffd0fbb124e3813d97f4c18b5` (`9cd8c46`). خط مبنای اجرای گسترده: `51d4d756f1c8a44308fa4a11a0240dd2820de384` (`51d4d75`). نسخهٔ pyproject برابر `0.3.0b34` است.
+Final commit reviewed: `9cd8c46b672b4a7ffd0fbb124e3813d97f4c18b5` (`9cd8c46`). Baseline for the broad run: `51d4d756f1c8a44308fa4a11a0240dd2820de384` (`51d4d75`). The pyproject version is `0.3.0b34`.
 
-## ۱. هدف و تصمیم اصلی
+## 1. Aim and the main decision
 
-Genesis یک موتور عمومی فرگشت دیجیتال، اجرا، یادگیری و آزمایش است. ملکهٔ سرخ یکی از پروتکل‌های پژوهشی آن است، نه هویت موتور و نه نتیجهٔ دائمی همهٔ اجراها. صفحهٔ عمومی، Analyst و گزارش‌ها باید همهٔ قابلیت‌های واقعاً فعال را نشان دهند.
+Genesis is a general engine for digital evolution, execution, learning, and experiment. Red Queen is one of its research protocols, not the identity of the engine and not a permanent result of every run. The public page, the Analyst, and the reports must show every capability that is actually active.
 
-**نتیجهٔ مثبت معتبر را قبول کنید. نتیجهٔ منفی معتبر را هم قبول کنید. نتیجهٔ اجرا‌نشده یا نامعتبر را منفی معرفی نکنید.** هیچ جای کد نباید «ملکهٔ سرخ همیشه false است» یا «ملکهٔ سرخ باید حتماً true شود» قفل شده باشد. پذیرش به تعریف فرضیه، کیفیت اندازه‌گیری، کنترل‌ها و معیار تحلیل وابسته است. نتیجه را با دامنهٔ دقیق همان مدل و آزمایش اعلام کنید.
+**Accept a valid positive result. Accept a valid negative result too. Do not present an unrun or invalid result as negative.** Nowhere in the code may "Red Queen is always false" or "Red Queen must be true" be locked in. Acceptance depends on the hypothesis definition, measurement quality, controls, and the analysis criterion. State the result with the exact scope of that model and that experiment.
 
-این سند دستور اجرای اصلاحات است؛ تغییرات هنوز در ریپو اعمال نشده‌اند. موارد بازتولیدشده، نقص‌های قابل مشاهده در کد و موضوعات نیازمند ممیزی تکمیلی جدا شده‌اند. وجود تست یا hash به‌تنهایی اثبات اتصال رفتاری نیست. فقدان import ایستا هم به‌تنهایی مجوز حذف یک API نیست.
+This document is the order to carry out the fixes; the changes are not yet applied in the repo. Reproduced findings, defects visible in the code, and topics that still need a follow-up audit are separated. A test or a hash by itself does not prove a behavioral connection. The absence of a static import by itself is not permission to delete an API.
 
-## ۲. وضعیت بررسی و شواهد
+## 2. Review status and evidence
 
-دریافت اولیه روی `51d4d75` بود. در fetch نهایی هنگام بررسی، `origin/main` به `9cd8c46` رسید؛ worktree جدا ساخته شد و تمام diff شش فایل بررسی شد. این کامیت فقط سه فایل frontend و سه فایل backend console را تغییر می‌دهد؛ هسته، scripts علمی، registry replay و tools ذکرشده در R02/R03/R06/R07/R08/R09/R13/R14/R15 تغییر نکرده‌اند. نتایج اجرای گسترده به SHA خط مبنا تعلق دارند؛ آنها را اجرای سراسری نسخهٔ تازه معرفی نکنید. ایرادهای console با diff تازه تطبیق و مسیرهای جدید جدا تست شدند. اسکن ساختاری روی ۳۴۱ ماژول Python و ۲۴۲۰ فایل tracked انجام شد؛ مسیرهای موتور، پنل، scripts، tools، tests و CI بررسی شدند. خواندن خط‌به‌خط همهٔ فایل‌ها و تکمیل همهٔ تست‌های طولانی ادعا نمی‌شود.
+The initial checkout was `51d4d75`. On the final fetch during the review, `origin/main` had moved to `9cd8c46`; a separate worktree was created and the full diff of six files was reviewed. That commit changes only three frontend files and three console backend files; the core, the scientific scripts, the replay registry, and the tools named in R02/R03/R06/R07/R08/R09/R13/R14/R15 are unchanged. The broad-run results belong to the baseline SHA; do not present them as a full-tree run of the new version. Console defects were matched against the new diff, and the new paths were tested separately. A structural scan covered 341 Python modules and 2420 tracked files; engine paths, the panel, scripts, tools, tests, and CI were inspected. Line-by-line reading of every file, and completion of every long test, is not claimed.
 
-| بررسی | نتیجهٔ مشاهده‌شده | تفسیر مجاز |
+| Check | Observed result | Allowed interpretation |
 |---|---|---|
-| mypy strict روی src، اجرای تازه روی هر دو SHA | بدون خطا، ۳۴۱ فایل | ادعای قبلی «mypy هنوز ۶ خطا دارد» برای این نسخه معتبر نیست |
-| Ruff روی src/tests/scripts/tools، هر دو SHA | ۵۱ مورد: src=۷، tests=۱۲، scripts=۱۲، tools=۲۰ | موارد src/tests در محدودهٔ lint فعلی CI هستند؛ lint هنوز پاک نیست |
-| audit_genesis_references | پاس | الگوهای محدود ابزار پیدا نشدند؛ تضمین نبود همهٔ کدهای زائد نیست |
-| audit_examples_integration | پاس | نتیجهٔ همان ابزار؛ اجرای رفتاری همهٔ مثال‌ها نیست |
-| audit_evidence_consistency | پاس | پوشش و قواعد همان ابزار؛ جای بررسی فایل خام تک‌تک ادعاها را نمی‌گیرد |
-| check_core_boundary | پاس | مرز importهای هسته در قواعد ابزار رعایت شده |
-| audit_runtime_wiring بدون result | ۱۳ قابلیت، passed=true | اتصال رفتاری اثبات نشده؛ بخش R02 را ببینید |
-| ممیزی package hygiene روی checkout پس از تست | fail به‌علت cacheهای اجرای محلی | cache tracked مشاهده نشد؛ این نتیجه را آلودگی release یا باگ موتور معرفی نکنید |
-| تست‌های هدفمند پیشین روی SHA خط مبنا | ۱۰۵ پاس، ۳ fail در ۴۳٫۳۷ ثانیه | سه شکست واقعی regression/fixture باقی است؛ بخش R07 |
-| اجرای واقعی پیشین روی SHA خط مبنا | ۲ seed، ۳۰ نسل، سه arm؛ execution و diagnostics کامل، validation failures خالی | سلامت آن اجرای محدود؛ نه نتیجهٔ قطعی یک مطالعهٔ confirmatory |
-| replay اجرای بالا | ۱۸۰ arm-generation تطبیق یافت | دو seed × سه arm × سی نسل؛ دامنهٔ همین اجرا |
-| build پنل خط مبنا 51d4d75 | TypeScript و Vite موفق | فقط خط مبنا |
-| build پنل جدید 9cd8c46 | ۱۲ خطای TS2304 برای DropdownMenu | blocker جدید، R16 |
-| pytest پنل روی 9cd8c46 | ۲۵ پاس در ۸٫۵۲ ثانیه | تست‌های موجود باگ‌های probe جدید را پوشش نمی‌دهند |
-| اجرای تازهٔ کل pytest | ۲۶۳۷ مورد جمع‌آوری شد؛ نتیجهٔ نهایی پایین سند | تست‌های طولانی در بودجهٔ محدود اجرا شدند؛ باقی‌مانده را پاس فرض نکنید |
-| probe خراب‌شدن execution.json با exit=0، هر دو SHA | پنل COMPLETED نشان داد | باگ بازتولیدشدهٔ R04 |
-| probe خروجی ZIP با symlink بیرون run، هر دو SHA | فایل sentinel بیرونی وارد ZIP شد | باگ بازتولیدشدهٔ R05؛ فقط دادهٔ ساختگی استفاده شد |
+| mypy strict on src, fresh run on both SHAs | no errors, 341 files | the earlier claim "mypy still has 6 errors" is not valid for this version |
+| Ruff on src/tests/scripts/tools, both SHAs | 51 findings: src=7, tests=12, scripts=12, tools=20 | src/tests findings are inside the current CI lint scope; lint is still not clean |
+| audit_genesis_references | pass | the tool's limited patterns were not found; this is not a guarantee that no dead code remains |
+| audit_examples_integration | pass | the result of that same tool; not a behavioral run of every example |
+| audit_evidence_consistency | pass | coverage and rules of that same tool; it does not replace reading each claim's raw file |
+| check_core_boundary | pass | core import boundaries required by the tool are respected |
+| audit_runtime_wiring with no result | 13 capabilities, passed=true | behavioral wiring is not proved; see section R02 |
+| package-hygiene audit on the post-test checkout | fail because of local-run caches | no tracked cache was observed; do not call this result release contamination or an engine bug |
+| earlier targeted tests on the baseline SHA | 105 passed, 3 failed in 43.37 seconds | three real regression/fixture failures remain; section R07 |
+| earlier real run on the baseline SHA | 2 seeds, 30 generations, three arms; execution and diagnostics complete, validation failures empty | health of that limited run; not a conclusive result of a confirmatory study |
+| replay of the run above | 180 arm-generations matched | two seeds × three arms × thirty generations; the scope of this run only |
+| baseline panel build at 51d4d75 | TypeScript and Vite succeeded | baseline only |
+| new panel build at 9cd8c46 | 12 TS2304 errors for DropdownMenu | new blocker, R16 |
+| panel pytest on 9cd8c46 | 25 passed in 8.52 seconds | existing tests do not cover the new probe bugs |
+| fresh full pytest | 2637 items collected; final result is at the bottom of the document | long tests ran under a limited budget; do not assume the remainder passed |
+| probe that corrupts execution.json with exit=0, both SHAs | the panel showed COMPLETED | reproduced bug R04 |
+| probe of ZIP output with a symlink outside the run, both SHAs | an external sentinel file entered the ZIP | reproduced bug R05; only synthetic data was used |
 
-QA گرافیکی واقعی در مرورگر در این بررسی کامل نشده است. حفظ کیفیت طراحی، ریسپانسیو، RTL، دسترس‌پذیری و تمام حالت‌های تعامل باید با سناریوهای فاز ۴ و تصویرهای قبل/بعد تأیید شود.
+Real graphical QA in a browser was not completed in this review. Design quality, responsive layout, RTL, accessibility, and every interaction state must be confirmed with the phase-4 scenarios and with before/after images.
 
-## ۳. قانون اجباری قبل از هر کار: کد تازه، سرچ علمی و ثبت نوآوری
+## 3. Mandatory rule before any work: fresh code, a scientific search, and an innovation record
 
-مدیر قبل از تقسیم کار SHA مرجع را ثبت کند. هر عامل قبل از تغییر فایل:
+The lead records the reference SHA before splitting the work. Each agent, before changing a file:
 
-1. `git fetch origin`، بررسی branch/HEAD و diff با مرجع مدیر؛ کار روی آخرین مبنای تعیین‌شده، بدون merge بی‌اطلاع همکاران.
-2. جست‌وجوی کد با `rg`: تعریف، همهٔ callerها، مسیر public API، serializer/deserializer، replay policy، UI، تست و مصرف artifact. اسم مشابه یا README جای caller واقعی را نمی‌گیرد.
-3. برای تغییر علمی: حداقل مقالهٔ اصلی مرتبط و نزدیک‌ترین کار مشابه را جست‌وجو و مطالعه کند؛ برای تغییر مهندسی، مستندات رسمی نسخهٔ واقعی وابستگی را بررسی کند. تعداد منابع به‌تنهایی معیار کیفیت نیست.
-4. در `research_notes/<issue_id>.md` ثبت کند: تاریخ، query، URL/DOI، بخش استفاده‌شده، نسخهٔ ابزار، فرض‌های مدل، نزدیک‌ترین سابقه، تفاوت پیشنهادی، پیش‌بینی قابل آزمون، محدودیت و تصمیم.
-5. اگر راه‌حل مستقیم کافی نبود، طوفان فکری بین‌رشته‌ای انجام دهد: فرگشت + استنباط علّی + آزمون نرم‌افزار + کنترل/سیگنال + نظریهٔ اطلاعات + منطق/تأیید صوری، بر حسب مسئله. راه‌حل پیشنهادی باید مکانیزم و آزمایش داشته باشد.
-6. «در سرچ پیدا نشد» مساوی «قبلاً انجام نشده» نیست. نوآوری ادعایی فقط بعد از بررسی نزدیک‌ترین کارها و مقایسهٔ روش، داده، هزینه و نتیجه ثبت شود.
+1. `git fetch origin`, check branch/HEAD and the diff against the lead's reference; work on the latest designated base, with no merge that coworkers have not been told about.
+2. Search the code with `rg`: the definition, every caller, the public API path, serializer/deserializer, replay policy, UI, tests, and artifact consumers. A similar name or a README does not stand in for a real caller.
+3. For a scientific change: search for and read at least the relevant primary paper and the closest similar work; for an engineering change, check the official docs of the dependency version that is actually in use. The number of sources by itself is not a quality criterion.
+4. Record in `research_notes/<issue_id>.md`: date, query, URL/DOI, the section used, tool version, model assumptions, the closest precedent, the proposed difference, a testable prediction, the limitation, and the decision.
+5. If a direct solution is not enough, run an interdisciplinary brainstorm: evolution + causal inference + software testing + control/signal + information theory + logic/formal verification, as the problem requires. The proposed solution must have a mechanism and an experiment.
+6. "Not found in search" is not the same as "never done before". A claimed innovation is recorded only after the closest work has been examined and method, data, cost, and result have been compared.
 
-کارهای جاری مانند Digital Red Queen و DEI نشان می‌دهند ترکیب LLM، فرگشت رقابتی و QD از قبل سابقه دارد. فرصت Genesis باید در مکانیزم، قرارداد علّی، بازپخش، تعمیم، محدودیت منابع یا سنجهٔ دقیق خودش مشخص شود؛ نه صرفاً عنوان «LLM + evolution».
+Ongoing work such as Digital Red Queen and DEI shows that the combination of an LLM, competitive evolution, and QD already has precedent. Genesis's opportunity has to be specified in its own mechanism, causal contract, replay, generalization, resource limit, or precise measure; not merely in the title "LLM + evolution".
 
-## ۴. مالکیت تیم و قرارداد مشترک
+## 4. Team ownership and the shared contract
 
-| عضو | مالک اصلی | بازبین لازم |
+| Member | Primary owner | Required reviewer |
 |---|---|---|
-| مدیر | SHA مرجع، اولویت، قراردادهای مشترک، تقسیم کار، ادغام و بستن issue با شواهد | هر دو تستر |
-| کدر ۱ | runtime، هویت و lineage، مصرف واقعی policy، replay، مداخله در مکانیزم | تستر ۱ و کدر ۲ |
-| کدر ۲ | سنجه‌ها، assay، پروتکل علمی، تحلیل، reference/engine backend، وضعیت فرضیه | تستر ۲ و کدر ۱ |
-| کدر ۳ | API، orchestration، وضعیت اجرا، artifact/ZIP، provenance، Analyst/LLM | تستر ۱ و کدر ۴ |
-| کدر ۴ | پنل عمومی، فرم‌ها، schemaهای مصرفی، live data، PWA، RTL و UX | تستر ۱ و تستر ۲ |
-| تستر ۱ | unit/integration، fault injection، property، lifecycle، API/UI و regression | مدیر |
-| تستر ۲ | reference مستقل سنجه‌ها، کنترل مصنوعی، کنترل علمی، تحلیل seedها و replay مستقل | مدیر |
+| Lead | reference SHA, priority, shared contracts, work split, merge, and closing an issue with evidence | both testers |
+| Coder 1 | runtime, identity and lineage, real policy consumption, replay, intervention in the mechanism | tester 1 and coder 2 |
+| Coder 2 | measures, assay, scientific protocol, analysis, reference/engine backend, hypothesis status | tester 2 and coder 1 |
+| Coder 3 | API, orchestration, run status, artifact/ZIP, provenance, Analyst/LLM | tester 1 and coder 4 |
+| Coder 4 | public panel, forms, consumed schemas, live data, PWA, RTL, and UX | tester 1 and tester 2 |
+| Tester 1 | unit/integration, fault injection, property, lifecycle, API/UI, and regression | lead |
+| Tester 2 | an independent reference for the measures, synthetic control, scientific control, seed analysis, and independent replay | lead |
 
-مدیر اول schemaهای `RunState`، `FeatureExecutionRecord`، `MetricRecord`، `HypothesisAssessment` و `ArtifactManifest` را بین کدرها توافق دهد؛ لازم نیست پنج سامانهٔ موازی ساخته شود. قرارداد واحد و migration نسخه‌دار داشته باشید. کدرها روی فایل مشترک بدون هماهنگی هم‌زمان تغییر ندهند. تسترها oracle مستقل بسازند؛ کپی فرمول پیاده‌سازی به تست، تأیید مستقل محسوب نمی‌شود.
+The lead first gets the coders to agree the schemas for `RunState`, `FeatureExecutionRecord`, `MetricRecord`, `HypothesisAssessment`, and `ArtifactManifest`; five parallel systems do not need to be built. Have one contract and a versioned migration. Coders must not change a shared file at the same time without coordination. Testers build an independent oracle; copying the implementation formula into the test does not count as independent confirmation.
 
-## ۵. ایرادهای مشخص و دستور اصلاح
+## 5. Specific defects and the fix order
 
-### R01 — قفل دائمی نتیجه و هویت پنل، اولویت بالا
+### R01 — permanent lock on the result and on panel identity, high priority
 
-**شاهد مستقیم:** `src/codontrace/console/chat.py` عبارت‌های `NEVER proven`، `strictly locked to false` و پاسخ‌های دائماً منفی دارد. `console/src/lib/genesis/copy.ts` در claim، releaseNote و helpZip نتیجه را false دائمی معرفی می‌کند؛ فارسی هم همین سوگیری را دارد. scripts متعدد خروجی boolean ثابت دارند. compiled asset همین متن را حمل می‌کند.
+**Direct evidence:** `src/codontrace/console/chat.py` contains the phrases `NEVER proven`, `strictly locked to false`, and permanently negative replies. `console/src/lib/genesis/copy.ts` presents the result as permanently false in claim, releaseNote, and helpZip; the Persian copy has the same bias. Multiple scripts emit a constant boolean. The compiled asset carries the same text.
 
-**اصلاح:** کدر ۲ و ۳ evaluator شواهد را به نتیجه وصل کنند؛ کدر ۴ عبارت کلی را از header/sidebar عمومی و راهنمای نامرتبط بردارد. صفحهٔ عمومی قابلیت‌ها، اجرای انتخاب‌شده و سلامت اندازه‌گیری را نمایش دهد. گزارش hypothesis فقط در پروتکل مرتبط باشد. Analyst verdict را از ارزیابی معتبر بخواند، نه از prompt نتیجهٔ دائمی.
+**Fix:** coders 2 and 3 connect the evidence evaluator to the result; coder 4 removes the blanket phrase from the public header/sidebar and from unrelated help. The public page shows capabilities, the selected run, and measurement health. A hypothesis report belongs only in the related protocol. The Analyst reads the verdict from a valid assessment, not from a permanent-result prompt.
 
-### R02 — ممیزی سیم‌کشی بیش از شواهدش ادعا می‌کند، اولویت بالا
+### R02 — the wiring audit claims more than its evidence supports, high priority
 
-**شاهد:** `genesis/runtime_wiring_audit.py` فقط ۱۳ feature در catalog دارد. شرط‌های `not result_payload or ...` و `not manifest_map or ...` باعث می‌شوند بدون result هم reachable=true شود. `tools/audit_runtime_wiring.py` همین حالت را اجرا می‌کند و passed=true می‌دهد.
+**Evidence:** `genesis/runtime_wiring_audit.py` has only 13 features in the catalog. The conditions `not result_payload or ...` and `not manifest_map or ...` make reachable=true even when there is no result. `tools/audit_runtime_wiring.py` runs exactly this mode and returns passed=true.
 
-### R03 — دوازده تنظیم در سطح digest، نه اثبات اجرای مکانیزم
+### R03 — twelve settings exist at digest level, not as proof that the mechanism ran
 
-### R04 — خطای اجرا به موفقیت تبدیل می‌شود، بازتولیدشده
+### R04 — an execution error is turned into success, reproduced
 
-### R05 — خروجی ZIP از مرز run عبور می‌کند، بازتولیدشده
+### R05 — ZIP output crosses the run boundary, reproduced
 
-### R06 — lineage پس از رفع ID collision ممکن است به تاریخ اشتباه وصل شود (رفع‌شده در main)
+### R06 — after the ID-collision fix, lineage may attach to the wrong history (fixed on main)
 
-### R07 — اعتبار assay ناقص و سه تست مثبت شکسته (رفع‌شده در main)
+### R07 — incomplete assay validity and three broken positive tests (fixed on main)
 
-### R08 — C5 مرجع تصادفیِ غلط و معنای سنجه‌های مبهم (رفع‌شده در main)
+### R08 — C5 is the wrong random reference, and the measures' meaning is ambiguous (fixed on main)
 
-### R09 — مرز مدل مرجع و موتور واقعی پنهان است
+### R09 — the boundary between the reference model and the real engine is hidden
 
-### R10 — فرم اجرای پنل با فرمان واقعی منطبق نیست
+### R10 — the panel run form does not match the real command
 
-### R11 — Analyst دادهٔ واقعی را درست مصرف نمی‌کند (رفع‌شده در main)
+### R11 — the Analyst does not consume real data correctly (fixed on main)
 
-### R12 — lint، نسخهٔ frontend و معیار release
+### R12 — lint, frontend version, and the release criterion
 
-### R13 — قرارداد replay/digest با کلاس‌های فعلی منطبق نیست، بازتولیدشده
+### R13 — the replay/digest contract does not match the current classes, reproduced
 
-### R14 — هزینهٔ تولید گزارش/هش برای اجرای کوچک، نیازمند profiling
+### R14 — the cost of producing the report/hash for a small run; needs profiling
 
-### R15 — سازندهٔ release ZIP خروجی/فایل‌های محلی را وارد پیمایش می‌کند، اولویت بالا
+### R15 — the release-ZIP builder walks output and local files into the archive, high priority
 
-### R16 — build پنل در کامیت جدید شکسته است؛ blocker فوری (رفع‌شده در main)
+### R16 — the panel build is broken at the new commit; immediate blocker (fixed on main)
 
-### R17 — pause وضعیت parent را ثبت می‌کند، اما workerها ادامه می‌دهند
+### R17 — pause records the parent status, but the workers keep going
 
-### R18 — update از راه دور بدون مجوز مستقل به handler می‌رسد
+### R18 — a remote update reaches the handler without a separate authorization
 
-### R19 — fallback جدید LLM یک قرارداد مبهم و default جدید دارد
+### R19 — the new LLM fallback is an ambiguous contract and a new default
 
-## ۷. پنج فاز اجرایی، با خروجی و دروازهٔ جدا
+## 7. Five execution phases, each with its own output and gate
 
-### فاز ۱ — خط مبنا و قراردادها
-مدیر SHA، محیط و dependency extras را قفل کند. R16 build blocker و R18 مجوز update در اولین دستهٔ اصلاح بررسی و بسته شوند. کدر ۱/۲ matrix قابلیت و R02/R03 را تکمیل کنند؛ کدر ۳ schema اجرا و artifact؛ کدر ۴ schema launch و hypothesis UI. تستر ۱ ایرادهای R04/R05/R06/R10 را با fixtures مستقل بازتولید کند؛ تستر ۲ سنجه‌ها و positive controlها را inventory کند.
+### Phase 1 — baseline and contracts
+The lead locks the SHA, the environment, and the dependency extras. R16, the build blocker, and R18, the update authorization, are reviewed and closed in the first fix batch. Coders 1/2 complete the capability matrix and R02/R03; coder 3 the run and artifact schema; coder 4 the launch schema and the hypothesis UI. Tester 1 reproduces R04/R05/R06/R10 with independent fixtures; tester 2 inventories the measures and the positive controls.
 
-### فاز ۲ — هسته و اتصال واقعی
-### فاز ۳ — سنجه‌ها و پذیرش علمی بی‌طرفانه
-### فاز ۴ — پنل حرفه‌ای عمومی و Analyst متصل
-### فاز ۵ — پاک‌سازی، regression و seal
+### Phase 2 — core and a real connection
+### Phase 3 — measures and impartial scientific acceptance
+### Phase 4 — a professional public panel and a connected Analyst
+### Phase 5 — cleanup, regression, and seal

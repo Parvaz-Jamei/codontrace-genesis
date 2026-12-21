@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from codontrace._types import JsonValue
+from codontrace.claimgate.adapters._campaign_rows import campaign_seeds, measurement
 from codontrace.claimgate.adapters.roles import canonical_role
 from codontrace.claimgate.schema import (
     ClaimgateArm,
@@ -82,13 +83,6 @@ def _campaign_mapping(
     return _as_mapping(source, "campaign"), None
 
 
-def _seeds(data: Mapping[str, Any]) -> tuple[int, ...]:
-    raw = data.get("seeds", ())
-    if not isinstance(raw, (list, tuple)):
-        raise ConfigurationError("campaign.seeds must be a sequence.")
-    return tuple(int(item) for item in raw)
-
-
 def _primary_metric_name(data: Mapping[str, Any]) -> str:
     value = data.get("primary_outcome") or data.get("primary_metric") or PRIMARY_METRIC_FALLBACK
     return str(value)
@@ -115,9 +109,9 @@ def _arm_means(data: Mapping[str, Any], metric: str) -> dict[str, list[float]]:
             if not isinstance(arm_payload, Mapping):
                 continue
             if metric == "d_sym" and arm_payload.get("d_sym") is not None:
-                values[arm].append(float(arm_payload["d_sym"]))
+                values[arm].append(measurement(arm_payload["d_sym"]))
             elif arm_payload.get(metric) is not None:
-                values[arm].append(float(arm_payload[metric]))
+                values[arm].append(measurement(arm_payload[metric]))
     return values
 
 
@@ -161,17 +155,15 @@ def bundle_from_hard_experiment_03(
                 "Adapter will not invent it."
             )
     data, path = _campaign_mapping(source)
-    seeds = _seeds(data)
+    seeds = campaign_seeds(data)
     config = data.get("protocol_digest") or data.get("digest")
     if not isinstance(config, str) or not is_real_evidence_digest(config):
         raise ConfigurationError("campaign is missing a real config/protocol digest.")
     prereg = data.get("prereg_digest")
     primary_metric = _primary_metric_name(data)
     values_by_arm = _arm_means(data, primary_metric)
-    means = [sum(v) / len(v) for v in values_by_arm.values() if v]
-    means_identical = len(means) >= 2 and all(item == means[0] for item in means)
     manipulation_failures = _assay_failure_codes(data)
-    assay_invalid = bool(data.get("assay_failed")) or means_identical or bool(manipulation_failures)
+    assay_invalid = bool(data.get("assay_failed") or data.get("assay_invalid") or manipulation_failures)
     extra: dict[str, JsonValue] = {
         "adapter": "codontrace_hard_experiment_03",
         "experiment_id": str(data.get("experiment_id") or "hard_experiment_03"),
@@ -186,6 +178,11 @@ def bundle_from_hard_experiment_03(
         "isolation_probe_mapped_to_negative_control": True,
         "he03_research_not_in_tree": not committed_results_v1_path().is_file(),
     }
+    software = data.get("software")
+    if not isinstance(software, Mapping):
+        software = {}
+    if "decision_rule_passed" in data:
+        extra["decision_rule_passed"] = data["decision_rule_passed"]
     artifacts: list[ClaimgateArtifact] = []
     if path is not None and path.is_file():
         artifacts.append(
@@ -194,8 +191,8 @@ def bundle_from_hard_experiment_03(
     bundle = ClaimgateBundle(
         software=ClaimgateSoftware(
             name=PRODUCT_NAME,
-            version=str(data.get("schema_version", "hard_experiment_03_v1")),
-            commit="",
+            version=str(software.get("version") or "unknown"),
+            commit=str(software.get("commit") or ""),
         ),
         seeds=seeds,
         config_digest=str(config).lower(),

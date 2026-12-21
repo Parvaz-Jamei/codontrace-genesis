@@ -65,6 +65,47 @@ def _v2_level4_bundle_dict() -> dict[str, Any]:
     return payload
 
 
+_REGISTERED_FAMILY_ARMS = {
+    "source_bias_on": "carrier_on",
+    "source_bias_off": "carrier_off",
+    "capsules_off": "carrier_channel",
+    "capsules_content_null": "carrier_fixed",
+    "treatment": "carrier_treatment",
+    "content_null": "carrier_payload",
+    "channel_off": "carrier_channel_off",
+    "capsules_shuffled": "carrier_shuffled",
+}
+
+
+def _rename_arm(name: str) -> str:
+    return _REGISTERED_FAMILY_ARMS.get(name, name)
+
+
+def _detach_registered_family(payload: dict[str, Any]) -> dict[str, Any]:
+    """A level-4 carrier that is not selected by HE01 or HE02 paired replay."""
+    detached = deepcopy(payload)
+    for arm in detached["arms"]:
+        arm["name"] = _rename_arm(str(arm["name"]))
+    for comp in detached["comparisons"]:
+        comp["a"] = _rename_arm(str(comp["a"]))
+        comp["b"] = _rename_arm(str(comp["b"]))
+    for outcome in detached["outcomes"]:
+        outcome["values_by_arm"] = {
+            _rename_arm(str(name)): values
+            for name, values in outcome["values_by_arm"].items()
+        }
+    extra = dict(detached.get("extra") or {})
+    for key in ("campaign_schema", "adapter", "experiment_id"):
+        extra.pop(key, None)
+    controls = extra.get("negative_controls")
+    if isinstance(controls, list):
+        for row in controls:
+            if isinstance(row, dict) and isinstance(row.get("arm"), str):
+                row["arm"] = _rename_arm(row["arm"])
+    detached["extra"] = extra
+    return detached
+
+
 def test_anchors_preserve_grades_and_adapters_populate_raw_p_values() -> None:
     """Adapters emit raw_p_values and archived v1 anchors stay invariant.
 
@@ -134,12 +175,18 @@ def test_lr1_v2_requires_raw_p_values_when_family_ge_2() -> None:
     assert "multiplicity_raw_p_values_required" in rep.warnings
     assert "multiplicity_raw_p_values" in rep.missing_for_next
 
-    # Legacy v1 keeps warning-only backward compatibility.
+    # A registered HE family without its raw p-values cannot be replayed.
     legacy = deepcopy(missing_raw)
     legacy["schema"] = SCHEMA_VERSION
     rep_legacy = audit_bundle(legacy)
-    assert rep_legacy.achieved_level == 4
-    assert "multiplicity_raw_p_values_not_declared" in rep_legacy.warnings
+    assert rep_legacy.achieved_level <= 1
+    assert "replay_raw_p_missing" in rep_legacy.warnings
+
+    # Bundles outside the registered families keep the v1 warning-only rule.
+    detached = _detach_registered_family(legacy)
+    rep_detached = audit_bundle(detached)
+    assert rep_detached.achieved_level == 4
+    assert "multiplicity_raw_p_values_not_declared" in rep_detached.warnings
 
 
 def test_lr2_v2_requires_complete_negative_control_coverage() -> None:
@@ -217,7 +264,7 @@ def test_property_lr1_v2_multiplicity_recomputation_and_monotonicity(
     eligibility, whereas removing raw p-values or perturbing any adjusted
     p-value beyond numerical tolerance monotonically lowers the grade to <= 1.
     """
-    base = _v2_level4_bundle_dict()
+    base = _detach_registered_family(_v2_level4_bundle_dict())
     template = dict(base["comparisons"][0])
     adjusted = _adjust_family(method, raw_ps)
     comps: list[dict[str, Any]] = []

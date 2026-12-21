@@ -339,6 +339,7 @@ class WorldATPLedger:
         self._accounts: dict[str, ATPAccount] = {}
         # Pull-mode cursors (sync_accounts): agent -> (entries booked, last entry).
         self._cursors: dict[str, tuple[int, Any]] = {}
+        self._chamber: tuple[tuple[str, int], ...] | None = None
         self._records: list[dict[str, Any]] = []
         self._base: dict[str, Any] | None = None  # checkpoint the window starts at
         self._head = ZERO_DIGEST
@@ -553,6 +554,30 @@ class WorldATPLedger:
                 self.close_agent(aid, tick=tick, to=f"sink:{reason}", memo=reason)
         return self.sync_accounts(accounts, tick=tick, open_from=f"source:{reason}", close_to=f"sink:{reason}")
 
+    @staticmethod
+    def _reservations(slots: Iterable[tuple[str, float]]) -> tuple[tuple[str, int], ...]:
+        items = []
+        for owner, amount in slots:
+            if not isinstance(owner, str) or not owner or amount < 0:
+                raise ATPConservationError("invalid chamber reservation")
+            if amount:
+                items.append((owner, _u(amount)))
+        return tuple(sorted(items))
+
+    def initialize_chamber(self, slots: Iterable[tuple[str, float]], *, tick: int) -> None:
+        """Fund the initial waiting list once, even when there are no living agents."""
+        initial = self._reservations(slots)
+        known = getattr(self, "_chamber", None)
+        if known is not None:
+            if known != initial:
+                raise ATPConservationError("chamber changed outside generation settlement")
+            return
+        if initial and (self.ticks_checked or self._agents or self._bal[RESERVOIR]):
+            raise ATPConservationError("cannot infer chamber ownership on an active ledger")
+        for _, amount in initial:
+            self.fund_reservoir(Fraction(amount, _ONE), tick=tick)
+        self._chamber = initial
+
     def settle_generation(
         self,
         terminal: Mapping[str, ATPAccount],
@@ -568,11 +593,21 @@ class WorldATPLedger:
 
         if self._accounts or self._scope is not None or not self._agents.issubset(terminal):
             raise ATPConservationError("incomplete generation or incompatible ledger mode")
+        before, after = tuple(before), tuple(after)
+        previous = getattr(self, "_chamber", None)
+        released = self._reservations(before)
+        # A manually pre-funded ledger may declare its initial owners once.
+        if previous is None and released:
+            if self.ticks_checked or sum(x for _, x in released) != self._bal[RESERVOIR]:
+                raise ATPConservationError("unverified initial chamber withdrawal")
+        elif released != (previous or ()):
+            raise ATPConservationError("chamber withdrawal differs from previous reservations")
         staged = object.__new__(type(self))
         staged.__dict__ = {
             k: copy(v) if isinstance(v, (dict, set, list)) else v
             for k, v in vars(self).items()
         }
+        staged._chamber = self._reservations(after)
         transfers_out: dict[str, int] = {}
         offspring_opened: dict[str, int] = {}
         reservoir_map: dict[str, int] = {}
@@ -636,7 +671,7 @@ class WorldATPLedger:
             ref_u = refunds_map.get(owner, 0)
             delta = t_out - (o_open + res_u + tf_u + ref_u)
             tol = tolerance.get(owner, 0)
-            if delta < -tol:
+            if delta < -tol or (delta < 0 and t_out == 0):
                 raise ATPConservationError(f"unfunded offspring for {owner}")
             if abs(delta) <= tol:
                 rounding_u = delta

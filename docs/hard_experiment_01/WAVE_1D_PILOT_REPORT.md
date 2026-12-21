@@ -1,6 +1,6 @@
 # WAVE 1D PILOT REPORT — seeds 1000–1009
 
-## خلاصه / Summary
+## Summary
 
 **Overall Amd 02 calibration gates: FAIL**
 
@@ -48,6 +48,6 @@ Oracle vs capsules_off means: oracle=21.205 (sd=1.70532); capsules_off=28 (sd=0)
 
 ---
 
-### فارسی
+### Note
 
-پایلوت کالیبراسیون رد شد. دانه‌های ۱۱–۴۰ آزاد نیستند. ابتدا گزارش شکست؛ اصلاح Amd 02 فقط در صورت لزوم.
+The calibration pilot was rejected. Seeds 11–40 are not released. Report the failure first; amend Amd 02 only if necessary.

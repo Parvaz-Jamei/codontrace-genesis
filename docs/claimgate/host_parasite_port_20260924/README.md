@@ -160,7 +160,7 @@ Docs: `DETOY_D5_D7_BRAINSTORM_5ROUND_20260924.md` (+ FA). Digests:
 After SF campaigns (7 SUCCESS / 1 FAIL), a five-round three-expert workshop
 asks how to deepen the port without toy dynamics or loosened ClaimGate ceilings:
 
-- `DETOY_BRAINSTORM_5ROUND_20260924.md` — full English rounds + موج ۱ / موج ۲
+- `DETOY_BRAINSTORM_5ROUND_20260924.md` — full English rounds + wave 1 / wave 2
 - `DETOY_BRAINSTORM_5ROUND_20260924_FA.md` — Persian bachelor-level summary
 - `DETOY_PHASE_PLAN.md` — ordered phases D0–D7 (first code slice = D0 CiteGate
   DOI fix + D1 type-II / diagonal-\(A\) port stepper)

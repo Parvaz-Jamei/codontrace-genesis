@@ -1,6 +1,6 @@
 # Coupled foraging and inheritance
 
-Open Studio, choose «غذا، منطق و وراثت», select a habitat and run the six arms.
+Open Studio, choose "Food, logic, and inheritance" (the on-screen studio button may still be Persian), select a habitat and run the six arms.
 Use the generation slider to inspect mean living children, surviving founder lines
 and moves different from the actor's current innate route. The file picker restores
 settings of Studio-generated reports with consecutive seeds. It does not certify old results.

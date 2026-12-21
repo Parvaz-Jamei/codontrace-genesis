@@ -46,7 +46,7 @@ innovation (1–5 each).
 | 23 | `host_parasite_mutator` / `attach_scanlan_mutator_campaign` | content-null + abiotic elevated; gene/CRISPR identity False | phase23 |
 
 Docs inventoried: `DEPTH_BRAINSTORM_WAVE5.md` (+ FA), `PHASE{18–23}_REVIEW.md`
-(each with موج ۱ / موج ۲), `COMPARATOR_MATRIX.md`, `REQUIREMENTS.md`, README
+(each with wave 1 / wave 2), `COMPARATOR_MATRIX.md`, `REQUIREMENTS.md`, README
 Wave-5 rows, claim ladder / blocked-claim matrix in Phase 18 packet, attach
 adapters in `claimgate/adapters/host_parasite.py`, evidence notes under
 `evidence/`.
@@ -161,8 +161,8 @@ invented DOIs.
 | D6 | **REFUSE** | All hard-lock / Wave-5 refuse-list items (DomainProfiles, MLS engine, OEE proved, therapy, etc.) |
 
 No vague “improve later.” Fixes are file-level and in-scope for a completeness
-hardening on the audit branch (not a new numbered phase requiring separate موج ۱
-/ موج ۲ reviews beyond this workshop’s documentation).
+hardening on the audit branch (not a new numbered phase requiring separate wave 1
+/ wave 2 reviews beyond this workshop’s documentation).
 
 ---
 
@@ -246,9 +246,9 @@ JaxLife HP; co-infection seats; wet CRISPR/HGT/therapy; pin edits.
 
 ## Persian one-liner
 
-موج ۵ پس از ادغام در main نرم‌کامل است؛ نقص‌های مسدودکنندهٔ عنوان شواهد
-Lopez Pascua/Hall، نبود یادداشت Scanlan، و نبود assert سیم‌کشی attach موج ۵
-در همین حسابرسی اصلاح شدند — بدون باز کردن قفل‌های ردشده.
+Wave 5 is soft-complete after the merge to main; the blocking defects in the
+Lopez Pascua/Hall evidence titles, the missing Scanlan note, and the missing wave 5 attach-wiring assert
+were fixed in this audit — without opening the refused locks.
 
 ---
 

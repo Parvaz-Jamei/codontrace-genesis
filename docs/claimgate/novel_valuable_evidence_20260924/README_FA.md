@@ -1,29 +1,29 @@
-# شواهد نو و ارزشمند — CodonTrace Genesis (۲۰۲۶-۰۹-۲۴)
+# Novel and valuable evidence — CodonTrace Genesis (2026-09-24)
 
-**محصول:** CodonTrace Genesis  
-فقط خروجی جدید؛ بدون تغییر کد یا پین‌ها (`results_v7`، `risk_bar.json`، `biomedical_study.json`).
+**Product:** CodonTrace Genesis
+New output only; no code or pin changes (`results_v7`, `risk_bar.json`, `biomedical_study.json`).
 
-## چرا علمی است؟
+## Why is it scientific?
 
-این بسته ادعا را از شواهد جدا می‌کند و هر تست را به ادبیات مشخص وصل می‌کند — نه ادعای هوش، نه FDA، نه اثبات ارتباط در HE02.
+This pack separates claim from evidence and ties each test to specific literature — not a claim of intelligence, not FDA, and not a proof of communication in HE02.
 
-| شکاف ادبی | منبع اصلی | تست |
+| Literature gap | Primary source | Test |
 |---|---|---|
-| Price ≠ علیت خودکار | Okasha & Otsuka 2020 | N5 |
-| آستانهٔ agency جمعی | مسدودسازی ClaimGate | N2 |
-| ارتباط صادقانه (محتوا مهم است) | Floreano 2007؛ Knoester 2008 | N3 |
-| هزینهٔ تعویض کار / DoL | Goldsby 2012 (مسیر HE03؛ هنوز خالی) | — |
-| عدم‌تطابق ادعا–شواهد | Pineau 2021؛ فرهنگ بازتولید | N1، N6 |
-| شواهد متناسب با ریسک | FDA 2023؛ ASME V&V 40 | N4 |
+| Price ≠ automatic causality | Okasha & Otsuka 2020 | N5 |
+| Collective-agency threshold | ClaimGate blocking | N2 |
+| Honest communication (content matters) | Floreano 2007; Knoester 2008 | N3 |
+| Task-switching cost / DoL | Goldsby 2012 (HE03 path; still empty) | — |
+| Claim–evidence mismatch | Pineau 2021; reproducibility culture | N1, N6 |
+| Evidence proportionate to risk | FDA 2023; ASME V&V 40 | N4 |
 
-جزئیات انگلیسی + DOI کامل: `README.md` و `SUMMARY.md`.
+English details + full DOIs: `README.md` and `SUMMARY.md`.
 
-## یافتهٔ کلیدی HE02
+## Key HE02 finding
 
-اثر در برابر خاموش‌کردن کانال/`content_null` زنده می‌ماند، ولی در برابر
-`capsules_shuffled` می‌میرد → `information_control_not_separated`.
-ClaimGate: HE01 سطح ۴؛ HE02 سطح ۲. اجبار `collective_intelligence` سطح را پایین می‌آورد.
+The effect survives channel shutoff/`content_null`, but dies under
+`capsules_shuffled` → `information_control_not_separated`.
+ClaimGate: HE01 level 4; HE02 level 2. Forcing `collective_intelligence` lowers the level.
 
-## هنوز حل‌نشده
+## Still unsolved
 
-تأیید HE02، خالی بودن HE03، هوش جمعی واقعی، گذار تکاملی بزرگ.
+HE02 confirmation, HE03 being empty, real collective intelligence, major evolutionary transition.

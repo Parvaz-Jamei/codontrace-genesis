@@ -286,7 +286,7 @@ This is the smallest change that can flip SF4 from **structural impossibility** 
 
 ---
 
-## موج ۱ / Critique wave 1 (experts A / B / C)
+## wave 1 / Critique wave 1 (experts A / B / C)
 
 ### A — ALife ecology
 
@@ -306,7 +306,7 @@ This is the smallest change that can flip SF4 from **structural impossibility** 
 8. SUCCESS on SF4′ must add a regression: bundle still has `red_queen_proved=False` and ClaimGate refuses the string.
 9. Pineau-style disclosure: list seeds, \(n\) types, \(d\), \(K\), \(A\) construction, generations, and compute budget in the results JSON.
 
-### Fixes locked after موج ۱
+### Fixes locked after wave 1
 
 - Build order confirmed: D0 → D1(+D2) → D2/D3 mortality-\(K\) → D3 steal×phenotype → D4 metabolism decode…
 - Out-of-phase lag = optional secondary metric, not required for first slice.
@@ -315,7 +315,7 @@ This is the smallest change that can flip SF4 from **structural impossibility** 
 
 ---
 
-## موج ۲ / Critique wave 2 (experts A / B / C)
+## wave 2 / Critique wave 2 (experts A / B / C)
 
 ### A
 
@@ -324,7 +324,7 @@ This is the smallest change that can flip SF4 from **structural impossibility** 
 
 ### B
 
-3. Persian summary must answer bachelor-level: می‌شود از اسباب‌بازی درآورد؟ بله، با فیزیک ساختاری RQ روی پورت — نه با ادعای باکتری واقعی.
+3. Persian summary must answer bachelor-level: Can it be lifted out of toy mode? Yes, with structural RQ physics on the port — not with a claim of a real bacterium.
 4. Resource×target (D10) stays behind D4; Phase 20 synthetic trajectories are not enough to call metabolism done.
 
 ### C
@@ -333,14 +333,14 @@ This is the smallest change that can flip SF4 from **structural impossibility** 
 6. Reject any wording that SF campaigns “almost proved” Red Queen — SF tally stays 7 SUCCESS / 1 FAIL until SF4′ re-run.
 7. Cross-check Quigley published DOI `10.1098/rspb.2012.0769` (arXiv:1210.2320 secondary) — already correct in SIM_FIDELITY docs.
 
-### Fixes locked after موج ۲
+### Fixes locked after wave 2
 
 - Phase plan states **honest FAIL still possible** after D1 with nonempty probability.
 - Specialist-bias / anti-super-* constraints listed in D1 acceptance tests.
 - Persian FA doc mirrors bachelor sentence + ranked phases.
 - No ClaimGate ladder edits in this docs PR.
 
-### Sign-off (موج ۲)
+### Sign-off (wave 2)
 
 A / B / C agree: de-toy is **real** if and only if structural FR+specificity lands on the port; cosmetic seed inflation is rejected; clinical/RQ-proved claims stay closed; first slice = D0+D1.
 
@@ -371,7 +371,7 @@ A / B / C agree: de-toy is **real** if and only if structural FR+specificity lan
 
 | File | Role |
 |---|---|
-| This file | Full English five-round brainstorm + دو موج critique |
+| This file | Full English five-round brainstorm + two critique waves |
 | `DETOY_BRAINSTORM_5ROUND_20260924_FA.md` | Persian summary for bachelor-level readers |
 | `DETOY_PHASE_PLAN.md` | Ordered phases D0–D7 with acceptance tests |
 

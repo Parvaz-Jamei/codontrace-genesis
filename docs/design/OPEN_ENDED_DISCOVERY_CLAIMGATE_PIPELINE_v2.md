@@ -1,67 +1,67 @@
-# هدف تمایزی: کشف باز-پایان‌ناپذیر + ممیزی علمی سخت‌گیرانه
+# Differentiating goal: open-ended discovery + a strict scientific audit
 
-**نسخه:** ۲.۰ | **آخرین به‌روزرسانی:** بر اساس ممیزی مستقیم کد ریپو + سه دور سرچ ادبیات
-**تغییرات نسبت به نسخه‌ی قبل:** استناد دقیق‌تر، افزودن نردبان ادعا/ریسک/معیار توقف، طراحی دقیق کنترل منفی برای کشف، ملاحظات ایمنی فیزیکی، پیش‌نویس کد.
-
----
-
-## فهرست
-۱. مسئله‌ی اصلی · ۲. ادعای تمایزی · ۳. نقشه‌ی قطعات موجود · ۴. معماری هدف · ۵. چرا این معماری · ۶. مراحل ساخت (با معیار پایان دقیق) · ۷. طراحی دقیق کنترل منفی برای کشف · ۸. افزونه‌ی ESP32 · ۹. سبک کدنویسی ۲۰۲۶ · ۱۰. ثبت ریسک · ۱۱. معیار توقف/شکست کل برنامه · ۱۲. ملاحظات ایمنی فیزیکی · ۱۳. واژه‌نامه · ۱۴. ارزیابی صادقانه‌ی سند
+**Version:** 2.0 | **Last update:** based on a direct audit of the repo code + three rounds of literature search
+**Changes relative to the previous version:** more precise citation, addition of a claim / risk / stop-criterion ladder, a precise design of the negative control for discovery, physical-safety considerations, a code draft.
 
 ---
 
-## ۱. مسئله‌ی اصلی که حل می‌کنیم
+## Contents
+1. The main problem · 2. The differentiating claim · 3. Map of existing pieces · 4. Target architecture · 5. Why this architecture · 6. Build stages (with an exact completion criterion) · 7. Precise design of the negative control for discovery · 8. The ESP32 add-on · 9. 2026 coding style · 10. Risk register · 11. Stop/failure criterion for the whole program · 12. Physical-safety considerations · 13. Glossary · 14. Honest evaluation of the document
 
-پروژه‌های پیشرو در جستجوی باز-پایان (ASAL، OMNI-EPIC) یه مدل پایه رو برای پیشنهاد/ارزیابی دنیاهای جدید به‌کار می‌برن. مشکل مشترک:
+---
 
-> وقتی مدل می‌گه «این کشف جالبه»، هیچ فرآیند رسمی‌ای نیست که ثابت کنه این کشف واقعیه، نه آرتیفکت تصادفی یا سوگیری خودِ مدل ارزیاب.
+## 1. The main problem we are solving
 
-**شاهد تازه (۲۰۲۶)**: مقاله‌ی Flageat, Janmohamed, Lim & Cully، *"Exploring the Performance-Reproducibility Trade-off in Quality-Diversity"* (IEEE Transactions on Evolutionary Computation, ج. ۳۰(۱)، صص. ۲۸۶–۲۹۵، فوریه‌ی ۲۰۲۶؛ arXiv:2409.13315) رسماً ثابت کرده در الگوریتم‌های QD بین کارایی جستجو و بازتولیدپذیری معاوضه‌ی واقعی هست. یعنی همین جامعه‌ی علمی به‌تازگی پذیرفته این مشکل واقعیه — زمان‌بندی این پروژه دقیق‌ همراستا با جهت‌گیری تازه‌ی حوزه‌ست.
+Leading projects in open-ended search (ASAL, OMNI-EPIC) use a foundation model to propose/evaluate new worlds. The shared problem:
 
-## ۲. ادعای تمایزی (دقیق، نه اغراق‌شده)
+> When the model says "this discovery is interesting," there is no formal process that proves the discovery is real, rather than a chance artifact or a bias of the evaluator model itself.
 
-- **تکراری**: جستجوی هدایت‌شده با مدل پایه روی substrate ارزون. ریشه: MAP-Elites (Mouret & Clune، arXiv:1504.04909، ۲۰۱۵) → رسمیت‌یافته به‌عنوان Quality-Diversity Optimization (Chatzilygeroudis, Cully, Vassiliades & Mouret، فصل کتاب، Springer، ۲۰۲۱) → نسخه‌ی مدل-پایه‌محور: ASAL (Kumar et al.، ۲۰۲۴)، OMNI-EPIC (۲۰۲۴).
-- **جدید**: بستن هر خروجی این جستجو به یه خط‌لوله‌ی ممیزی اجباری (پیش‌ثبت → ابلیشن → کنترل منفی → replay → سقف ادعای صریح) قبل از ورود به رکورد رسمی.
-- **ادعا**: نه «موتور بهتر»، نه «جستجوی بهتر» — «تنها سیستمی که کشف باز-پایان رو مثل یه ادعای علمی معمولی رفتار می‌کنه، نه مثل یه دمو».
-- **مرز صریح ادعا (چی این پروژه ادعا نمی‌کنه)**: این معماری ثابت نمی‌کنه کشفی «هوشمند» یا «باز-پایان‌ناپذیر واقعی» است؛ فقط ثابت می‌کنه کشف از شانس/آرتیفکت جدا شده. سقف ادعا همیشه با claim-gate تعیین می‌شه، نه با این سند.
+**Fresh evidence (2026)**: the paper by Flageat, Janmohamed, Lim & Cully, *"Exploring the Performance-Reproducibility Trade-off in Quality-Diversity"* (IEEE Transactions on Evolutionary Computation, vol. 30(1), pp. 286–295, February 2026; arXiv:2409.13315) has formally shown that in QD algorithms there is a real trade-off between search efficiency and reproducibility. That is, this scientific community has only recently accepted that this problem is real — the timing of this project is precisely aligned with the field's new direction.
 
-## ۳. نقشه‌ی قطعات موجود (بر اساس ممیزی واقعی کد)
+## 2. Differentiating claim (precise, not exaggerated)
 
-| قطعه | وضعیت | نقش در معماری هدف |
+- **Repeated**: foundation-model-guided search on a cheap substrate. Root: MAP-Elites (Mouret & Clune, arXiv:1504.04909, 2015) → formalized as Quality-Diversity Optimization (Chatzilygeroudis, Cully, Vassiliades & Mouret, book chapter, Springer, 2021) → the foundation-model-centered version: ASAL (Kumar et al., 2024), OMNI-EPIC (2024).
+- **New**: tying every output of this search to a mandatory audit pipeline (preregistration → ablation → negative control → replay → an explicit claim ceiling) before it enters the official record.
+- **Claim**: not "a better engine," not "a better search" — "the only system that treats open-ended discovery like an ordinary scientific claim, not like a demo."
+- **Explicit claim boundary (what this project does not claim)**: this architecture does not prove that a discovery is "intelligent" or "truly open-ended"; it only proves that the discovery has been separated from chance/artifact. The claim ceiling is always set by the claim-gate, not by this document.
+
+## 3. Map of existing pieces (based on a real code audit)
+
+| Piece | Status | Role in the target architecture |
 |---|---|---|
-| `quality_diversity.py` | ✅ کامل | آرشیو نگه‌داری کشف‌های تأییدشده |
-| `qd_search.py` | ✅ کامل — حلقه‌ی فعال (نمونه‌گیری، فرزند، ارزیابی، بازخورد) | جایگزینی جهش ساده با پیشنهاد مدل خارجی |
-| `innovation_protection.py` | ✅ کامل | جلوگیری از حذف زودهنگام کشف‌های نویدبخش |
-| `discovery.py` / `discovery_runner.py` | ⚠️ فقط قرارداد | تبدیل به فراخوان خط‌لوله‌ی ممیزی |
-| `discovery_witness.py` | ⚠️ فقط اسکلت | رکورد رسمی نتیجه‌ی هر ممیزی |
-| `open_endedness.py` | ✅ اندازه‌گیری (MODES-style) | معیار عددی «تازگی» |
-| `claimgate/` | ✅ کامل، تست‌شده روی داده‌ی بیرونی (اویدا) | داوری نهایی هر کشف |
-| `hard_experiment_01.py` | ✅ کامل، سطح ۳ اثبات‌شده | قالب ممیزی هر کشف جدید |
-| رابط مدل خارجی برای پیشنهاد | ❌ گمشده | تنها قطعه‌ی واقعاً کم |
-| **کنترل منفی برای کشف QD** | ❌ گمشده (بخش ۷ همین سند طراحیش می‌کنه) | جلوگیری از قبول کشف تصادفی |
+| `quality_diversity.py` | ✅ complete | archive that keeps confirmed discoveries |
+| `qd_search.py` | ✅ complete — active loop (sampling, offspring, evaluation, feedback) | replace simple mutation with a proposal from an external model |
+| `innovation_protection.py` | ✅ complete | prevent early deletion of promising discoveries |
+| `discovery.py` / `discovery_runner.py` | ⚠️ contract only | turn into a call to the audit pipeline |
+| `discovery_witness.py` | ⚠️ skeleton only | official record of the result of each audit |
+| `open_endedness.py` | ✅ measurement (MODES-style) | numerical criterion of "novelty" |
+| `claimgate/` | ✅ complete, tested on external data (Avida) | final adjudication of each discovery |
+| `hard_experiment_01.py` | ✅ complete, level 3 proved | audit template for each new discovery |
+| external-model interface for proposals | ❌ missing | the only piece that is truly lacking |
+| **negative control for QD discovery** | ❌ missing (section 7 of this document designs it) | prevent acceptance of a chance discovery |
 
-## ۴. معماری هدف (خط‌لوله‌ی کامل)
+## 4. Target architecture (the full pipeline)
 
 ```
-۱. qd_search.py حلقه‌ی جستجو رو اجرا می‌کنه
-۲. به‌جای جهش ساده → فراخوان مدل خارجی: «یه ماده/رفتار جدید پیشنهاد بده»
-۳. پیشنهاد رو روی اجرای خیلی کوچیک (S1) ارزون تست می‌کنیم
-۴. اگه open_endedness.py امتیاز «تازگی» کافی داد → innovation_protection.py محافظت می‌کنه
-۵. قبل از هر ادعا: discovery_runner.py خط‌لوله‌ی HARD_EXPERIMENT-مانند رو صدا می‌زنه
-   (پیش‌ثبت → تیمار/ابلیشن/کنترل‌منفی → replay → آمار)
-۶. claimgate/auditor.py سقف نهایی ادعا رو تعیین می‌کنه
-۷. فقط اگه تأیید شد → وارد quality_diversity.py آرشیو رسمی می‌شه
+1. qd_search.py runs the search loop
+2. Instead of simple mutation → call the external model: "propose a new material/behavior"
+3. We test the proposal on a very small cheap run (S1)
+4. If open_endedness.py gave a sufficient "novelty" score → innovation_protection.py protects it
+5. Before any claim: discovery_runner.py calls the HARD_EXPERIMENT-like pipeline
+   (preregistration → treatment/ablation/negative-control → replay → statistics)
+6. claimgate/auditor.py sets the final claim ceiling
+7. Only if it is confirmed → it enters quality_diversity.py, the official archive
 ```
 
-## ۵. چرا این معماری، نه چیز دیگه‌ای
+## 5. Why this architecture, and not something else
 
-- **substrate ارزون بمونه** — درس ASAL: مدل نباید داخل حلقه‌ی سنگین باشه.
-- **آرشیو محدود بمونه** — درس OMNI-EPIC: بازیابی هوشمند، نه «بی‌نهایت ماده».
-- **هیچ کشفی بدون ممیزی وارد رکورد نمی‌شه** — تنها بخشی که در هیچ رقیبی نیست.
+- **The substrate stays cheap** — the lesson of ASAL: the model must not sit inside the heavy loop.
+- **The archive stays bounded** — the lesson of OMNI-EPIC: intelligent retrieval, not "infinite material."
+- **No discovery enters the record without an audit** — the only part that is in no competitor.
 
-## ۶. مراحل ساخت (با معیار پایان دقیق برای هرکدوم)
+## 6. Build stages (with an exact completion criterion for each)
 
-### موج الف — `discovery_runner.py`
+### Wave A — `discovery_runner.py`
 ```python
 def run_discovery_pipeline(
     candidate: CandidateSpec,
@@ -69,109 +69,109 @@ def run_discovery_pipeline(
     scale: Literal["S1", "S2", "research"] = "S1",
 ) -> DiscoveryAuditReport: ...
 ```
-**معیار پایان (Definition of Done)**: تابع بالا روی حداقل ۳ کاندیدای دستی (نه از مدل) اجرا می‌شه، خروجی دیجست‌دار تولید می‌کنه، و تست واحد داره که رد/قبول رو درست تشخیص بده. **بدون این معیار، موج تموم‌شده حساب نمی‌شه.**
+**Completion criterion (Definition of Done)**: the function above runs on at least 3 manual candidates (not from the model), produces an output that has a digest, and has a unit test that correctly detects reject/accept. **Without this criterion, the wave is not counted as finished.**
 
-### موج ب — رابط مدل خارجی
+### Wave B — external-model interface
 ```python
 class NoveltyProposer(Protocol):
     def propose(self, archive_summary: ArchiveSummary) -> CandidateSpec: ...
 ```
-**معیار پایان**: حداقل دو پیاده‌سازی از این Protocol وجود داشته باشه — یکی واقعی (مدل خارجی)، یکی ساختگی/تصادفی برای تست (`RandomProposer`) — تا بشه رفتار خط‌لوله رو بدون هزینه‌ی فراخوان مدل هم تست کرد.
+**Completion criterion**: at least two implementations of this Protocol exist — one real (an external model), one fake/random for tests (`RandomProposer`) — so that the pipeline's behavior can also be tested without the cost of a model call.
 
-### موج ج — `discovery_witness.py`
-`CandidateSpec` و `DiscoveryAuditReport` به‌صورت `@dataclass(frozen=True, slots=True)`. داده‌ی بیرونی (مدل/ESP32) از یه لایه‌ی Pydantic رد می‌شه قبل از تبدیل به dataclass داخلی.
-**معیار پایان**: هر رکورد witness یه `sha256` دیجست داره که با محتوای رکورد یکی باشه (تست خودکار این رو چک کنه).
+### Wave C — `discovery_witness.py`
+`CandidateSpec` and `DiscoveryAuditReport` as `@dataclass(frozen=True, slots=True)`. External data (model/ESP32) pass through a Pydantic layer before conversion to the internal dataclass.
+**Completion criterion**: every witness record has a `sha256` digest that matches the content of the record (an automatic test checks this).
 
-### موج د — کمپین کوچیک آزمایشی
-۳ تا ۵ کشف پیشنهادی، با کنترل منفی بخش ۷.
-**معیار پایان**: گزارش با درصد رد/قبول، حتی اگه ۱۰۰٪ رد بشن — رد‌شدن هم داده‌ست، نه شکست.
+### Wave D — a small experimental campaign
+3 to 5 proposed discoveries, with the negative control of section 7.
+**Completion criterion**: a report with the reject/accept percentage, even if 100% are rejected — being rejected is also data, not a failure.
 
-### تست آماری
-توابع موجود (`paired_effect_size`, `bootstrap_ci_paired`, `exact_sign_flip_permutation_p`) با **Hypothesis** تست بشن (مثال: `paired_effect_size` هیچ‌وقت NaN برنگردونه وقتی واریانس صفره).
+### Statistical testing
+The existing functions (`paired_effect_size`, `bootstrap_ci_paired`, `exact_sign_flip_permutation_p`) are tested with **Hypothesis** (example: `paired_effect_size` never returns NaN when the variance is zero).
 
-## ۷. طراحی دقیق کنترل منفی برای کشف QD (بخش گمشده‌ی قبلی)
+## 7. Precise design of the negative control for QD discovery (the previously missing section)
 
-مشکلی که در HARD_EXPERIMENT_01 با `capsules_shuffled` افتاد (کنترل منفی ضعیف، حفظ نیمی از سودمندی) **دقیقاً همین‌جا هم می‌تونه تکرار بشه** اگه دقیق طراحی نشه. سه سطح کنترل منفی لازمه، نه یکی:
+The problem that occurred in HARD_EXPERIMENT_01 with `capsules_shuffled` (a weak negative control, preserving half of the usefulness) **can repeat exactly here too** if it is not designed precisely. Three levels of negative control are required, not one:
 
-| کنترل | چی رو رد می‌کنه | مثال دقیق |
+| Control | What it rejects | Precise example |
 |---|---|---|
-| `proposer_random` | آیا مدل واقعاً بهتر از تصادف پیشنهاد می‌ده؟ | `RandomProposer` همون فضای پارامتر رو تصادفی نمونه‌برداری کنه |
-| `proposer_shuffled_archive` | آیا مدل واقعاً از خلاصه‌ی آرشیو استفاده می‌کنه یا نادیده‌اش می‌گیره؟ | همون مدل، ولی `archive_summary` قبل از ارسال بهم‌ریخته/جابه‌جا بشه |
-| `archive_no_op` | آیا خودِ فرآیند آرشیو کردن (بدون محتوای معنادار) امتیاز مصنوعی تولید می‌کنه؟ | یه کاندیدای کاملاً خنثی (بدون اثر واقعی رو دنیا) وارد همون خط‌لوله بشه، ببینیم آیا قبول می‌شه |
+| `proposer_random` | Does the model really propose better than chance? | `RandomProposer` samples the same parameter space at random |
+| `proposer_shuffled_archive` | Does the model really use the archive summary, or does it ignore it? | the same model, but `archive_summary` is scrambled/permuted before it is sent |
+| `archive_no_op` | Does the act of archiving itself (without meaningful content) produce an artificial score? | a completely neutral candidate (with no real effect on the world) enters the same pipeline; we see whether it is accepted |
 
-**قاعده‌ی تصمیم**: کشف فقط وقتی سقف بالاتر از `runtime_observation` می‌گیره که از هر سه کنترل بالا، به‌طور معنادار بهتر عمل کرده باشه — دقیقاً هم‌راستا با چیزی که در HE01 نهایی (v6) یاد گرفتیم.
+**Decision rule**: a discovery receives a ceiling above `runtime_observation` only when it has done meaningfully better than each of the three controls above — exactly aligned with what we learned in final HE01 (v6).
 
-## ۸. افزونه‌ی اختیاری: اتصال به ربات‌های ارزون واقعی (ESP32)
+## 8. Optional add-on: connection to real cheap robots (ESP32)
 
-### معماری
+### Architecture
 ```
-موتور اصلی (پردازش کامل تکامل) → فرمان حرکت → ESP32 (فقط اجرا+حس‌گر) → داده‌ی واقعی → موتور اصلی (فیتنس واقعی)
+Main engine (full processing of evolution) → movement command → ESP32 (execution + sensor only) → real data → main engine (real fitness)
 ```
-ESP32 هیچ‌وقت جهش/انتخاب نمی‌کنه — فقط لایه‌ی نازک اجرا/حس‌گری.
+The ESP32 never mutates or selects — it is only a thin execution/sensing layer.
 
-### شاهد کمّی دقیق (این‌بار با عدد واقعی)
-Koos, Mouret & Doncieux، *"The Transferability Approach: Crossing the Reality Gap in Evolutionary Robotics"* (IEEE TEC، ۱۷(۱)، صص. ۱۲۲–۱۴۵، ۲۰۱۳): روی یه ربات چهارپا، کنترلری که فقط تو شبیه‌سازی بهینه شده بود، ۱٫۲۹ متر تو شبیه‌سازی راه رفت ولی رو ربات واقعی فقط ۰٫۴۱ متر (افت شدید = reality gap). با روش «قابلیت‌انتقال» (Transferability)، نتیجه ۱٫۱۹ متر شبیه‌سازی در مقابل ۱٫۰۹ متر واقعی شد — **با فقط ۱۱ تست روی ربات واقعی در مقابل ۲۰۰٬۰۰۰ ارزیابی در شبیه‌سازی.**
+### Precise quantitative evidence (this time with a real number)
+Koos, Mouret & Doncieux, *"The Transferability Approach: Crossing the Reality Gap in Evolutionary Robotics"* (IEEE TEC, 17(1), pp. 122–145, 2013): on a quadruped robot, a controller that had been optimized only in simulation walked 1.29 meters in simulation but only 0.41 meters on the real robot (a sharp drop = reality gap). With the "transferability" method (Transferability), the result became 1.19 meters in simulation against 1.09 meters in reality — **with only 11 tests on the real robot against 200,000 evaluations in simulation.**
 
-**درس مستقیم برای این پروژه**: نیازی به هزاران تست فیزیکی نیست. ۱۰ تا ۲۰ تست هدفمند روی ربات واقعی، اگه هوشمندانه انتخاب بشن (نه تصادفی)، برای اعتبارسنجی اولیه کافیه.
+**Direct lesson for this project**: thousands of physical tests are not required. 10 to 20 targeted tests on a real robot, if they are chosen intelligently (not at random), are enough for an initial validation.
 
-### پیش‌نیاز فنی
-فریمور ساده (Arduino/MicroPython): `move(left, right, duration)`, `read_sensor() -> {distance, light, bump}`. آداپتور پایتون: `adapters/esp32_bridge.py` هم‌الگو با `claimgate/adapters/`.
+### Technical prerequisite
+Simple firmware (Arduino/MicroPython): `move(left, right, duration)`, `read_sensor() -> {distance, light, bump}`. Python adapter: `adapters/esp32_bridge.py`, on the same pattern as `claimgate/adapters/`.
 
-### جایگاه در نقشه‌ی کلی
-موج جدا و اختیاری (Moj-ه)، فقط بعد از پایدارشدن موج‌های الف تا د دیجیتال.
+### Place in the overall map
+A separate, optional wave (Moj-e), only after digital waves A through D have stabilized.
 
-## ۹. سبک کدنویسی به‌روز (۲۰۲۶)
+## 9. Up-to-date coding style (2026)
 
-| الگو | چرا مناسبه |
+| Pattern | Why it fits |
 |---|---|
-| `typing.Protocol` به‌جای ارث‌بری عمیق | `NoveltyProposer`, `EvidenceAdapter` باید Protocol باشن |
-| `@dataclass(frozen=True, slots=True)` | برای `CandidateSpec`, `ClaimgateBundle`, `DiscoveryAuditReport` — تغییرناپذیری هم‌خوان با «شواهد دست‌نخورده» |
-| Pydantic فقط در مرز با دنیای غیرقابل‌اعتماد | داده‌ی خام ESP32/مدل خارجی — دقیقاً همون جایی که باگ `bundle_from_avida_runs` (انتخاب ستون غلط) می‌تونست با یه لایه‌ی اعتبارسنجی صریح زودتر پیدا بشه |
-| Ports & Adapters (Hexagonal) | از قبل داری! پوشه‌ی `claimgate/adapters/` دقیقاً همین الگوئه — فقط تعمیمش بده |
-| Ruff + Pyright/mypy، gate در CI | هم‌راستا با `BACKLOG.md` موجود (۱۲۷۳ لینت، ۲۶۳ تایپ) |
-| Hypothesis برای تست آماری | توضیح در موج د |
+| `typing.Protocol` instead of deep inheritance | `NoveltyProposer`, `EvidenceAdapter` must be Protocols |
+| `@dataclass(frozen=True, slots=True)` | for `CandidateSpec`, `ClaimgateBundle`, `DiscoveryAuditReport` — immutability consistent with "untouched evidence" |
+| Pydantic only at the boundary with the untrusted world | raw data from ESP32 / an external model — exactly where the `bundle_from_avida_runs` bug (selection of the wrong column) could have been found sooner with an explicit validation layer |
+| Ports & Adapters (Hexagonal) | you already have it! The `claimgate/adapters/` folder is exactly this pattern — only generalize it |
+| Ruff + Pyright/mypy, a gate in CI | aligned with the existing `BACKLOG.md` (1273 lint, 263 type) |
+| Hypothesis for statistical tests | explained under wave D |
 
-## ۱۰. ثبت ریسک (Risk Register)
+## 10. Risk register
 
-| ریسک | احتمال | اثر | کاهش‌دهنده |
+| Risk | Likelihood | Effect | Mitigation |
 |---|---|---|---|
-| فراخوان مدل خارجی هزینه‌بر/کند بشه، دوباره به بن‌بست قبلی برگردیم | متوسط | بالا | نرخ فراخوان محدود (مثلاً هر ۵۰ نسل یک‌بار)، نه هر نسل |
-| کنترل منفی (بخش ۷) خودش ناقص طراحی بشه، مثل تجربه‌ی `capsules_shuffled` | متوسط | بالا | هر سه سطح کنترل منفی رو با هم اجرا کن، نه فقط یکی |
-| ESP32 قبل از پایدارشدن موج‌های دیجیتال شروع بشه (وسوسه‌ی جذابیت سخت‌افزار) | بالا | متوسط | قانون صریح: صفر خط کد ESP32 قبل از Done موج د |
-| مدل خارجی پیشنهادهای غیرقابل‌اجرا (خارج از قید‌های فیزیکی موتور) بده | متوسط | پایین | لایه‌ی Pydantic رد می‌کنه قبل از رسیدن به شبیه‌سازی |
-| هزینه‌ی API مدل خارجی از بودجه خارج بشه | پایین-متوسط | متوسط | سقف مشخص فراخوان در هر کمپین، ثبت‌شده در witness |
+| The external-model call becomes costly/slow, and we fall back into the previous deadlock | medium | high | limit the call rate (for example once every 50 generations), not every generation |
+| The negative control (section 7) is itself incompletely designed, as in the `capsules_shuffled` experience | medium | high | run all three levels of negative control together, not only one |
+| ESP32 starts before the digital waves have stabilized (the temptation of hardware appeal) | high | medium | explicit rule: zero lines of ESP32 code before Wave D is Done |
+| The external model gives proposals that cannot be executed (outside the engine's physical constraints) | medium | low | the Pydantic layer rejects them before they reach the simulation |
+| The external-model API cost goes outside the budget | low–medium | medium | a specified call ceiling in each campaign, recorded in the witness |
 
-## ۱۱. معیار توقف/شکست کل برنامه (نه فقط هر موج)
+## 11. Stop/failure criterion for the whole program (not only for each wave)
 
-این پروژه باید متوقف یا بازطراحی بشه اگه:
-- بعد از ۳ کمپین کامل (موج د، بخش ۶)، **صفر** کشف از هر سه کنترل منفی بخش ۷ رد بشه — یعنی مدل خارجی هیچ ارزش افزوده‌ای نسبت به تصادف نداره.
-- هزینه‌ی هر فراخوان مدل + تست S1 به‌قدری بالا بشه که کمپین ۵ کاندیدایی بیشتر از چند ساعت طول بکشه (نشونه‌ی بازگشت به بن‌بست قبلی).
-- ESP32 (بخش ۸) بعد از ۲۰ تست واقعی، هنوز STR-disparity (شکاف شبیه‌سازی-واقعیت) بهتر از حالت بدون روش انتقال نشه.
+This project must be stopped or redesigned if:
+- After 3 complete campaigns (wave D, section 6), **zero** discoveries clear all three negative controls of section 7 — meaning the external model has no added value relative to chance.
+- The cost of each model call plus the S1 test becomes so high that a 5-candidate campaign takes more than a few hours (a sign of returning to the previous deadlock).
+- ESP32 (section 8), after 20 real tests, still does not make the STR-disparity (the simulation–reality gap) better than the state without the transfer method.
 
-این معیارها از قبل نوشته شدن تا تصمیم توقف، احساسی/دیرهنگام گرفته نشه.
+These criteria were written in advance so that the stop decision is not taken emotionally or too late.
 
-## ۱۲. ملاحظات ایمنی فیزیکی (برای بخش ۸)
+## 12. Physical-safety considerations (for section 8)
 
-- ربات‌های کوچیک با موتور DC/سروو ولتاژ پایین معمولاً کم‌خطرن، ولی: منبع تغذیه‌ی موتور رو جدا از ESP32 نگه دار (طبق راهنمای استاندارد ۲۰۲۶ سخت‌افزار — روی همون پین ۵ ولت نذار، وگرنه ریست/سوختن).
-- یه کلید قطع اضطراری فیزیکی (نه فقط نرم‌افزاری) روی هر ربات آزمایشی بذار.
-- تست‌های اولیه رو با ربات روی سطح ثابت/محصور انجام بده، نه در فضای باز، تا رفتار پیش‌بینی‌نشده (ناشی از reality gap) آسیب نزنه.
+- Small robots with low-voltage DC motors/servos are usually low-risk, but: keep the motor power supply separate from the ESP32 (according to the standard 2026 hardware guide — do not put it on the same 5-volt pin, or else reset/burnout).
+- Put a physical emergency cut-off switch (not only a software one) on every experimental robot.
+- Do the initial tests with the robot on a fixed/enclosed surface, not in the open, so that unpredicted behavior (caused by the reality gap) does not cause damage.
 
-## ۱۳. واژه‌نامه
+## 13. Glossary
 
-- **QD (Quality-Diversity)**: جستجوی هم‌زمان برای کیفیت و تنوع رفتاری، نه فقط بهترین راه‌حل.
-- **ASAL**: Automated Search for Artificial Life — استفاده از مدل پایه برای کشف شبیه‌سازی‌های ALife جالب.
-- **OMNI-EPIC**: تولید محیط/وظیفه‌ی جدید با کد، فیلترشده با معیار «جالب‌بودن».
-- **MODES**: چارچوب اندازه‌گیری پیچیدگی/باز-پایان‌ناپذیری در ALife.
-- **Reality Gap / STR Disparity**: شکاف بین رفتار شبیه‌سازی‌شده و رفتار واقعی رو سخت‌افزار.
-- **ADF**: Automatically Defined Functions — واحد تابعی/منطقی قابل‌تکامل (کوزا).
+- **QD (Quality-Diversity)**: searching at the same time for quality and for behavioral diversity, not only for the best solution.
+- **ASAL**: Automated Search for Artificial Life — using a foundation model to discover interesting ALife simulations.
+- **OMNI-EPIC**: generating a new environment/task in code, filtered by an "interestingness" criterion.
+- **MODES**: a framework for measuring complexity/open-endedness in ALife.
+- **Reality Gap / STR Disparity**: the gap between simulated behavior and real behavior on hardware.
+- **ADF**: Automatically Defined Functions — an evolvable functional/logical unit (Koza).
 
-## ۱۴. ارزیابی صادقانه: این سند به‌تنهایی چقدر ارزش داره؟
+## 14. Honest evaluation: how much is this document worth by itself?
 
-**بدون اجرا، فقط به‌عنوان سند:**
-- ارزش علمی/تجربی: تقریباً صفر — هیچ داده تولید نشده.
-- ارزش جهت‌دهی: بالا — نقشه‌ی مشخص، معیار پایان، ریسک، و معیار توقف از قبل مشخصن؛ این خودش جلوی خیلی از تله‌های قبلی رو می‌گیره.
-- ارزش برای گفتگو با محقق واقعی: بالا — سطح جزئیات (معیار پایان، ریسک، ایمنی) نشون می‌ده فکر مهندسی جدی پشتشه.
-- **نکته‌ی مهم**: ارزش واقعی فقط با اجرای موج الف شروع می‌شه. این نسخه کامل‌تره، ولی هنوز کد نیست.
+**Without execution, only as a document:**
+- Scientific/empirical value: nearly zero — no data have been produced.
+- Orienting value: high — a specific map, a completion criterion, the risks, and a stop criterion are specified in advance; this itself blocks many of the previous traps.
+- Value for a conversation with a real researcher: high — the level of detail (completion criterion, risk, safety) shows that there is serious engineering thought behind it.
+- **Important point**: the real value starts only with the execution of wave A. This version is more complete, but it is still not code.
 
 ---
-*تهیه‌شده بر اساس ممیزی مستقیم کد ریپوی CodonTrace Genesis و ادبیات: Mouret & Clune (arXiv:1504.04909, 2015)؛ Chatzilygeroudis et al. (Springer, 2021)؛ ASAL — Kumar et al. (2024)؛ OMNI-EPIC (2024)؛ Flageat, Janmohamed, Lim & Cully (IEEE TEVC 30(1), 2026؛ arXiv:2409.13315)؛ Koos, Mouret & Doncieux (IEEE TEC 17(1):122-145, 2013)؛ راهنمای سبک پایتون ۲۰۲۶.*
+*Prepared from a direct audit of the CodonTrace Genesis repo code and the literature: Mouret & Clune (arXiv:1504.04909, 2015); Chatzilygeroudis et al. (Springer, 2021); ASAL — Kumar et al. (2024); OMNI-EPIC (2024); Flageat, Janmohamed, Lim & Cully (IEEE TEVC 30(1), 2026; arXiv:2409.13315); Koos, Mouret & Doncieux (IEEE TEC 17(1):122-145, 2013); the 2026 Python style guide.*

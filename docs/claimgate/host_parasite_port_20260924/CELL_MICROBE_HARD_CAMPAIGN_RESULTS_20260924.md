@@ -216,7 +216,7 @@ fitness constraint gap ≈ 0.116.
 
 **Modest / not overclaimed:** all scientific hypotheses here **falsify** or stay
 at runtime/candidate ceilings; no Red Queen, no complexity emergence, no gene
-identity, no clinical path. That is the point — cool contrasts without الکی
+identity, no clinical path. That is the point — cool contrasts without bogus
 (fake) claim inflation.
 
 ---

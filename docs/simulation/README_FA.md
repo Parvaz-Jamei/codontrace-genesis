@@ -1,79 +1,79 @@
-# Simulation Atlas — پنل علمی لایه‌ای
+# Simulation Atlas — layered scientific panel (now in English)
 
-این صفحه React به منوی «اطلس لایه‌ها / Layer Atlas» اضافه شده؛ مسیر مستقیم هم `/simulation.html?run=RUN_ID` است. همان کنترل‌های اصلی پنل باقی می‌مانند. Play این صفحه **بازپخش تصویر** است، نه start/resume موتور؛ از کارت اجرای آزمایش برای کنترل worker استفاده کنید.
+This React page has been added to the "Layer Atlas" menu; the direct path is also `/simulation.html?run=RUN_ID`. The same main controls of the panel remain. Play on this page is **image replay**, not a start or resume of the engine; use the experiment-run card to control the worker.
 
-## قابلیت‌ها
+## Capabilities
 
-- انتخاب اجرای واقعی و seed؛ کش و پاسخ API بین seedها مخلوط نمی‌شوند.
-- نماهای single slice و stack، عمق تاریخچه ۱ تا ۸ نسل ثبت‌شده، فاصله لایه‌ها، zoom و تایم‌لاین.
-- play/pause، جلو/عقب، سرعت ۰٫۵ تا ۸ فریم‌برثانیه، loop و follow newest با refresh هر پنج ثانیه.
-- عامل زنده، حلقه و علامت مثبت برای تولد ثبت‌شده، ضربدر مرگ ثبت‌شده، خط والد–فرزند و پیوند تولد دووالدی؛ رویدادها صرفاً از metadata واقعی موتور هستند.
-- inspector با ID، مختصات، ATP و genome digest. رنگ بر اساس digest است، نه ادعای میزبان/انگل. رنگ‌ها می‌توانند تکرار شوند؛ ID/digest مرجع تشخیص‌اند.
-- آمار population/births/deaths/two-parent births؛ مقدار ثبت‌نشده «—» است. تولد دووالدی معادل همه تلاش‌های جفت‌گیری نیست.
-- خروجی SVG فریم جاری و ZIP حداکثر ۱۶ تصویر ثبت‌شده نزدیک انتخاب، همراه manifest نسل‌های صادرشده و سقف glyph. هیچ نسل بینابینی ساخته نمی‌شود.
-- سقف glyph قابل انتخاب ۲۰۰ تا ۲۰۰۰ برای هر لایه؛ آمار جمعیت کامل است. عامل‌های یک سلول جابه‌جا نمی‌شوند؛ هم‌پوشانی واقعی حفظ می‌شود و می‌تواند بعضی نمادها را بپوشاند.
-- متن راهنما، شکل‌های متفاوت، focus و کنترل کیبورد. این‌ها ادعای گواهی کامل WCAG نیستند.
+- Select a real run and a seed; the cache and the API response are not mixed across seeds.
+- Single-slice and stack views, a history depth of 1 to 8 recorded generations, layer spacing, zoom, and a timeline.
+- play/pause, forward/back, speed from 0.5 to 8 frames per second, loop, and follow newest, with a refresh every five seconds.
+- A living agent, a ring and a plus mark for a recorded birth, a cross for a recorded death, a parent–child line, and a two-parent birth link; events come only from the engine's real metadata.
+- An inspector with ID, coordinates, ATP, and genome digest. Color is based on the digest, not on a host/parasite claim. Colors can repeat; the ID and the digest are the reference for identification.
+- Statistics for population/births/deaths/two-parent births; an unrecorded value is "—". A two-parent birth is not the same as every mating attempt.
+- SVG output of the current frame, and a ZIP of at most 16 recorded images near the selection, together with a manifest of the exported generations and the glyph cap. No intermediate generation is created.
+- A selectable glyph cap of 200 to 2000 per layer; the population statistics are complete. Agents in one cell are not moved; real overlap is preserved and can cover some symbols.
+- Help text, distinct shapes, focus, and keyboard control. These are not a claim of full WCAG certification.
 
-## ثبت هنگام اجرای آزمایش
+## Recording during an experiment run
 
-قبل از run_ticks، در **همان worker هر seed** اضافه کنید:
+Before run_ticks, add the following in **the same worker of each seed**:
 
 ```python
 from pathlib import Path
 from codontrace.visualization import SimulationRecorder
 
-# run_directory باید همان ریشه کارت، یا ریشه output آن باشد.
+# run_directory must be the card root itself, or the root of its output.
 recorder = SimulationRecorder(Path(run_directory), every=1).attach(engine)
 result = engine.run_ticks()
-recorder.finalize()  # فاصله پایانی ناقص در every>1 هم ثبت می‌شود.
+recorder.finalize()  # an incomplete final gap is recorded even when every>1.
 ```
 
-Observer موجود موتور استفاده می‌شود؛ core engine، RNG و fitness تغییر نمی‌کنند. `_tick_results[-1]` فقط برای خواندن outcome آخر استفاده می‌شود و قرارداد آن در تست اتصال بررسی شده است. every>1 میزان ذخیره‌سازی را کم می‌کند؛ birth/death بین فریم‌های ضبط‌شده جمع می‌شوند. در every>1 در پایان `recorder.finalize()` را صدا بزنید تا فاصله پایانی ناقص هم با شمارنده‌های واقعی ثبت شود؛ نسل بینابینی نمی‌سازد و روی فریم موجود دوباره نمی‌نویسد.
+The engine's existing observer is used; the core engine, the RNG, and fitness do not change. `_tick_results[-1]` is used only to read the last outcome, and that contract was checked in the connection test. every>1 reduces how much is stored; births and deaths between recorded frames are accumulated. When every>1, call `recorder.finalize()` at the end so that an incomplete final gap is also recorded with the real counters; it does not create an intermediate generation, and it does not write again onto an existing frame.
 
-مسیر داده:
+Data path:
 
 ```text
 RUN_DIRECTORY/simulation/seed_7/frame_000000000000.json
 RUN_DIRECTORY/simulation/seed_7/frame_000000000001.json
 ```
 
-فریم قبل از اعلام آماده‌بودن، به‌صورت atomic منتشر می‌شود؛ writer رقیب حق overwrite ندارد. برای armهای متفاوتِ یک seed، کارت/دایرکتوری مستقل بسازید. فایل‌های قبل موجود بازنویسی نمی‌شوند. چارچوب console هر script اختصاصی را نمی‌تواند از بیرون مجبور به ثبت موقعیت کند؛ تیم باید recorder را در محل ساخت engine همان script attach کند. گزارش صرفاً آماری برای ساخت صحنه فضایی کافی نیست.
+A frame is published atomically before it is declared ready; a competing writer is not allowed to overwrite. For different arms of one seed, create an independent card or directory. Files that already exist are not rewritten. The console framework cannot, from the outside, force every dedicated script to record position; the team must attach the recorder at the place where that script builds the engine. A report that is only statistical is not enough to build a spatial scene.
 
-مثال واقعی دیجیتال با سه seed:
+A real digital example with three seeds:
 
 ```bash
 python examples/simulation_observatory.py --output simulation_runs/run_atlas --generations 24 --population 16
 python -m codontrace.console --host 127.0.0.1 --port 8765
 ```
 
-در پنل اجرای `run_atlas` را باز کنید. این مثال خروجی **موتور دیجیتال واقعی** است، نه آزمایش فیزیکی و نه dataset نمایشی دست‌ساز. ممکن است جمعیت منقرض شود؛ صفر واقعی نمایش داده می‌شود. تمهید ضبط، نتیجه را مثبت نمی‌کند.
+In the panel, open the run `run_atlas`. This example is output of the **real digital engine**, not a physical experiment and not a handmade display dataset. The population may go extinct; a real zero is shown. The recording arrangement does not make the result positive.
 
-## تبدیل اجرای ذخیره‌شده
+## Converting a stored run
 
 ```bash
 python -m codontrace.visualization --input core_result.json --output simulation_runs/run_imported
 ```
 
-ورودی باید نتیجه کامل Genesis با run و ticks/generation_result/population/world_after باشد. گزارش summary-only قبول نمی‌شود. ورودی حداکثر ۶۴ MiB؛ برای اجراهای بزرگ از recorder زنده استفاده کنید. این CLI تبدیل داده است، نه اجرای مجدد. اجرای ناموفق تبدیل را با خروجی تازه تکرار کنید؛ فایل‌های قبلی overwrite نمی‌شوند.
+The input must be a complete Genesis result, with run and with ticks/generation_result/population/world_after. A summary-only report is not accepted. The input is at most 64 MiB; for large runs, use the live recorder. This CLI converts data; it does not rerun the experiment. Repeat a failed conversion with a fresh output; previous files are not overwritten.
 
-## API و ایمنی
+## API and safety
 
-GET `/api/runs/RUN_ID/simulation?seed=7&cursor=0&limit=8`، با توکن API اپراتور مطابق سرویس قبلی. cursor شاخص فریم ضبط‌شده است، نه شماره نسل. هر درخواست حداکثر ۳۲ فریم، هر فایل ۸ MiB و جمع فایل‌ها ۱۶ MiB؛ هر فریم حداکثر ۲۰٬۰۰۰ عامل ثبت‌شده. اگر جمعیت بیشتر است، این نسخه recorder مناسب آن اجرا نیست و باید chunking اضافه شود. اگر صفحه به سقف حجم برسد، کلاینت فریم انتخاب‌شده را مستقل دریافت می‌کند. شاخص هر seed حداکثر ۱۰۰٬۰۰۰ فریم و هر session حداکثر ۲۵۶ seed. streamها نباید engine run_id متفاوت داشته باشند.
+GET `/api/runs/RUN_ID/simulation?seed=7&cursor=0&limit=8`, with the operator API token, as in the previous service. cursor is the index of the recorded frame, not the generation number. Each request is at most 32 frames, each file is 8 MiB, and the files together are 16 MiB; each frame has at most 20,000 recorded agents. If the population is larger, this version of the recorder is not suitable for that run, and chunking must be added. If a page hits the size cap, the client fetches the selected frame on its own. The index of each seed is at most 100,000 frames, and each session is at most 256 seeds. Streams must not have different engine run_id values.
 
-پذیرش فایل غیرمتناهی، شمارنده متناقض، symlink خارج کارت، seed اشتباه یا مختصات نامعتبر ممنوع است. در آرشیو، pause و stop موتور مانع خواندن فریم نمی‌شود. توکن در حافظه session می‌ماند. دسترسی به این API readonly است؛ روی برد firmware یا کد دلخواه اجرا نمی‌کند.
+Accepting a non-finite file, a contradictory counter, a symlink outside the card, a wrong seed, or invalid coordinates is forbidden. In the archive, pausing or stopping the engine does not block reading of frames. The token stays in session memory. Access to this API is readonly; it does not run firmware or arbitrary code on the board.
 
-## حدود معنا
+## Limits of meaning
 
-موقعیت‌ها در مرز نسل ثبت می‌شوند؛ مسیر حرکت درون نسل بازسازی نمی‌شود. عمق عمودی لایه‌ها کدگذاری زمان است، نه مختصات فیزیکی z. ضربدر مرگ روی آخرین موقعیت ثبت‌شده است؛ اگر عامل بین دو فریم متولد و مرده و موقعیتش ضبط نشده باشد، شمارنده مرگ وجود دارد ولی نشان مکان جعلی نمی‌سازیم. پیوندها parentage / تولد دووالدی‌اند؛ این پچ تمام یال‌های causal graph یا تبادل capsule را بدون record مستقل رسم نمی‌کند.
+Positions are recorded at the generation boundary; motion inside a generation is not reconstructed. The vertical depth of the layers is an encoding of time, not a physical z coordinate. The death cross is placed on the last recorded position; if an agent was born and died between two frames and its position was not recorded, the death counter exists, but we do not invent a fake location marker. The links are parentage / two-parent birth; this patch does not draw every edge of the causal graph, or capsule exchange, without an independent record.
 
-برای تست گرافیکی در مرورگر واقعی: عرض‌های ۳۹۰، ۷۶۸ و ۱۴۴۰؛ حالت paused/stop؛ نسل بدون عامل؛ دو seed با ID عامل یکسان؛ خطای API و تغییر سریع seed؛ تصویر SVG و ZIP؛ سقف ۲۰۰۰ glyph در هر لایه؛ ورود کیبورد و انتخاب عامل. Chromium در محیط ساخت اجرا نشد؛ DOM و API واقعی و رندر مستقل SVG بررسی شده‌اند، ولی تأیید pixel/layout مرورگر ادعا نشده است.
+For a graphical test in a real browser: widths 390, 768, and 1440; paused/stop; a generation with no agent; two seeds with the same agent ID; an API error and a rapid seed change; the SVG image and the ZIP; a cap of 2000 glyphs per layer; keyboard entry and agent selection. Chromium did not run in the build environment; the real DOM and API, and independent SVG rendering, were checked, but browser pixel/layout confirmation is not claimed.
 
-## اصلاحات V3 و ابزار LLM
+## V3 fixes and the LLM tool
 
-خروجی sequence قبل از هر import غیرهمزمان، snapshot جدا از فریم‌ها و scope می‌گیرد. اگر کاربر وسط export seed را عوض کند، فایل همان seed اولیه می‌ماند؛ manifest علاوه بر نسل، tick، engine_run_id و شمارنده جمعیت را ثبت می‌کند. کلیک تکراری export تا پایان مسدود است. توکن اختصاصی Atlas بر توکن عمومی console اولویت دارد و فهرست runها پس از تغییر آن دوباره خوانده می‌شود.
+Before every asynchronous import, sequence output takes a snapshot that is separate from the frames and from the scope. If the user changes the seed in the middle of an export, the file stays that of the initial seed; the manifest records, in addition to the generation, the tick, engine_run_id, and the population counter. A repeated export click is blocked until the export finishes. The dedicated Atlas token takes priority over the general console token, and the run list is read again after that token changes.
 
-ابزار readonly `simulation_inspect` به فهرست ابزارهای LLM افزوده شده؛ پارامترهای ساده `run_id`, `seed`, `cursor`, `limit` دارد. فقط scope اجرای انتخاب‌شده را می‌خواند؛ خروجی جدول شمارنده‌های واقعی و نمودار جمعیت–نسل همراه provenance است. `cursor` شاخص فریم است، `limit` حداکثر ۳۲. در pause/stop نیز آرشیو قابل خواندن است. این ابزار هیچ فرمان برد یا worker صادر نمی‌کند. unknownها به صفر تبدیل نمی‌شوند.
+The readonly tool `simulation_inspect` has been added to the list of LLM tools; it has the simple parameters `run_id`, `seed`, `cursor`, `limit`. It reads only the scope of the selected run; the output is a table of the real counters and a population–generation chart, together with provenance. `cursor` is the frame index, and `limit` is at most 32. The archive is readable in pause/stop as well. This tool issues no board command and no worker command. Unknowns are not turned into zero.
 
-برای انقراض، generation همچنان ساعت بازپخش است؛ tick فعالیت عامل‌ها می‌تواند ثابت شود. نبود آرایه population به معنی «جمعیت صفر» نیست و ورودی رد می‌شود. snapshot اولیه پیوند تولدهای تاریخی را به عنوان رویداد جدید رسم نمی‌کند. lineage نامعتبر و شناسه تکراری، نشان مرگ روی عامل زنده، شمارنده کمتر از نشان‌ها و seed directory غیر canonical پذیرفته نمی‌شوند.
+For extinction, generation is still the replay clock; the activity tick of the agents may stay constant. Absence of a population array does not mean "population zero," and the input is rejected. The initial snapshot does not draw historical birth links as a new event. Invalid lineage and a duplicate identifier, a death marker on a living agent, a counter lower than the markers, and a non-canonical seed directory are not accepted.
 
-ضبط‌کننده باید در thread اجرای engine attach و finalize شود؛ قفل recorder به معنی thread-safe شدن خود engine نیست. خواندن همزمان فایل‌های منتشرشده از API مجاز است. برای restart/arm متفاوت، directory تازه استفاده کنید؛ تاریخچه قبلی بازنویسی نمی‌شود.
+The recorder must be attached and finalized on the thread that runs the engine; a recorder lock does not mean that the engine itself has become thread-safe. Concurrent reading of published files from the API is allowed. For a different restart or arm, use a fresh directory; previous history is not rewritten.

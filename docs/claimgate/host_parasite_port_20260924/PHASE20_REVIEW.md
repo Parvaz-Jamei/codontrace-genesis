@@ -16,7 +16,7 @@ C — ClaimGate / V&V / causal methodology.
 - `attach_resource_dynamics_factorial` (prereg-bound).
 - Tests in `tests/test_host_parasite_phase20.py`.
 
-## موج ۱ / Critique round 1 (experts A / B / C)
+## wave 1 / Critique round 1 (experts A / B / C)
 
 ### A
 
@@ -44,7 +44,7 @@ C — ClaimGate / V&V / causal methodology.
 
 Phase 20 green; hypothesis falsified under honesty map; pins untouched.
 
-## موج ۲ / Critique round 2 (experts A / B / C)
+## wave 2 / Critique round 2 (experts A / B / C)
 
 ### A
 

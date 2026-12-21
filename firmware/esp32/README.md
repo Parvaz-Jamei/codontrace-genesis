@@ -1,4 +1,4 @@
-# ESP32 Moj-ه firmware (thin execute+sense only)
+# ESP32 Moj-e firmware (thin execute+sense only)
 
 Evolution, selection, and mutation run **on the host** — never on this device.
 The ESP32 only executes `move(left, right, duration)` and reports

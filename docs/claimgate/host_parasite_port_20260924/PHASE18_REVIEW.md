@@ -19,7 +19,7 @@ C — ClaimGate / V&V / causal methodology.
   matrix, attach ladder stability, BAIC pin SHA256).
 - README / REQUIREMENTS soft-complete pointer for Wave 5 Phase 18.
 
-## موج ۱ / Critique round 1 (experts A / B / C)
+## wave 1 / Critique round 1 (experts A / B / C)
 
 ### A — feasibility / testable surface
 
@@ -49,7 +49,7 @@ C — ClaimGate / V&V / causal methodology.
 
 Phase 18 unit tests green; pins untouched; `red_queen_proved` still blocked.
 
-## موج ۲ / Critique round 2 (experts A / B / C)
+## wave 2 / Critique round 2 (experts A / B / C)
 
 ### A
 

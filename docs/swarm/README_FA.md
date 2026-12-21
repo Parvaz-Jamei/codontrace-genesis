@@ -1,70 +1,70 @@
-# Genesis Wi-Fi Sensor Swarm — V1
+# Genesis Wi-Fi Sensor Swarm — V1 (now in English)
 
-این پچ روی `694af75a4047c98a24eb90e7f1c8bf10ff149d8c` ساخته شده است. هیچ firmware، push یا تغییر پیش‌فرض در اکولوژی موتور ندارد. میکروکنترلر یا کامپیوتر تک‌بردی فقط قرارداد شبکه را پیاده می‌کند؛ Genesis داده و قابلیت‌ها را می‌گیرد، تحلیل می‌کند و درخواست می‌فرستد.
+This patch is built on `694af75a4047c98a24eb90e7f1c8bf10ff149d8c`. It has no firmware, no push, and no default change to the engine ecology. A microcontroller or a single-board computer only implements the network contract; Genesis takes the data and the capabilities, analyzes them, and sends a request.
 
-## راه‌اندازی
+## Setup
 
 ```bash
 python -m pip install -e '.[swarm]'
-# API token را از secret manager یا محیط امن تنظیم کنید؛ داخل git ننویسید.
+# Set the API token from a secret manager or a secure environment; do not write it inside git.
 python -m codontrace.swarm serve --host 127.0.0.1 --port 8765 --swarm-id lab
 ```
 
-پنل مستقل: `http://127.0.0.1:8765/swarm.html`. پنل اصلی دست‌نخورده است. شروع/ادامه، pause و stop مربوط به پذیرش داده و فرمان‌های میزبان هستند؛ توقف فیزیکی نمونه‌برداری برد تنها با قابلیت firmware و پاسخ تأییدشده ممکن است. اتصال به شبکه با `--host 0.0.0.0` به `CODONTRACE_API_TOKEN` نیاز دارد. خارج localhost، HTTP را پشت reverse proxy با TLS قرار دهید. سرور console خود TLS termination انجام نمی‌دهد.
+Standalone panel: `http://127.0.0.1:8765/swarm.html`. The main panel is untouched. Start/continue, pause, and stop concern acceptance of data and host commands; a physical stop of board sampling is possible only with a firmware capability and a confirmed response. Binding to the network with `--host 0.0.0.0` requires `CODONTRACE_API_TOKEN`. Outside localhost, put HTTP behind a reverse proxy with TLS. The console server itself does not terminate TLS.
 
-برای MQTT و API در **یک پردازش**:
+For MQTT and the API in **one process**:
 
 ```bash
-# CODONTRACE_MQTT_USERNAME و CODONTRACE_MQTT_PASSWORD را خارج کد تنظیم کنید.
+# Set CODONTRACE_MQTT_USERNAME and CODONTRACE_MQTT_PASSWORD outside the code.
 python -m codontrace.swarm serve --swarm-id lab --mqtt-host broker.example --mqtt-port 8883 --ca-file ca.pem
 ```
 
-Broker باید TLS، احراز هویت و ACL مستقل هر node داشته باشد: هر node فقط روی `genesis/swarm/lab/NODE/up` publish و روی `genesis/swarm/lab/NODE/down` subscribe کند. اعلان wifi=true به‌تنهایی اثبات اتصال Wi-Fi یا هویت نیست؛ این‌ها مسئولیت شبکه/احراز هویت هستند. QoS=1 ممکن است پیام را تکرار کند: ورودی با boot_id/seq حذف تکرار می‌شود و firmware باید command_id را idempotent اجرا کند. retain برای telemetry و فرمان ممنوع است. ACK حمل‌ونقل MQTT معادل اجرای فرمان نیست؛ پاسخ node لازم است.
+The broker must have TLS, authentication, and an independent ACL for each node: each node publishes only on `genesis/swarm/lab/NODE/up` and subscribes only on `genesis/swarm/lab/NODE/down`. An announcement of wifi=true is not, by itself, proof of a Wi-Fi connection or of identity; those are the responsibility of the network and of authentication. QoS=1 may repeat a message: input is deduplicated by boot_id/seq, and firmware must execute command_id idempotently. retain is forbidden for telemetry and for commands. An MQTT transport ACK is not the same as executing the command; a response from the node is required.
 
-## قرارداد پیام
+## Message contract
 
-`schema=genesis_swarm_v1`، `swarm_id`، `node_id`، `boot_id`، `seq` عدد صحیح صعودی، `kind` و `payload` اجباری‌اند. اولین پیام هر boot باید hello باشد. همه عددها finite، زمان‌ها UTC millisecond و ساعت نمونه‌برداری همگام باشند. دستگاهی با ساعت نسبی باید در adapter به زمان UTC نگاشت کند و عدم قطعیت آن را پیش از اجرای علمی اندازه بگیرد.
+`schema=genesis_swarm_v1`, `swarm_id`, `node_id`, `boot_id`, `seq` as an ascending integer, `kind`, and `payload` are required. The first message of every boot must be hello. All numbers are finite, times are UTC milliseconds, and the sampling clock is synchronized. A device with a relative clock must be mapped to UTC time in the adapter, and that uncertainty must be measured before a scientific run.
 
 ```json
 {"schema":"genesis_swarm_v1","swarm_id":"lab","node_id":"esp01","boot_id":"boot1","seq":0,"kind":"hello","payload":{"wifi":true,"channels":{"temp":{"quantity":"temperature","unit":"degC"}},"operations":["sample","raw","features","result","set_rate","pipeline","capsule"]}}
 ```
 
-Reading: `channel, sample_ms, value, processing_version`؛ اختیاری: `raw` تا ۲۵۶ مقدار، `features` تا ۳۲، `quality` در [۰،۱]، `reference` همراه `reference_id` و `energy_j`. مرجع صرفاً داده اعلام‌شده است؛ مستقل‌بودن و کالیبراسیون آن را پژوهشگر باید تأیید کند. heartbeat دارای payload خالی است. reply شامل `command_id, ok` و message اختیاری است. firmware فقط operations واقعاً پشتیبانی‌شده را advertise کند. pipeline/capsule تنظیمات عددی محدود می‌فرستند، نه کد اجرایی دلخواه.
+Reading: `channel, sample_ms, value, processing_version`; optional: `raw` up to 256 values, `features` up to 32, `quality` in [0, 1], `reference` together with `reference_id` and `energy_j`. A reference is only declared data; the researcher must confirm that it is independent and that it is calibrated. A heartbeat has an empty payload. A reply includes `command_id, ok` and an optional message. Firmware advertises only the operations it actually supports. pipeline/capsule send bounded numeric settings, not arbitrary executable code.
 
-محدودیت‌ها: ۲۵۶ node برای هر swarm، ۳۲ session در سرویس، ۲۵۶ فرمان pending، آرشیو ۱۰۲۴ فرمان، نمایش ۵۱۲ خوانش و ۱۲۸ مرز موتور. آرشیو کامل در events.jsonl باقی می‌ماند؛ پنل آرشیو کامل را در RAM بارگذاری نمی‌کند. TTL پیش‌فرض ۱۰ ثانیه، skew مجاز ۲ ثانیه، alignment در fusion یک ثانیه. دستگاه rebootشده وزن اعتماد پیشین را به ارث نمی‌برد؛ تغییر processing_version نیز وزن را reset می‌کند. در نبود داده معتبر خروجی None است، نه صفر ساختگی.
+Limits: 256 nodes per swarm, 32 sessions in the service, 256 pending commands, an archive of 1024 commands, display of 512 readings, and 128 engine boundaries. The full archive stays in events.jsonl; the panel does not load the full archive into RAM. The default TTL is 10 seconds, the allowed skew is 2 seconds, and alignment in fusion is one second. A rebooted device does not inherit the previous trust weight; a change of processing_version also resets the weight. When there is no valid data, the output is None, not a fabricated zero.
 
-## API و ابزار LLM
+## API and the LLM tool
 
-POST `/api/swarm` با `Authorization: Bearer TOKEN` و بدنه `{"action":"snapshot","args":{"swarm_id":"lab"}}`. GET snapshot هم محافظت شده است. برای nodeهای HTTP می‌توان `CODONTRACE_SWARM_NODE_TOKENS` را یک JSON object مانند `{"lab/esp01":"secret"}` تنظیم کرد. این توکن فقط ingest همان node را مجاز می‌کند؛ توکن اپراتور را به node ندهید. secrets در snapshot و log ثبت نمی‌شوند.
+POST `/api/swarm` with `Authorization: Bearer TOKEN` and body `{"action":"snapshot","args":{"swarm_id":"lab"}}`. GET snapshot is protected as well. For HTTP nodes, `CODONTRACE_SWARM_NODE_TOKENS` can be set to a JSON object such as `{"lab/esp01":"secret"}`. This token allows only ingest for that same node; do not give the operator token to a node. Secrets are not recorded in the snapshot or in the log.
 
-| action | پارامترها علاوه بر swarm_id | کار واقعی |
+| action | parameters besides swarm_id | actual work |
 |---|---|---|
-| snapshot | — | داده و وضعیت واقعی، حتی paused/stopped |
-| ingest | message | ورود hello/reading/heartbeat/reply |
-| command | node_id, operation, params؛ timeout_ms اختیاری | pending با پاسخ هم‌هویت و انقضا |
-| status | status: running/paused/stopped | کنترل intake میزبان |
-| fusion | quantity, unit؛ mode اختیاری | median/mean/calibrated با کنترل واحد و تازگی |
-| diagnosis | quantity, unit؛ reference,tolerance اختیاری | نامزد خطا؛ بدون ادعای تشخیص علّی |
-| plan | quantity, unit؛ budget اختیاری | ارسال درخواست oldest-first بر اساس قابلیت و دسترس‌پذیری |
-| calibrate | key, reference, reference_id؛ scale اختیاری | یادگیری وزن روی مرجع اعلام‌شده |
-| pipeline_fit | values,references,seed؛ rounds اختیاری | جست‌وجوی تکاملی پردازش روی میزبان |
-| capsule_validate | candidate,baseline,values,references؛ minimum_gain اختیاری | قبول/رد انتقال بر اساس validation محلی |
-| processing_contrast | frame,reference؛ tolerance اختیاری | مقایسه raw/processed با مرجع |
-| information_level | options,byte_budget,maximum_mse | انتخاب raw/features/result با بودجه JSON و خطای validation اعلام‌شده |
-| twin_fit | references,observations | twin کالیبراسیون خطی، نه twin کامل فیزیکی |
-| coevolve | references,seed؛ rounds,disturbance_budget اختیاری | هم‌سازگاری محدود policy/اختلال روی میزبان |
+| snapshot | — | real data and status, even when paused/stopped |
+| ingest | message | intake of hello/reading/heartbeat/reply |
+| command | node_id, operation, params; optional timeout_ms | pending, with a same-identity response and expiry |
+| status | status: running/paused/stopped | control of host intake |
+| fusion | quantity, unit; optional mode | median/mean/calibrated, with a check of unit and freshness |
+| diagnosis | quantity, unit; optional reference, tolerance | an error candidate; no claim of causal diagnosis |
+| plan | quantity, unit; optional budget | send an oldest-first request based on capability and availability |
+| calibrate | key, reference, reference_id; optional scale | learn a weight on the declared reference |
+| pipeline_fit | values, references, seed; optional rounds | evolutionary search of processing on the host |
+| capsule_validate | candidate, baseline, values, references; optional minimum_gain | accept or reject transfer based on local validation |
+| processing_contrast | frame, reference; optional tolerance | compare raw/processed with the reference |
+| information_level | options, byte_budget, maximum_mse | choose raw/features/result under a JSON budget and the declared validation error |
+| twin_fit | references, observations | a linear calibration twin, not a complete physical twin |
+| coevolve | references, seed; optional rounds, disturbance_budget | limited co-adaptation of policy and disturbance on the host |
 
-هر action فیلدهای ناشناخته را رد می‌کند. اطلاعات سطح‌های مختلف باید validation_id داشته باشند. خروجی information_level فقط اندازه payload کاربردی را می‌سنجد، نه انرژی رادیو یا سربار Wi-Fi.
+Every action rejects unknown fields. Information at the different levels must have a validation_id. The information_level output measures only the size of the useful payload, not radio energy or Wi-Fi overhead.
 
-ابزار `swarm_inspect` در catalog ابزارهای علمی LLM اضافه شده است: فقط خواندنی، با swarm_id و محدود به selected_run_id اگر انتخاب شده باشد. تحلیل و نمودار از تاریخچه ثبت‌شده، حتی در pause/stop؛ نمودارها بر اساس quantity/unit جدا می‌شوند. این پچ به LLM اختیار ارسال فرمان سخت‌افزاری نمی‌دهد؛ اپراتور از API استفاده می‌کند. تعمیم کنترل خودکار نیازمند policy اجازه مستقل است.
+The tool `swarm_inspect` has been added to the catalog of scientific LLM tools: read-only, with swarm_id, and limited to selected_run_id if one has been selected. Analysis and charts come from the recorded history, including in pause/stop; charts are separated by quantity/unit. This patch does not give the LLM authority to send a hardware command; the operator uses the API. Extending this to automatic control requires a separate permission policy.
 
-## اتصال واقعی به موتور
+## A real connection to the engine
 
-`SwarmEngineLink.attach(engine)` به generation_boundary_observers موتور واقعی وصل می‌شود و run_id، spec_digest، fusion و فرمان‌ها را ثبت می‌کند. حالت پیش‌فرض **مشاهده‌گر** است. برای اثرگذاری داده بر محیط، mapper دامنه‌محور ارائه کنید و از `link.run_ticks()` استفاده کنید؛ نگاشت قبل از گام موتور انجام می‌شود. `engine.run_ticks()` مستقیم نگاشت ورودی را اجرا نمی‌کند. داده حسگر الزاماً ATP دیجیتال نیست؛ تبدیل انرژی یا کمیت فیزیکی باید واحددار و آزموده باشد. تکامل pipeline این پچ روی میزبان است و نباید به‌عنوان fitness زایشی همه ارگانیسم‌های ALife معرفی شود.
+`SwarmEngineLink.attach(engine)` attaches to the real engine's generation_boundary_observers and records run_id, spec_digest, fusion, and commands. The default mode is **observer**. For data to affect the environment, provide a domain-specific mapper and use `link.run_ticks()`; the mapping is done before the engine step. A direct `engine.run_ticks()` does not run the input mapping. Sensor data is not necessarily digital ATP; a conversion of energy or of a physical quantity must carry a unit and must be tested. Pipeline evolution in this patch is on the host and must not be presented as the reproductive fitness of every ALife organism.
 
-یک coordinator مشترک در یک پردازش برای engine/API/MQTT استفاده کنید. journal روی filesystem محلی، تک‌نویسنده است؛ lock سیستم‌عامل نوشتن‌ها را serialize می‌کند و writer با snapshot قدیمی به‌جای fork کردن hash-chain متوقف می‌شود. این distributed database یا ضمانت فایل‌سیستم شبکه نیست. در خطای fsync ادامه نوشتن مسدود می‌شود؛ پس از بررسی لاگ coordinator تازه بسازید. رکورد ناقص fail-closed است، خودکار حذف نمی‌شود.
+Use one shared coordinator, in one process, for engine/API/MQTT. The journal on the local filesystem is single-writer; the operating-system lock serializes writes, and a writer that has an old snapshot is stopped instead of forking the hash chain. This is not a distributed database and it is not a network-filesystem guarantee. On an fsync error, further writing is blocked; after inspecting the log, build a fresh coordinator. An incomplete record is fail-closed and is not deleted automatically.
 
-## آزمایش و بازپخش
+## Experiment and replay
 
 ```bash
 python -m codontrace.swarm probe --output swarm_probe --seeds 16 --samples 64
@@ -72,20 +72,20 @@ python -m codontrace.swarm replay --swarm-id lab --journal swarm_runs/lab/events
 python -m pytest -o addopts='' tests/test_swarm_protocol_runtime.py tests/test_swarm_engine_api.py
 ```
 
-probe ده مسیر را واقعاً اجرا و metrics.jsonl را زنده flush می‌کند؛ داده‌ها **synthetic** هستند. replay hash-chain، پیکربندی و state_digest را می‌سنجد؛ بازپخش تصمیم میزبان است نه بازسازی جهان واقعی. یافته علمی نهایی از پاس‌کردن unit test به‌دست نمی‌آید. برنامه تحقیق و کنترل‌ها در RESEARCH_PLAN_FA.md است.
+The probe really runs the ten paths and flushes metrics.jsonl live; the data are **synthetic**. Replay checks the hash chain, the configuration, and state_digest; replay is a decision of the host, not a reconstruction of the real world. A final scientific finding does not come from passing a unit test. The research plan and the controls are in RESEARCH_PLAN_FA.md.
 
-نمونه اتصال موتور: `examples/swarm_engine_link.py`؛ این مثال صریحاً synthetic است. گزارش آزمون و محدودیت‌ها: [VALIDATION.md](VALIDATION.md).
+Sample of the engine connection: `examples/swarm_engine_link.py`; this example is explicitly synthetic. Test report and limits: [VALIDATION.md](VALIDATION.md).
 
-## افزوده V2
+## V2 addition
 
-تب React «اطلس لایه‌ها» و صفحه `/simulation.html` افزوده شد. بخش‌های قبلی حفظ شده‌اند؛ فایل build پنل اصلی به‌دلیل تب جدید به‌روز شده است. راهنما: [Simulation Atlas](../simulation/README_FA.md).
+The React tab "Layer Atlas" and the page `/simulation.html` were added. The previous sections are kept; the main-panel build file was updated because of the new tab. Guide: [Simulation Atlas](../simulation/README_FA.md).
 
-## V4 — عدم‌قطعیت، تازگی و انتقال محافظه‌کار
+## V4 — uncertainty, freshness, and conservative transfer
 
-سه ابزار جدید و actionهای API آن‌ها در [راهنمای V4](DECISION_SUPPORT_V4_FA.md) توضیح داده شده‌اند. freshness_plan به زمان و قابلیت nodeهای واقعی وصل است؛ uncertainty_interval و capsule_shadow داده/reference مستقل می‌خواهند. گزارش مثال ۱۶ seed از ابزار readonly `swarm_decision_report` برای LLM قابل خواندن است. توصیه scheduler یا rollback فرمان فیزیکی نیست و اجرای برد باید با ACK مستقل اثبات شود.
+Three new tools and their API actions are described in the [V4 guide](DECISION_SUPPORT_V4_FA.md). freshness_plan is connected to the time and the capability of real nodes; uncertainty_interval and capsule_shadow require independent data and an independent reference. The 16-seed example report is readable by the LLM through the readonly tool `swarm_decision_report`. A scheduler recommendation or a rollback recommendation is not a physical command, and execution on the board must be proved with an independent ACK.
 
-## V5: حسگرهای typed و پایداری
+## V5: typed sensors and durability
 
-پروتکل v1 حفظ و v2 برای scalar/vector/waveform/boolean/category اضافه شده است. پشتیبانی از داده با پشتیبانی همهٔ الگوریتم‌ها برابر نیست. اتصال واقعی FDCxCapSense، normalization قابل تنظیم میزبان، replay journal چرخیده و جزئیات آزمون/محدودیت: [AUDIT_V5_FA.md](AUDIT_V5_FA.md). نمونه: `examples/swarm_generic_sensors.py`.
+Protocol v1 is kept, and v2 is added for scalar/vector/waveform/boolean/category. Support for the data is not the same as support by every algorithm. The real FDCxCapSense connection, host-configurable normalization, replay of a rotated journal, and the test and limit details: [AUDIT_V5_FA.md](AUDIT_V5_FA.md). Sample: `examples/swarm_generic_sensors.py`.
 
-مسیر کد بخش‌های عمومی موتور (journal، coordination core، channel descriptors، QD، decision support): [ENGINE_SECTIONS.md](ENGINE_SECTIONS.md).
+Code path of the common engine sections (journal, coordination core, channel descriptors, QD, decision support): [ENGINE_SECTIONS.md](ENGINE_SECTIONS.md).

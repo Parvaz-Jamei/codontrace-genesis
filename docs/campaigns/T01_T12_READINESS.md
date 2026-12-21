@@ -6,18 +6,18 @@ The Orange Pi rate has not been measured.
 
 | ID | Backend | Status | Runner | Consumer | Owner | Gap |
 |---|---|---|---|---|---|---|
-| T01 | REFERENCE | آمادهٔ پایلوت | `scripts/genesis_long_board_campaign.py` | codontrace.experiments (standalone reference model) | Coder 1 | A registered cross-seed scientific campaign and GenesisEngine adapter are separate from this REFERENCE pilot. |
-| T02 | REFERENCE | آمادهٔ پایلوت | `scripts/genesis_long_board_campaign.py` | codontrace.experiments (standalone reference model) | Coder 1 | A registered cross-seed scientific campaign and GenesisEngine adapter are separate from this REFERENCE pilot. |
-| T03 | REFERENCE | آمادهٔ پایلوت | `scripts/genesis_long_board_campaign.py` | codontrace.experiments (standalone reference model) | Coder 2 | A registered cross-seed scientific campaign and GenesisEngine adapter are separate from this REFERENCE pilot. |
-| T04 | REFERENCE | آمادهٔ پایلوت | `scripts/genesis_long_board_campaign.py` | codontrace.experiments (standalone reference model) | Coder 3 | A registered cross-seed scientific campaign and GenesisEngine adapter are separate from this REFERENCE pilot. |
-| T05 | REFERENCE | آمادهٔ پایلوت | `scripts/genesis_long_board_campaign.py` | codontrace.experiments (standalone reference model) | Coder 2 | A registered cross-seed scientific campaign and GenesisEngine adapter are separate from this REFERENCE pilot. |
-| T06 | ENGINE | نیازمند اتصال | `scripts/genesis_long_board_campaign.py` | — | Coder 3 | No runner shows ledger change changing the chosen action. |
-| T07 | ENGINE | نیازمند اتصال | `scripts/genesis_long_board_campaign.py` | — | Coder 3 | Transfer is not connected to a held-out task. |
-| T08 | ENGINE | نیازمند اتصال | `scripts/genesis_long_board_campaign.py` | — | Coder 3 | Skill compression is not connected to an energy-matched assay. |
-| T09 | ENGINE | نیازمند اتصال | `scripts/genesis_long_board_campaign.py` | — | Coder 4 | No sampler writes the successes this measure needs. |
-| T10 | ENGINE | نیازمند اتصال | `scripts/genesis_long_board_campaign.py` | — | Coder 2 | Ecology in the preset is not the shock experiment. |
-| T11 | ENGINE | آمادهٔ پایلوت | `scripts/board_long_campaign.py` | GenesisEngine.run_ticks | Coder 4 | Board rate is unmeasured. UI pressure, multi-day memory, and a second architecture are not in this pilot. |
-| T12 | ENGINE | نیازمند اتصال | `scripts/genesis_long_board_campaign.py` | — | Coder 4 | The swarm task and its baseline are not implemented. |
+| T01 | REFERENCE | ready for pilot | `scripts/genesis_long_board_campaign.py` | codontrace.experiments (standalone reference model) | Coder 1 | A registered cross-seed scientific campaign and GenesisEngine adapter are separate from this REFERENCE pilot. |
+| T02 | REFERENCE | ready for pilot | `scripts/genesis_long_board_campaign.py` | codontrace.experiments (standalone reference model) | Coder 1 | A registered cross-seed scientific campaign and GenesisEngine adapter are separate from this REFERENCE pilot. |
+| T03 | REFERENCE | ready for pilot | `scripts/genesis_long_board_campaign.py` | codontrace.experiments (standalone reference model) | Coder 2 | A registered cross-seed scientific campaign and GenesisEngine adapter are separate from this REFERENCE pilot. |
+| T04 | REFERENCE | ready for pilot | `scripts/genesis_long_board_campaign.py` | codontrace.experiments (standalone reference model) | Coder 3 | A registered cross-seed scientific campaign and GenesisEngine adapter are separate from this REFERENCE pilot. |
+| T05 | REFERENCE | ready for pilot | `scripts/genesis_long_board_campaign.py` | codontrace.experiments (standalone reference model) | Coder 2 | A registered cross-seed scientific campaign and GenesisEngine adapter are separate from this REFERENCE pilot. |
+| T06 | ENGINE | requires connection | `scripts/genesis_long_board_campaign.py` | — | Coder 3 | No runner shows ledger change changing the chosen action. |
+| T07 | ENGINE | requires connection | `scripts/genesis_long_board_campaign.py` | — | Coder 3 | Transfer is not connected to a held-out task. |
+| T08 | ENGINE | requires connection | `scripts/genesis_long_board_campaign.py` | — | Coder 3 | Skill compression is not connected to an energy-matched assay. |
+| T09 | ENGINE | requires connection | `scripts/genesis_long_board_campaign.py` | — | Coder 4 | No sampler writes the successes this measure needs. |
+| T10 | ENGINE | requires connection | `scripts/genesis_long_board_campaign.py` | — | Coder 2 | Ecology in the preset is not the shock experiment. |
+| T11 | ENGINE | ready for pilot | `scripts/board_long_campaign.py` | GenesisEngine.run_ticks | Coder 4 | Board rate is unmeasured. UI pressure, multi-day memory, and a second architecture are not in this pilot. |
+| T12 | ENGINE | requires connection | `scripts/genesis_long_board_campaign.py` | — | Coder 4 | The swarm task and its baseline are not implemented. |
 
 ## Reference pilots (separate from the engine rows above)
 

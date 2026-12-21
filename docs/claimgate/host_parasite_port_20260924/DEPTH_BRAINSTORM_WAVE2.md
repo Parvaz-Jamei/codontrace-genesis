@@ -114,5 +114,5 @@ exist.
 
 ## Persian one-liner
 
-موج دوم: پروتکل‌های قابل حسابرسی هم‌تکاملی (freeze≠replay≠reciprocal؛ پیوستار؛
-ابطال‌پذیری؛ مداخلهٔ Cornish)، نه یک شبیه‌ساز انگلی دیگر.
+Wave 2: auditable coevolution protocols (freeze≠replay≠reciprocal; continuum;
+falsifiability; Cornish intervention), not another parasite simulator.

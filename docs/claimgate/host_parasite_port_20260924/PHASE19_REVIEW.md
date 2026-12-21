@@ -16,7 +16,7 @@ C — ClaimGate / V&V / causal methodology.
 - `attach_ard_fsd_transition` (prereg-bound).
 - Tests in `tests/test_host_parasite_phase19.py`.
 
-## موج ۱ / Critique round 1 (experts A / B / C)
+## wave 1 / Critique round 1 (experts A / B / C)
 
 ### A — feasibility / testable innovation
 
@@ -43,7 +43,7 @@ C — ClaimGate / V&V / causal methodology.
 
 Phase 19 green; hypothesis falsified under transition or dual-null.
 
-## موج ۲ / Critique round 2 (experts A / B / C)
+## wave 2 / Critique round 2 (experts A / B / C)
 
 ### A
 

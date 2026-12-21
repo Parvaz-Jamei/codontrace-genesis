@@ -1,4 +1,4 @@
-# ESP32 Moj-ه bring-up checklist
+# ESP32 Moj-e bring-up checklist
 
 **Status:** host↔device execute+sense software path is complete in-repo.
 **Honesty:** this checklist separates what CI verifies in simulation from what

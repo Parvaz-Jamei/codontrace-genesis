@@ -1,7 +1,7 @@
-# ESP32 Moj-ه bridge v0.1
+# ESP32 Moj-e bridge v0.1
 
 **Status:** thin software + sim layer only. **Zero claim that physical robots ran.**
-**Prerequisite:** Waves الف–د of the open-ended discovery ClaimGate pipeline are Done on `main`.
+**Prerequisite:** Waves A–D of the open-ended discovery ClaimGate pipeline are Done on `main`.
 
 ## Architecture
 

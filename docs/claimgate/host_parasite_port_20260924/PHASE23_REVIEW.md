@@ -18,7 +18,7 @@ C — ClaimGate / V&V / causal methodology.
 - `attach_scanlan_mutator_campaign` (prereg-bound; CRISPR block re-checked).
 - Tests in `tests/test_host_parasite_phase23.py`.
 
-## موج ۱ / Critique round 1 (experts A / B / C)
+## wave 1 / Critique round 1 (experts A / B / C)
 
 ### A
 
@@ -46,7 +46,7 @@ C — ClaimGate / V&V / causal methodology.
 Phase 23 green; hypothesis falsified when coevolution elevated fitness < abiotic
 elevated fitness.
 
-## موج ۲ / Critique round 2 (experts A / B / C)
+## wave 2 / Critique round 2 (experts A / B / C)
 
 ### A
 

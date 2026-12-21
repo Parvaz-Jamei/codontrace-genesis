@@ -1,16 +1,16 @@
-# طوفان فکری De-toy D5–D7 — پنج دور × چهار خبره (۲۰۲۶-۰۹-۲۴)
+# De-toy D5–D7 brainstorm — five rounds × four experts (2026-09-24)
 
-**زمان محلی:** ۱۴۰۵/۰۷/۰۲ ~۱۰:۲۸ به وقت تهران (IRST، UTC+3:30)
+**Local time:** 1405/07/02 ~10:28 Tehran time (IRST, UTC+3:30)
 
-D0–D4 انجام شده. فازهای باز: **D5** هزینهٔ همه‌چیزخواری روی فنوتیپ،
-**D6** پنل نوع-III / قفل کمیاب (SciAdv؛ نامزد SF9 جدا از SF4)،
-**D7** صدات اندازه‌گیری + دو-پوچ منبع→سختی هدف.
+D0–D4 are done. Open phases: **D5** cost of generalism on the phenotype,
+**D6** type-III panel / rare lock (SciAdv; SF9 candidate separate from SF4),
+**D7** measurement honesty + dual-null resource→target difficulty.
 
-**خبرگان:** الف ALife؛ ب بوم‌شناسی میکروبی / میزبان–انگل؛ ج ClaimGate؛
-د نوآور میان‌رشته‌ای (لیست پذیرش و رد الزامی).
+**Experts:** A ALife; B microbial ecology / host–parasite; C ClaimGate;
+D cross-disciplinary innovator (accept and refuse lists required).
 
-**رتبه‌بندی ساخت:** ۱) D5 → ۲) D6 → ۳) D7.  
-**رد این موج:** سنجش DoL گلدزبی (صف HE)؛ سوخت‌وساز FBA؛ نرم‌گذراندن SF4 با
-نوسان دوتایی نوع-III؛ DOI ساختگی.
+**Build ranking:** 1) D5 → 2) D6 → 3) D7.
+**Refused this wave:** the Goldsby DoL assay (HE queue); FBA metabolism; soft-passing SF4 with
+type-III binary oscillation; an invented DOI.
 
-جزئیات انگلیسی و DOIها: `DETOY_D5_D7_BRAINSTORM_5ROUND_20260924.md`.
+English details and DOIs: `DETOY_D5_D7_BRAINSTORM_5ROUND_20260924.md`.

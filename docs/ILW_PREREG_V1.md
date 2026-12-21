@@ -41,7 +41,7 @@ unlock a higher claim.
 
 ATP mean alone is **not** acceptance (Grimm & Railsback, 2012,
 https://doi.org/10.1098/rstb.2011.0180). The world must be judged on these
-patterns **together** (ILW plan §گیت چندالگویی / multi-pattern gate):
+patterns **together** (ILW plan §multi-pattern gate):
 
 | ID | Pattern |
 |----|---------|

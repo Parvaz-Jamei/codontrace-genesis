@@ -1,4 +1,4 @@
-# موج ۴ — یک‌خطی
+# Wave 4 — one-liner
 
-موج ۴: هیچ حالت brainstormشده‌ای docs-only نمی‌ماند (contrast انتقال؛ منو؛
-فاکتوریل ژنوم×پیوستار؛ پروکسی کیفیت ویرولانس با ادعای انسانی همچنان مسدود).
+Wave 4: no brainstormed mode stays docs-only (transmission contrast; menu;
+genome×continuum factorial; virulence-quality proxy with human claims still blocked).

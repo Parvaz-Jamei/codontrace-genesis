@@ -181,6 +181,6 @@ protocol pieces, not docs-only asides.
 
 ## Persian one-liner
 
-موج ۳: ژنوم‌های موجود را مشاهده‌پذیرِ قابل‌حسابرسی می‌کند (freeze≠replay≠reciprocal
-در سطح digest؛ آنتروپی کدون با dual-null؛ HGT-مانند برچسب‌خورده) — نه پروفایل
-باکتری جدا و نه فیزیک عفونت در موتور.
+Wave 3: makes existing genomes auditable observables (freeze≠replay≠reciprocal
+at the digest level; codon entropy with dual-null; labeled HGT-like) — not a separate
+bacterium profile and not infection physics in the engine.

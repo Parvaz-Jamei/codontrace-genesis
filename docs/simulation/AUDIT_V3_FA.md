@@ -1,69 +1,69 @@
-# بازبینی علمی و عملی V3 — 2026-10-11
+# Scientific and practical review V3 — 2026-10-11 (now in English)
 
-مبنای ریپو: `694af75a4047c98a24eb90e7f1c8bf10ff149d8c` (b29). فایل V2 پیوست‌شده توسط کاربر مبنای ارتقاست. core موتور و digestهای baseline تغییر نکرده‌اند. حذف قابلیت و push انجام نشده است.
+Repo basis: `694af75a4047c98a24eb90e7f1c8bf10ff149d8c` (b29). The V2 file attached by the user is the basis of the upgrade. The engine core and the baseline digests have not changed. No capability was removed, and no push was done.
 
-## اصلاحات واقعی
+## Fixes that were actually made
 
-| مورد | اصلاح | شاهد |
+| Item | Fix | Evidence |
 |---|---|---|
-| race خروجی تصاویر هنگام تغییر seed | snapshot عمیق داده و scope پیش از await؛ export lock؛ manifest engine ID و counts | آزمون تغییر cache پس از snapshot و export از DOM واقعی |
-| توکن Atlas زیر توکن console گم می‌شد | Authorization صریح مقدم است؛ فهرست اجرا با توکن جدید بازخوانی می‌شود | آزمون precedence توکن |
-| نشان‌های رویداد ناسازگار | حذف پذیرش birth تکراری، death روی عامل زنده، cell کسری، flags نامعتبر و counts متناقض | آزمون‌های corruption در Python و TypeScript |
-| stream غلط در صفحه بعدی | تطبیق anchor generation با نام فایل، seed directory canonical، run ID ثابت | آزمون pagination/anchor و دو seed |
-| snapshot اولیه تاریخچه را رویداد تازه نمایش می‌داد | پیوندهای تولد فقط با فاصله ثبت‌شده ساخته می‌شوند | آزمون attach به وضعیت دارای lineage تاریخی |
-| ورودی فاقد population، صفر خوانده می‌شد | رکورد مکانی صریح اجباری است | آزمون missing population |
-| attach ناموفق recorder قابل retry نبود | rollback اتصال و observer؛ قفل آمار و finalize | آزمون retry و عدم observer اضافی |
-| انقراض و ساعت فعالیت | نسل صعودی و tick غیرنزولی؛ tick ثابت بعد انقراض مجاز است | ۲۴ نسل واقعی، تطابق دقیق digests با موتور بدون recorder |
-| archive با fitهای مکرر بزرگ می‌شد | سقف ۴۰۹۶ با حذف قدیمی‌ترین entry؛ policy منتخب مستقل می‌ماند | آزمون archive پر و fit جدید |
-| انتخاب عامل در لایه تاریخی inspector جاری را گمراه می‌کرد | فقط لایه جاری تعاملی؛ SVG گروه قابل دسترسی | آزمون SVG و DOM |
-| LLM به لایه‌های واقعی دسترسی نداشت | simulation_inspect با scope انتخاب‌شده، جدول، نمودار و provenance | آزمون محدودیت پارامتر، scope و شمارنده‌های engine |
-| فونت standalone وابسته به پنل اصلی بود | فونت لاتین مورد استفاده با asset محلی bundle شد | build مستقل |
+| image-output race when the seed changes | deep snapshot of the data and the scope before await; export lock; manifest of engine ID and counts | test of a cache change after the snapshot, and export from the real DOM |
+| the Atlas token was lost under the console token | explicit Authorization takes precedence; the run list is reread with the new token | token-precedence test |
+| inconsistent event markers | stop accepting a duplicate birth, a death on a living agent, a fractional cell, invalid flags, and contradictory counts | corruption tests in Python and TypeScript |
+| a wrong stream on the next page | match the anchor generation to the file name, a canonical seed directory, a stable run ID | pagination/anchor test and two seeds |
+| the initial snapshot showed history as a fresh event | birth links are built only across a recorded gap | test of attach to a state that already has historical lineage |
+| input that lacked population was read as zero | an explicit spatial record is required | missing-population test |
+| a failed recorder attach could not be retried | roll back the connection and the observer; statistics lock and finalize | retry test, and no extra observer |
+| extinction and the activity clock | ascending generation and a non-decreasing tick; a constant tick after extinction is allowed | 24 real generations; exact digest match with the engine without a recorder |
+| the archive grew with repeated fits | a cap of 4096, deleting the oldest entry; the selected policy stays independent | test of a full archive and a new fit |
+| selecting an agent on a historical layer misled the current inspector | only the current layer is interactive; the SVG group is accessible | SVG and DOM test |
+| the LLM had no access to the real layers | simulation_inspect with the selected scope, a table, a chart, and provenance | test of the parameter limit, the scope, and the engine counters |
+| the standalone font depended on the main panel | the Latin font in use was bundled as a local asset | independent build |
 
-## نتیجه قابل استفاده‌ای که واقعاً به دست آمد
+## A usable result that was actually obtained
 
-۱۶ seed مستقل مصنوعی، هرکدام ۶۴ نمونه و ۱۰ probe اجرا شد: ۱۶۰ رکورد خام. سه contrast جفت‌شده در سطح seed تحلیل شدند، نه با شمردن ۱۰۲۴ نمونه زمانی به عنوان تکرار مستقل. bootstrap اکتشافی ۲۰۰۰ بار با RNGManager و seed ثابت محاسبه شد؛ فایل خام، hash و اسکریپت محاسبه در evidence هستند.
+16 independent synthetic seeds were run, each with 64 samples and 10 probes: 160 raw records. Three paired contrasts were analyzed at the seed level, not by counting 1024 time samples as independent replicates. An exploratory bootstrap of 2000 resamples was computed with RNGManager and a fixed seed; the raw file, the hash, and the computation script are in the evidence.
 
-| contrast | متوسط کاهش MSE | seed دارای بهبود | فاصله percentile 95% |
+| contrast | mean MSE reduction | seeds with improvement | 95% percentile interval |
 |---|---:|---:|---|
-| اعتماد کالیبره‌شده در برابر میانگین | 2.765458 | 16/16 | [2.757059, 2.773886] |
-| pipeline یادگرفته در برابر fixed | 0.141666 | 16/16 | [0.126967, 0.157495] |
-| هم‌سازگاری محدود در برابر fixed | 0.323053 | 10/16 | [0.169375, 0.468267] |
+| calibrated trust versus the mean | 2.765458 | 16/16 | [2.757059, 2.773886] |
+| learned pipeline versus fixed | 0.141666 | 16/16 | [0.126967, 0.157495] |
+| limited co-adaptation versus fixed | 0.323053 | 10/16 | [0.169375, 0.468267] |
 
-این اعداد به generator، waveform، baseline و بودجه همین probe وابسته‌اند. intervalها هم‌زمان/اصلاح‌شده برای چند آزمون نیستند و verdict تأییدی تولید نمی‌کنند. دو مقایسه نویزگیری baseline پیشرفته ندارند؛ باید tuned EMA، median، Kalman متناسب با مدل و روش robust به عنوان کنترل اضافه شوند. common-mode fault بدون مرجع مستقل قابل شناسایی قطعی نیست؛ آزمون مثبت مستقل این محدودیت را نشان می‌دهد. این نتیجه مفید مهندسی است؛ تعمیم به برد، انرژی Wi-Fi، هم‌فرگشتی زیستی یا کشف جهانی نیازمند شواهد جداگانه است.
+These numbers depend on the generator, the waveform, the baseline, and the budget of this same probe. The intervals are not simultaneous, and they are not corrected for multiple tests, and they do not produce a confirmatory verdict. The two denoising comparisons do not have an advanced baseline; tuned EMA, median, a Kalman filter matched to the model, and a robust method should be added as controls. A common-mode fault cannot be identified with certainty without an independent reference; an independent positive test shows this limit. This result is useful engineering; generalizing it to a board, to Wi-Fi energy, to biological coevolution, or to a universal discovery requires separate evidence.
 
-## مسیر پژوهشی عملی و بین‌رشته‌ای: پنج فاز
+## A practical and interdisciplinary research path: five phases
 
-### فاز ۱ — قرارداد و اندازه‌گیری
+### Phase 1 — contract and measurement
 
-مدیر commit، hash کانفیگ، dataset و پروتکل را قفل کند. کدر ۱: اتصال پیام‌ها، clock skew، boot و ACK؛ کدر ۲: recorder و provenance؛ کدر ۳: ابزار و UI؛ کدر ۴: scheduler و policies. تستر ۱ کنترل مثبت/منفی اندازه‌گیری و replay؛ تستر ۲ امنیت، UI و بودجه زمانی. قبل از هر تغییر، HEAD و منابع رسمی مرتبط دوباره خوانده شوند. firmware و نوع برد آزاد است؛ قرارداد داده/قابلیت/پاسخ ثابت است. Pause میزبان به معنی توقف فیزیکی حسگر نیست.
+The manager locks the commit, the config hash, the dataset, and the protocol. Coder 1: message connection, clock skew, boot, and ACK; coder 2: recorder and provenance; coder 3: tools and UI; coder 4: scheduler and policies. Tester 1: positive and negative measurement controls, and replay; tester 2: security, UI, and the time budget. Before every change, reread HEAD and the related official sources. The firmware and the board type are free; the contract for data, capability, and response is fixed. A host pause does not mean that the sensor has physically stopped.
 
-### فاز ۲ — مقایسه بدون نشت داده
+### Phase 2 — comparison without data leakage
 
-تاریخچه یا روز/دستگاه آموزش، validation و آزمون نهایی از هم جدا باشند. همان trace و بودجه به raw، fixed، tuned EMA، robust baseline و adaptive داده شود. capsule انتخابی در برابر عدم انتقال و انتقال بدون انتخاب؛ trust فعال در برابر وزن یکسان و حذف trust. تصمیم نهایی را با داده‌ای که انتخاب capsule روی آن انجام شده نسنجید. nuisanceها شامل drift مشترک، fault مستقل، impulse، packet loss، تأخیر، out-of-order و restart باشند؛ فقط افزودن نویز Gaussian کافی نیست.
+The training history, or the training day/device, the validation, and the final test are separate from one another. Give the same trace and the same budget to raw, fixed, tuned EMA, a robust baseline, and adaptive. Selective capsule versus no transfer and versus transfer without selection; active trust versus equal weight and versus removing trust. Do not score the final decision on the data on which capsule selection was done. Nuisances include shared drift, an independent fault, an impulse, packet loss, delay, out-of-order, and restart; adding only Gaussian noise is not enough.
 
-### فاز ۳ — نقشه شرایط شکست و موفقیت
+### Phase 3 — a map of failure and success conditions
 
-پرسش قوی: در چه ترکیب drift، correlation خطا و latency، انتقال انتخابی تحت سقف پیام از سازگاری محلی بهتر می‌شود، و کجا بدتر؟ هم‌فرگشتی دیجیتال و حسگر واقعی جدا گزارش شوند. پیش‌بینی‌ها و حداقل effect قابل کاربرد قبل از دیدن test قفل شوند. تعداد seed/run با pilot variance و power هدف تعیین شود؛ ۱۶ seed فعلی دستور عمومی برای کافی بودن نیست. bootstrap روی run/seed مستقل باشد. در آزمایش سخت‌افزار، device/day/site را ساختار بلوکی یا خوشه‌ای حساب کنید؛ seedهای نرم‌افزاری روی یک دستگاه به تنهایی تنوع سخت‌افزاری ایجاد نمی‌کنند.
+The strong question: under what combination of drift, error correlation, and latency does selective transfer, under a message cap, become better than local adaptation, and where does it become worse? Report digital coevolution and the real sensor separately. Lock the predictions and the minimum applicable effect before seeing the test. Set the number of seeds/runs from the pilot variance and the target power; the current 16 seeds are not a general instruction that this number is enough. The bootstrap must be over independent runs/seeds. In a hardware experiment, treat device/day/site as a block or cluster structure; software seeds on a single device do not, by themselves, create hardware diversity.
 
-### فاز ۴ — انتقال واقعی
+### Phase 4 — real transfer
 
-ابتدا ۳ node Wi-Fi با سنسورهای یک کمیت و واحد، همراه مرجع مستقل. لاگ boot/seq/sample/receive/ACK و تغییر processing_version نگه‌داری شود. ارزیابی روی روز یا دستگاه ندیده: MSE/MAE، حفظ impulse واقعی، زمان بازگشت، packet و serialized payload bytes، تأخیر p50/p95 و command expiry. Joule فقط با اندازه‌گیری توان/زمان گزارش شود؛ bytes معادل انرژی نیست. قطع شبکه، خاموشی یک node و restart وسط فرمان را عمدی آزمایش کنید. ابزار LLM فقط محاسبات/نمایش bounded را صدا بزند؛ کد دلخواه روی برد اجرا نکند.
+Start with 3 Wi-Fi nodes whose sensors share one quantity and one unit, together with an independent reference. Keep the log of boot/seq/sample/receive/ACK and of the processing_version change. Evaluate on an unseen day or device: MSE/MAE, preservation of a real impulse, recovery time, packet and serialized payload bytes, p50/p95 delay, and command expiry. Report joules only from a measurement of power and time; bytes are not equivalent to energy. Deliberately test a network cut, powering off one node, and a restart in the middle of a command. The LLM tool calls only bounded computation and display; it does not run arbitrary code on the board.
 
-### فاز ۵ — پذیرش و انتشار نتیجه
+### Phase 5 — accepting and publishing the result
 
-تسترها از checkout پاک بدون دسترسی به انتخاب‌های training بازاجرا کنند. full patch و upgrade جدا نصب و hash همه فایل‌ها تطبیق داده شود. Native browser در عرض‌های ۳۹۰، ۷۶۸ و ۱۴۴۰، export واقعی، کنترل کارت‌ها و live broker روی برد آزموده شود. خطای نرم‌افزاری یا سنجه را اصلاح و نسخه آزمایش جدید ثبت کنید؛ نتیجه منفی علمی را با تغییر post-hoc آستانه‌ها مثبت نکنید. اگر معیار پیش‌ثبت‌شده با ابزار معتبر و کنترل‌های سالم پاس شد، همان نتیجه را بپذیرید و اندازه اثر/محدوده تعمیم را بنویسید.
+The testers rerun from a clean checkout, without access to the training choices. Install the full patch and the upgrade separately, and match the hash of every file. Test a native browser at widths 390, 768, and 1440, a real export, the card controls, and a live broker on the board. Fix a software error or a metric error, and record a new experiment version; do not turn a scientific negative result positive by changing thresholds after the fact. If the preregistered criterion passed with a valid instrument and with healthy controls, accept that same result and write the effect size and the scope of generalization.
 
-برای هر فاز، پنج دور طوفان فکر پیش از ساخت، تقسیم کار مدیر، دو دور نقد پیاده‌سازی، اجرای آزمون و دو دور نقد نتیجه انجام شود. چرخه رفع نقص مستند حداکثر دو بار تکرار شود؛ بعد مدیر علت حل‌نشده را اعلام کند. نوآوری بین‌رشته‌ای باید به failure mode مشخص پاسخ دهد و ablation داشته باشد؛ صرف ترکیب نام رشته‌ها شاهد نوآوری نیست.
+For each phase: five rounds of brainstorming before the build, division of work by the manager, two rounds of implementation critique, running the test, and two rounds of result critique. The documented defect-fix cycle is repeated at most twice; after that, the manager states the cause that was not solved. Interdisciplinary innovation must answer a specified failure mode and must have an ablation; merely combining the names of fields is not evidence of innovation.
 
-## سرچ علمی و حدود نوآوری
+## Scientific search and the limits of innovation
 
-منابع و نسبت دقیقشان با کد در SOURCES آمده است. Real2Sim2Real discovery و swarm transfer قبلاً کار شده‌اند؛ novelty بالقوه جنسیس در یک نتیجه قابل تکرار درباره اتصال ecology دیجیتال، اعتماد زمینه‌ای، capsule انتخابی و بودجه ارتباط است. در نسخه فعلی EMA/clipping، affine twin و oldest-first scheduler روش‌های پایه‌اند، نه الگوریتم‌های inédit. survey سال ۲۰۲۵ درباره reality gap و مطالعه sampling/delay نشان می‌دهند ارزیابی تأخیر و داده واقعی باید مستقل از موفقیت simulator باشد. منابع رسمی React/MQTT/WCAG هم برای race، duplicate delivery و معنای شکل/رنگ مبنای بررسی‌اند.
+The sources, and their exact relation to the code, are in SOURCES. Real2Sim2Real discovery and swarm transfer have already been done; the potential novelty for Genesis is a repeatable result about connecting digital ecology, contextual trust, a selective capsule, and the communication budget. In the current version, EMA/clipping, the affine twin, and the oldest-first scheduler are baseline methods, not inédit algorithms. The 2025 survey on the reality gap, and the sampling/delay study, show that evaluation of delay and of real data must be independent of success in the simulator. Official React, MQTT, and WCAG sources are also the basis of the review for races, duplicate delivery, and the meaning of shape and color.
 
-## مواردی که هنوز باید روی سیستم شما بررسی شوند
+## Items that still must be checked on your system
 
-- TLS broker واقعی، ACL هر node، duplicate delivery واقعی و firmware ACK/idempotency.
-- اجرای Orange Pi و sensorهای واقعی؛ مصرف انرژی، memory، latencies و clock sync.
-- native browser و mobile layout؛ Chromium در محیط این بازبینی launch نشد. DOM با HTTP واقعی و SVG مستقل بررسی شده‌اند، اما screenshot/UI مرورگر واقعی تأیید نشده است.
-- attach recorder در worker هر آزمایش اختصاصی: summary-only نمی‌تواند مختصات واقعی تولید کند. recorder جایگزین core یا worker نیست.
+- A real TLS broker, an ACL per node, real duplicate delivery, and firmware ACK/idempotency.
+- An Orange Pi run and real sensors; energy use, memory, latencies, and clock sync.
+- Native browser and mobile layout; Chromium did not launch in the environment of this review. The DOM was checked with real HTTP, and SVG was checked independently, but a real-browser screenshot/UI has not been confirmed.
+- Attach the recorder in the worker of each dedicated experiment: summary-only cannot produce real coordinates. The recorder is not a substitute for the core or for the worker.
 
-این گزارش تمام ریپو را سبز اعلام نمی‌کند و تضمین نبود هر باگ نیست. محدوده و لاگ آزمون‌ها همراه پکیج است.
+This report does not declare the whole repository green, and it is not a guarantee that every bug is absent. The scope and the test logs accompany the package.

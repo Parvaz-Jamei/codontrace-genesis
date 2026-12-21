@@ -1,13 +1,13 @@
-# مرور فاز D0+D1 — CiteGate و استپر type-II / قطر غالب
+# Phase D0+D1 review — CiteGate and the type-II stepper / diagonally dominant
 
-**زمان محلی:** ۱۴۰۵-۰۷-۰۲ حدود ۰۵:۰۱ IRST  
-**هدف:** اصلاح DOI به Sci Rep `10.1038/srep10004` و پیاده‌سازی پاسخ تابعی نوع-۲ با ماتریس اختصاصی قطر-غالب فقط روی پورت `host_parasite`.
+**Local time:** 1405-07-02 about 05:01 IRST
+**Aim:** correct the DOI to Sci Rep `10.1038/srep10004` and implement a type-2 functional response with a diagonally dominant specificity matrix only on the `host_parasite` port.
 
-## نتیجه کوتاه
+## Short result
 
-- DOI شبح BMC Ecol رد شد؛ SciAdv فقط مقایسه‌گر مرتبط است.
-- SF4 از نظر ساختاری قابل‌آزمون شد؛ `red_queen_proved` همچنان False است.
-- ایده‌های بین‌رشته‌ای پذیرفته: matching-allele جزئی، Holling-II، اویلر گسسته.
-- رد شده: سوئیچ IPM، Allee/آشوب، سوپر-پارازیت GFG، عفونت در `engine.py`.
+- The BMC Ecol ghost DOI was rejected; SciAdv is only a related comparator.
+- SF4 became structurally testable; `red_queen_proved` remains False.
+- Accepted cross-disciplinary ideas: partial matching-allele, Holling-II, discrete Euler.
+- Rejected: IPM switch, Allee/chaos, GFG super-parasite, infection in `engine.py`.
 
-چهار کارشناس (A/B/C/D) در دو موج پیش و دو موج پس از ساخت تأیید کردند.
+Four experts (A/B/C/D) signed off across two pre-build waves and two post-build waves.

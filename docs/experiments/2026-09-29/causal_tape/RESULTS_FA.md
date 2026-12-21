@@ -1,67 +1,67 @@
-# CausalTape-1 — نتیجهٔ اجرا (خلاصهٔ فارسی)
+# CausalTape-1 — run results (summary)
 
-**تاریخ اجرا:** ۲۰۲۶-۰۹-۲۷ · **مخزن تحت آزمون:** `codontrace-genesis` روی `5a161081` (درخت کاری پاک؛ هیچ نوشتن روی گیت و هیچ پوشی به گیت‌هاب انجام نشد)
-**محیط:** Python 3.14.4، numpy 2.4.4، pytest 9.1.1
-**خروجی خام:** `results/benchmark_results.json`، `results/harness_gates.json`، `summary.txt`
+**Run date:** 2026-09-27 · **Repository under test:** `codontrace-genesis` at `5a161081` (clean working tree; nothing was written to git and nothing was pushed to GitHub)
+**Environment:** Python 3.14.4, numpy 2.4.4, pytest 9.1.1
+**Raw output:** `results/benchmark_results.json`, `results/harness_gates.json`, `summary.txt`
 
-## پرسش
+## Question
 
-در یک فرایند انباشت جهش، تخمینگرهایی که واقعاً از داده استفاده می‌شوند (شرطی‌سازی ساده و تنظیم رگرسیونی) برای اثر علّی یک جهش چقدر خطا دارند، وقتی کنتراست مداخله‌ایِ درست با بازپخش دقیق قابل محاسبه است؟
+In a mutation-accumulation process, how large is the error of the estimators that actually use the data (simple conditioning and regression adjustment) for the causal effect of one mutation, when the correct interventional contrast is computable by exact replay?
 
-چون نوار قطعی است و بازوی خلاف‌واقع همان جریان RNG را جلو می‌برد، `Y(0)` برای هر دودمان موجود است و نیازی به فرض‌های شناسایی نیست. بذر تنها واحد تصادفی‌سازی است؛ n=300 بذر تأییدی زوج‌شده در هر پیکربندی؛ مجموعهٔ جهش‌های کانونی و همهٔ آستانه‌ها **قبل از اجرا** در `PREREG.md` قطعی شده بودند.
+Because the tape is deterministic and the counterfactual arm advances the same RNG stream, `Y(0)` exists for every lineage and identification assumptions are not required. The seed is the only randomization unit; n=300 confirmatory paired seeds in each configuration; the set of focal mutations and every threshold were locked **before the run** in `PREREG.md`.
 
-## گیت‌های ابزار (R1) — همه PASS
+## Instrument gates (R1) — all PASS
 
-| گیت | آزمون | نتیجه |
+| Gate | Test | Result |
 |---|---|---|
-| A | برابری digest در اجرای دوباره (کف قطعیت) | PASS |
-| B | کمینه‌بودن مداخله: digest جریان RNG تغییر نمی‌کند و فقط یک بیت جابه‌جا می‌شود | PASS تا 1e-12 (هم با انتخاب فعال) |
-| C | مسیر سریع قرعه‌کشی == مسیر `Mutation.apply` موتور | PASS |
-| D | بذرهای متفاوت نوارهای واقعاً متفاوت می‌دهند | PASS (۶ از ۶ digest یکتا) |
+| A | digest equality on a rerun (determinism floor) | PASS |
+| B | intervention minimality: the RNG-stream digest does not change and only one bit flips | PASS to 1e-12 (also with selection on) |
+| C | fast draw path == engine `Mutation.apply` path | PASS |
+| D | different seeds produce genuinely different tapes | PASS (6 of 6 digests unique) |
 
-گیت B نقش کلیدی دارد: عملگر do جریان RNG را عقب نمی‌برد و دوباره کلیدزنی نمی‌کند؛ رویداد سرکوب‌شده همان قرعه را مصرف می‌کند و فقط اعمال نمی‌شود، پس نسل‌های بعدی بیت‌به‌بیت مثل بازوی واقعی می‌مانند.
+Gate B is load-bearing: the do-operator does not rewind the RNG stream and does not reseed it; the suppressed event consumes the same draw and is simply not applied, so later generations stay bit-for-bit the same as the factual arm.
 
-## قواعد پیش‌ثبت و نتیجهٔ تحت‌اللفظی
+## Preregistered rules and the literal result
 
-| قاعده | پیش‌بینی | نتیجه |
+| Rule | Prediction | Result |
 |---|---|---|
-| R2 | در `ε=0`، `|adjusted − ATT| ≤ 1e-9` | **PASS** — بیشینه 1.13e-14 |
-| R3 | در `ε=0`، میانهٔ `selection_bias > 1e-3` (مثبت) | **FAIL از نظر علامت** — علامت منفی است |
-| R4 | در `ε=0` واریانس اثر صفر و در `ε=0.8` مثبت | **FAIL تحت‌اللفظی** (به §زیر) |
-| R5 | میانهٔ `|specification bias|` با ε بزرگ شود | **PASS** — یکنوا، از 1.3e-15 تا 0.79 |
-| R7 | در `ε=0`، `|τ_epi| ≤ 1e-9` | **PASS** — بیشینه 6.7e-16 |
-| R8 | در `ε=0.8` میانهٔ `|τ_epi|` > باند پوچ بین‌جایگاهی | **PASS** — 3.13 > 2.60 |
+| R2 | at `ε=0`, `|adjusted − ATT| ≤ 1e-9` | **PASS** — maximum 1.13e-14 |
+| R3 | at `ε=0`, median `selection_bias > 1e-3` (positive) | **FAIL on sign** — the sign is negative |
+| R4 | at `ε=0` the effect variance is zero and at `ε=0.8` it is positive | **literal FAIL** (see the section below) |
+| R5 | median `|specification bias|` grows with ε | **PASS** — monotone, from 1.3e-15 to 0.79 |
+| R7 | at `ε=0`, `|τ_epi| ≤ 1e-9` | **PASS** — maximum 6.7e-16 |
+| R8 | at `ε=0.8`, median `|τ_epi|` > the between-locus null band | **PASS** — 3.13 > 2.60 |
 
-## سه عدد اصلی (عمق ۴۰، ۳۰۰ بذر زوج‌شده، ۸ جهش کانونی)
+## Three headline numbers (depth 40, 300 paired seeds, 8 focal mutations)
 
-| ε | نرخ نوآوری | `ATT` دقیق | پراکندگی دقیق `ATT` | میانهٔ اریب شرطی‌سازی | میانهٔ `|spec bias|` | میانهٔ `|τ_epi|` | باند پوچ |
+| ε | innovation rate | exact `ATT` | exact `ATT` dispersion | median conditioning bias | median `|spec bias|` | median `|τ_epi|` | null band |
 |---|---|---|---|---|---|---|---|
 | 0.0 | 0.997 | 1.165 | 1.2e-15 | **−0.246** | **1.3e-15** | 0.0 | 0.658 |
 | 0.2 | 0.993 | 1.211 | 0.324 | −0.551 | 0.0709 | 0.488 | 1.463 |
 | 0.8 | 0.997 | 4.078 | 1.810 | −0.550 | **0.7925** | 3.128 | 2.596 |
 
-۱. **اریب مشخصه‌سازی در حالت جمع‌پذیر دقیقاً صفر است و با اپیستازی یکنوا بزرگ می‌شود** (R2 و R5). در `ε=0` ضریب OLS اثر علّی واحد را تا 1e-14 بازتولید می‌کند؛ پس مقایسهٔ برآوردگرها معتبر است و شکست آن در `ε>0` ویژگی فرایند است، نه کد.
+1. **Specification bias is exactly zero in the additive case and grows monotonically with epistasis** (R2 and R5). At `ε=0` the OLS coefficient reproduces the unit causal effect to 1e-14; the estimator comparison is therefore valid, and its failure at `ε>0` is a property of the process, not of the code.
 
-۲. **شرطی‌سازی ساده حتی بدون اپیستازی اریب است** (R3، صرف‌نظر از علامت): میانهٔ اریب انتخابی −0.246 در برابر اثر دقیق 1.165، یعنی حدود **۲۱٪ خطا در `ε=0`**. در سطح تک‌جهشی خطا بسیار بزرگ‌تر است: برای `4:0>1` تخمین ساده 0.105 است در حالی که اثر دقیق 0.628 است — **۸۳٪ کم‌برآوردی**.
+2. **Simple conditioning is biased even without epistasis** (R3, sign aside): median selection bias −0.246 against an exact effect of 1.165, about **21% error at `ε=0`**. At the single-mutation level the error is much larger: for `4:0>1` the naive estimate is 0.105 while the exact effect is 0.628 — an **83% under-estimate**.
 
-۳. **پراکندگی اثر علّی یک جهش در حالت جمع‌پذیر دقیقاً صفر و در حالت اپیستاتیک بزرگ است** (R4/R6): از 1.2e-15 به 1.81. این «خطای نمونه‌گیری» نیست؛ پراکندگی دقیق همان جهش در تاریخ‌های محقق‌شدهٔ متفاوت است — همان کمیتی که مطالعات مبتنی بر تکرار فقط با نویز تخمین می‌زنند. اتحاد دقیق `naive = ATT + selection_bias` در همهٔ پیکربندی‌ها تا **8e-15** برقرار است و این مستقلاً درستی ماشین خلاف‌واقع را تأیید می‌کند.
+3. **The dispersion of one mutation's causal effect is exactly zero in the additive case and large in the epistatic case** (R4/R6): from 1.2e-15 to 1.81. This is not "sampling error"; it is the exact dispersion of the same mutation across different realized histories — the quantity that replicate-based studies estimate only through noise. The exact identity `naive = ATT + selection_bias` holds in every configuration to **8e-15**, which independently confirms the counterfactual machine.
 
-## دو انحراف از پیش‌ثبت (صادقانه گزارش می‌شود)
+## Two deviations from the preregistration (reported honestly)
 
-**R3 — علامت اشتباه بود.** انتظار داشتم شرطی‌سازی ساده اثر را بیش‌برآورد کند. کم‌برآورد می‌کند. مکانیزم در جملهٔ دقیق دیده می‌شود: `selection_bias = E[Y(0)|m] − E[Y(0)|¬m] = −0.246`؛ یعنی دودمان‌هایی که جهش در آن‌ها رخ داده، خلاف‌واقعِ ضعیف‌تری دارند از دودمان‌هایی که جهش در آن‌ها هرگز رخ نداده. ادعای اصلی (اریب‌بودن شرطی‌سازی) سرجایش است؛ پیش‌بینی جهت‌دار رد شد.
+**R3 — the sign was wrong.** I expected simple conditioning to over-estimate the effect. It under-estimates it. The mechanism is visible in the exact identity: `selection_bias = E[Y(0)|m] − E[Y(0)|¬m] = −0.246`; lineages in which the mutation occurred have a weaker counterfactual than lineages in which the mutation never occurred. The main claim (that conditioning is biased) stands; the directional prediction was rejected.
 
-**R4 — مسئله آستانهٔ عددی بود، نه ماهیت.** قاعده به‌صورت `sd == 0` نوشته شده بود؛ تحت‌اللفظی رد می‌شود چون بیشینهٔ ۲۴ جهش `1.565e-15` است (نویز جمع ممیز شناور). با آستانهٔ 1e-12 قبول می‌شود. نتیجهٔ تحت‌اللفظی FAIL ثبت شد و تصحیح در همین‌جا اعلام می‌شود، نه با بازنویسی متن پیش‌ثبت.
+**R4 — the issue was a numerical threshold, not the substance.** The rule was written as `sd == 0`; it fails literally because the maximum across 24 mutations is `1.565e-15` (floating-point summation noise). With a threshold of 1e-12 it would pass. The literal result was recorded as FAIL, and the correction is declared here rather than by rewriting the preregistration text.
 
-## پورت موتور-native (بستر A) — ناموفق و چرا
+## Engine-native port (substrate A) — unsuccessful, and why
 
-خروجی دفتر بستهٔ ATP (اجرای `WhiteBoxAgent` در `World2D`، ۸ گام، ۱۰۰ بذر، عمق ۲۰) برای **همهٔ بذرها یکسان** بود (میانگین 19.20، انحراف صفر) و هیچ جهش نقطه‌ای تندرستی را بهبود نداد؛ پس هیچ کنتراست خلاف‌واقعی وجود ندارد. این پورت **بی‌اطلاع** گزارش می‌شود، نه به‌عنوان نتیجهٔ منفی دربارهٔ موتور. دو علت محتمل: (الف) ژنوم نیای همه-صفر با `CodonTable.default_minimal()` که جهش‌های نقطه‌ای‌اش در این جهان بی‌اثر اجرا می‌شوند، و (ب) هزینهٔ ATP هر گام که به کدون اجراشده وابسته نیست.
+ATP-ledger output (a `WhiteBoxAgent` run in `World2D`, 8 steps, 100 seeds, depth 20) was **identical for every seed** (mean 19.20, deviation zero) and no point mutation improved fitness, so there is no counterfactual contrast. This port is reported as **uninformative**, not as a negative result about the engine. Two likely causes: (a) the all-zero ancestor genome with `CodonTable.default_minimal()`, whose point mutations execute with no effect in this world, and (b) a per-step ATP cost that does not depend on the codon that was executed.
 
-## چه چیزی تثبیت شد و چه چیزی نه
+## What was established and what was not
 
-**تثبیت شد (در سطح بنچمارک، درون همین مدل):** اندازه‌گیری دقیق و بی‌نویز اثر علّی یک جهش و پراکندگی آن بین تاریخ‌ها؛ تجزیهٔ دقیق اریب برآوردگر متعارف (اریب حتی بدون اپیستازی، و اریب رگرسیونی صفر بدون اپیستازی و یکنوا با آن)؛ و یک خط لولهٔ اعتبارسنجی‌شده با زمین‌حقیقت معلوم.
+**Established (at benchmark level, inside this model):** exact, noiseless measurement of one mutation's causal effect and of its dispersion across histories; an exact decomposition of conventional-estimator bias (bias even without epistasis, and regression bias that is zero without epistasis and monotone with it); and a validated pipeline with known ground truth.
 
-**تثبیت نشد و نباید ادعا شود:** هیچ نتیجهٔ زیستی؛ تازگی «کاربرد do-calculus در فرگشت» (پیش‌تر منتشر شده و به‌عنوان prior art ارجاع داده شده)؛ هیچ ادعایی دربارهٔ وفاداری موتور یا ادعاهای علمی CodonTrace؛ و هیچ نتیجه‌ای دربارهٔ ترتیب جهش (در این نسخه فقط یکی از پنج نوع مداخله برآورد شد).
+**Not established, and must not be claimed:** no biological result; novelty of "applying do-calculus to evolution" (already published and cited as prior art); no claim about engine fidelity or about CodonTrace's scientific claims; and no result about mutation order (this version estimated only one of the five intervention types).
 
-## نقص خط لولهٔ ادعا (خارج از این آزمایش، تأییدشده در کد)
+## Claim-pipeline defect (outside this experiment, confirmed in code)
 
-`causal_validation.py:754` بازهٔ اطمینان را `(mean, mean)` می‌سازد (عرض صفر) و `claim_eligible` هیچ حداقل n ندارد؛ `claimgate/auditor.py:135-138` هر بازهٔ با `low > 0` یا `high < 0` را «خارج از صفر» می‌شمارد؛ و `auditor.py:150` وقتی نه بازه و نه p باشد `True` برمی‌گرداند. یعنی این تابع می‌تواند با یک جفت اجرا `claim_eligible=True` بسازد. **دامنهٔ مواجهه فعلاً کوچک است ولی صفر نیست:** تنها فراخوان آن یک تست science-gate با n=1 است، و محل‌های ساخت مقایسه که نمونه‌برداری شدند (چند فایل مشخص در سند انگلیسی) یا `effect_size=None` می‌گذارند یا بازهٔ صفرعرض یا `claim_downgraded=True` — یعنی fail-closed. پس یک «اسلحهٔ پر» است، نه یک برچسب غلط اثبات‌شده؛ ولی هر مسیر آینده‌ای که این گزارش را به یک مقایسه وصل کند، خودکار قبول می‌شود.
+`causal_validation.py:754` builds the confidence interval as `(mean, mean)` (width zero) and `claim_eligible` has no minimum n; `claimgate/auditor.py:135-138` treats any interval with `low > 0` or `high < 0` as "away from zero"; and `auditor.py:150` returns `True` when there is neither an interval nor a p-value. This function can therefore set `claim_eligible=True` from a single pair of runs. **The current exposure is small but not zero:** its only call site is a science-gate test with n=1, and the comparison-construction sites that were sampled (specific files named in the English document) either set `effect_size=None`, or a zero-width interval, or `claim_downgraded=True` — that is, fail-closed. So this is a loaded gun, not a proven false label; but any future path that connects this report to a comparison is accepted automatically.

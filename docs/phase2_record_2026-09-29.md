@@ -1,232 +1,232 @@
-# ادامهٔ ثبت فاز ۲ — شش پرسش کشف
+# Continuation of the Phase 2 record — six discovery questions
 
-**۲۹ سپتامبر ۲۰۲۶.** ادامهٔ سند «Discovery questions» مورخ ۲۸ سپتامبر. این متن کشف نیست. سقف همچنان `phase2_design` است. `hypothesis_supported=false`. `red_queen_proved=false`. امتیاز مصنوعی Red Queen همان −۰٫۱۴۸ است و به آستانهٔ ۰٫۲۰ نرسیده. این عدد در این نوبت دوباره حساب نشده و دست نخورده است.
+**29 September 2026.** Continuation of the "Discovery questions" document dated 28 September. This text is not a discovery. The ceiling remains `phase2_design`. `hypothesis_supported=false`. `red_queen_proved=false`. The synthetic Red Queen score is still −0.148 and has not reached the 0.20 threshold. This number was not recomputed in this round and is untouched.
 
-نوک قبلی `main`، `d8b431bcc706be90a068c0f0981266e8d22e98d4`، ماژول سلول ایدهٔ ۲ را بدون امتیاز تبار میزبان برگردانده بود: ۱۱۴۱۱ بایت، blob `c9552215`، در برابر ۱۱۴۰۸ بایت در `05c016b`. همین بازبینی آن ماژول را با سرشماری تبارهای بنیان‌گذار عوض می‌کند. ترکیب `0.7 * survival + 0.3 * energy` در `discovery_q_20260928_idea1.py`، `idea2.py` و `idea6.py` می‌ماند. فایل `discovery_q_20260928_measurement.py` همان ۲۰۶۹ بایت و blob `42cdc158` است. دفتر، coupler، دروازهٔ ایدهٔ ۴ و رد دقت تزریقی ایدهٔ ۵ همراه همین بازبینی‌اند.
+The previous tip of `main`, `d8b431bcc706be90a068c0f0981266e8d22e98d4`, had returned the idea-2 cell module without a host-lineage score: 11411 bytes, blob `c9552215`, against 11408 bytes in `05c016b`. This same revision replaces that module with a census of founder lineages. The combination `0.7 * survival + 0.3 * energy` remains in `discovery_q_20260928_idea1.py`, `idea2.py`, and `idea6.py`. The file `discovery_q_20260928_measurement.py` is the same 2069 bytes and blob `42cdc158`. The ledger, the coupler, the idea-4 gate, and the rejection of idea 5's injected accuracy come with this same revision.
 
-عددهای سرشماری و مسیر جمعیت از اجرای Python 3.11 روی همین درخت، پیش از ثبت، است. JSONL تاریخی دوباره اجرا نشده. در خروجیِ ثبت‌شدهٔ موتور تا نوک قبلی، برای بازوی ژن در سلول `sham_predphase`، ۶۴ رکورد و ۱۸ مقدار یکتای `survival_to_T` هست، با کمینهٔ ۰٫۲۶۲۵ و بیشینهٔ ۰٫۷۰۷۵۱۹۵۵. این بازه مال ترکیب انرژی است، نه سرشماری تبار.
+The census numbers and the population paths are from a Python 3.11 run on this same tree, before the commit. Historical JSONL was not re-run. In the engine's recorded output up to the previous tip, for the gene arm in the `sham_predphase` cell, there are 64 records and 18 unique values of `survival_to_T`, with a minimum of 0.2625 and a maximum of 0.70751955. This range belongs to the energy combination, not to the lineage census.
 
-## جست‌وجوی این نوبت، پیش از قفل صورت‌بندی
+## This round's search, before the formulation was locked
 
-سه نتیجهٔ نزدیک، پرسش را عوض نکردند و ادعای «نخستین» را حذف کردند.
+Three nearby results did not change the question and removed the claim of being "first."
 
-1. Lässig, Mustonen و Nourmohammad، *Nat. Rev. Genet.* **24**, 851–867 (2023)، doi:10.1038/s41576-023-00623-8. کنترل فرگشتی هزینه و فایده دارد، ولی کنترل‌کننده بیرون جمعیت است: حسگر، پیش‌بینی محاسباتی، یا درمان. این با آللِ داخل جمعیت که برای جدا کردن دو گراف هم‌ظاهر ATP می‌پردازد یکی نیست. اگر آزمایش ما فقط همان کنترل بیرونی را روی دفتر تکرار کند، شکاف پر نشده است.
-2. Buckingham و Ashby، *J. Evol. Biol.* **35**, 205–224 (2022)، doi:10.1111/jeb.13981. در ۲۱۹ مدل، دو فرضی که نتیجه را کیفی عوض می‌کنند پویایی جمعیت و ژنتیک عفونت‌اند، نه اسم «علت». همان نویسندگان جدایی مقیاس زمانی را جداگانه منتشر کرده‌اند: *J. Theor. Biol.* **579**, 111688 (2024)، doi:10.1016/j.jtbi.2023.111688. اگر یک طرف خیلی تندتر فرگشت کند، همگرایی و تنوع عوض می‌شود. time-shift به‌عنوان روش، Gaba و Ebert است: *Trends Ecol. Evol.* **24**, 226–232 (2009)، doi:10.1016/j.tree.2008.11.005. هیچ‌کدام ارزش تبار علّی را در برابر تبار الگو و تبار ژن جدا نکرده‌اند. شبکهٔ میزبان–انگل دیجیتالِ Strona و Lafferty، *Nat. Commun.* **7**, 12462 (2016)، doi:10.1038/ncomms12462، استحکام تاریخی شبکه را نشان می‌دهد و حافظهٔ الگو را از علت جدا نمی‌کند. Zaman و همکاران، *PLoS Biol.* **12**, e1002023 (2014)، doi:10.1371/journal.pbio.1002023، در Avida پیچیدگی را زیر هم‌فرگشتی بالا می‌برند؛ این هم سنجهٔ سه‌تبار نیست.
-3. Blount, Lenski و Losos، *Science* **362**, eaam5979 (2018)، doi:10.1126/science.aam5979. بازپخش نوار، وابستگی تاریخی را از تکرارپذیری جدا می‌کند. Cit+ در آزمایش لنسکی فقط بعد از یک جهشِ آماده‌ساز، حوالی نسل ۲۰۰۰۰، با نرخ بالاتر برگشت. «خروجی بازپخش فرق کرد» با «نوآوریِ ازدست‌رفته از مسیر دیگر برگشت» یکی نیست. برچسب `rare` روی یال دفتر هم نوآوری ژنوتیپ نیست.
+1. Lässig, Mustonen, and Nourmohammad, *Nat. Rev. Genet.* **24**, 851–867 (2023), doi:10.1038/s41576-023-00623-8. Evolutionary control has costs and benefits, but the controller is outside the population: a sensor, a computational prediction, or a treatment. This is not the same as an allele inside the population that pays ATP to separate two same-looking graphs. If our experiment only repeats that external control on the ledger, the gap is not filled.
+2. Buckingham and Ashby, *J. Evol. Biol.* **35**, 205–224 (2022), doi:10.1111/jeb.13981. In 219 models, the two assumptions that change the result qualitatively are population dynamics and the genetics of infection, not the name "cause." The same authors published timescale separation separately: *J. Theor. Biol.* **579**, 111688 (2024), doi:10.1016/j.jtbi.2023.111688. If one side evolves much faster, convergence and diversity change. Time-shift as a method is Gaba and Ebert: *Trends Ecol. Evol.* **24**, 226–232 (2009), doi:10.1016/j.tree.2008.11.005. None of them separated the value of a causal lineage against a pattern lineage and a gene lineage. The digital host–parasite network of Strona and Lafferty, *Nat. Commun.* **7**, 12462 (2016), doi:10.1038/ncomms12462, shows the historical robustness of the network and does not separate pattern memory from cause. Zaman and colleagues, *PLoS Biol.* **12**, e1002023 (2014), doi:10.1371/journal.pbio.1002023, raise complexity under coevolution in Avida; this too is not a three-lineage metric.
+3. Blount, Lenski, and Losos, *Science* **362**, eaam5979 (2018), doi:10.1126/science.aam5979. Replaying the tape separates historical contingency from repeatability. Cit+ in the Lenski experiment returned at a higher rate only after a potentiating mutation, around generation 20000. "The replay output differed" is not the same as "a lost innovation returned by another path." A `rare` label on a ledger edge is also not a genotype innovation.
 
-آثار دیگر که این نوبت دوباره سقف را پایین آوردند و پرسش تازه نساختند: Field و Bonsall، *Ecol. Evol.* **8**, 71–77 (2018)، doi:10.1002/ece3.3627، دربارهٔ سودِ ندانستن وقتی جمع‌کردن اطلاعات هزینه دارد؛ DreamCoder، Ellis و همکاران، PLDI 2021، doi:10.1145/3453483.3454080 (پیش‌چاپ arXiv:2006.08381)، که کتابخانهٔ برنامه را از مثال می‌سازد؛ AlphaGeometry، Trinh و همکاران، *Nature* **625**, 476–482 (2024)، doi:10.1038/s41586-023-06747-5، که ۲۵ مسئله از ۳۰ مسئلهٔ هندسهٔ المپیاد را بدون برهان انسانی حل می‌کند. هیچ‌کدام انتخاب طبیعیِ یک قاعده در جهان ندیده نیستند. نقد قالب داروینیِ فرهنگ: Nettle، *Phil. Trans. R. Soc. B* **375**, 20190358 (2020)، doi:10.1098/rstb.2019.0358.
+Other works that again lowered the ceiling this round and did not make a new question: Field and Bonsall, *Ecol. Evol.* **8**, 71–77 (2018), doi:10.1002/ece3.3627, on the benefit of not knowing when gathering information has a cost; DreamCoder, Ellis and colleagues, PLDI 2021, doi:10.1145/3453483.3454080 (preprint arXiv:2006.08381), which builds a program library from examples; AlphaGeometry, Trinh and colleagues, *Nature* **625**, 476–482 (2024), doi:10.1038/s41586-023-06747-5, which solves 25 of 30 olympiad geometry problems without a human proof. None of them is natural selection of a rule in an unseen world. Critique of the Darwinian template of culture: Nettle, *Phil. Trans. R. Soc. B* **375**, 20190358 (2020), doi:10.1098/rstb.2019.0358.
 
-## قرارداد مشترکِ این ادامه
+## Shared contract of this continuation
 
-فاز ۱ هر شش ایده در سند ۲۸ سپتامبر مرزبندی شد. این فایل فاز ۲ را فقط تا صورت‌بندیِ قابل ابطال جلو می‌برد. فاز ۳ برای هر شش ایده بسته است. باز کردن فاز ۳ فقط بعد از سنجهٔ رفتاریِ همان ایده مجاز است، حداکثر دو بار تکرار چرخه، و شکست باید «حل‌نشده» بماند. ممنوع است: بالا بردن −۰٫۱۴۸، کم کردن مرگ تا یک بازو زنده بماند، خواندن `engineering_green` به‌جای دقت، خواندن `match_exact` به‌جای قانون پنجره، و کشیدن seed بیشتر روی همان گراف دوقلو.
-
----
-
-## ایدهٔ ۴ — پنجرهٔ بازیابی
-
-نزدیک‌ترین کار همان Blount و همکاران ۲۰۱۸ است. شکاف ادعا شده این است که پنجره تابع زمان مداخله باشد: پیش از بسته شدن، نوآوریِ عملکردیِ ازدست‌رفته از مسیر دیگر برگردد؛ بعد از آن برنگردد. بازپخشی که فقط digest جمعیت را عوض کند این شکاف را پر نمی‌کند.
-
-**دور ۱.** سند ۲۸ سپتامبر بازیابی را از «خروجی فرق کرد» جدا کرد. این هنوز سنجه نیست. اگر هر فرق digest بازیابی شمرده شود، وابستگی تاریخیِ معمولی قانون پنجره می‌شود.
-
-**دور ۲، نقد دور ۱.** سنجهٔ قبلیِ موتور بدتر بود: `recover` یعنی سه نسل پیاپی بازده برچسب `rare` بالاتر از ۱٫۲۵ برابر خط پایه. توکن بازیابی و digest شکست از لحظهٔ ساخت دفتر حاضرند. برگشت آن بازده، ژنوم نیست.
-
-**دور ۳، نقد دور ۲.** خاموش کردن پرچم `lineage_branching_real` فرصت را پنهان می‌کند، ولی خود پرچم بازیابی نیست. در اجرای دوباره، اگر checkpoint نسل ۱ باشد، بعد از آن دو شناسهٔ تازه و یک digest ژنومی تازه هست و پرچم true می‌شود. اگر checkpoint خود نسل ۲ باشد، تولد بعد از آن صفر است و پرچم false می‌ماند. تولد داخل خود نسل checkpoint بازیابی بعد از برش نیست. `rare_yield_rebound` در هر دو زمان false ماند، پس قاعدهٔ قدیمیِ ۱٫۲۵ برابر در این اجرا هم روشن نشد.
-
-**دور ۴، نقد دور ۳.** باز کردن دروازه با هر تولد، ایراد را برعکس تکرار می‌کند. Genesis فیلد `parent_id` ندارد. فرزند یعنی شناسه‌ای که در سرشماری checkpoint نیست و digest ژنومی‌اش هم در مجموعهٔ checkpoint نیست. شناسهٔ نو با digest تکراری نوآوری نیست.
-
-**دور ۵، نقد دور ۴.** صورت قفل‌شده: `recover` فقط وقتی است که ژنوم حاضر در checkpoint غایب شود و دوباره حاضر شود. ژنوم تازه `recover` را true نمی‌کند. در تجمیع، `window_test_valid` فقط وقتی true می‌شود که نرخ `recover` کنترل مثبت باشد و در همان دسته هم شاخه‌شدن تبار و هم نوآوری دیده شود. `match_exact` در این دروازه نیست؛ فقط بازوی نادقیق را از `|ΔP|` بیرون می‌گذارد. `window_law_tested` در کد تجمیع ثابتِ false است و از آن شرط‌ها حساب نمی‌شود. این صورت هنوز منحنی پنجره در برابر `t_tilde` نیست.
-
-**دور ۶، نقد دور ۵.** صورت دور ۵ در تجمیع غلط بود. نرخ کنترل، شاخه‌شدن و نوآوری می‌توانستند از سه رکورد جدا جمع شوند و `window_test_valid` بی‌جهت سبز شود. صورت فعلی: هر سه پرچم باید روی همان رکورد کنترل، با همان seed و همان `t_tilde`، و همراه یک بازوی جفت باشند که نه تطبیق نادقیق است و نه آینهٔ کاشته‌شده. رکورد بدون تعریف تاریخ‌دار وارد این دروازه نمی‌شود. بازوی جفت هم باید همان شناسه و تاریخ اکتشافی را داشته باشد؛ کنترلِ تاریخ‌دار کنار بازوی قدیمی دروازه را باز نمی‌کند. کنترلِ مسدود هم باز نمی‌کند. حتی اگر دروازه سبز شود، `window_law_tested` و `lineage_recovery_established` false می‌مانند. `recover` موتور تعریف اکتشافیِ `GENOME-DIGEST-LOST-THEN-REGAINED-V1` به تاریخ ۲۰۲۶-۰۹-۲۹ است. پرسش ثبت‌شده جداست: `FI-RARECLASS-CONTACT-YIELD-V1` به تاریخ ۲۰۲۶-۰۹-۲۸، یعنی ۱٫۲۵ برابر بازدهٔ `rare` برای سه مرز. این دو سری در تجمیع قاطی نمی‌شوند. بازگشت digest، fork از تمام حالت checkpoint نیست و شناسهٔ والد و فرزند ندارد.
-
-**ساخته‌شده.** ناظر هر نسل شناسه و digest ژنومی را نگه می‌دارد. تجمیع، بازوی `match_exact=false` را از `|ΔP|` بیرون می‌گذارد. `hypothesis_supported` در تجمیع false است. این ساخت در همین بازبینی است، نه در `d8b431b`.
-
-**نقد پس از ساخت، علمی.** فرصت روی افق کوتاه، قانون پنجره نیست. نسل ۱ روی seed ۳۰۱ یک ژنوم تازه دارد و صفر ژنومِ گم‌شده‌وبرگشته. نسل ۲ و نسل ۱۰ ژنوم تازهٔ بعد از checkpoint ندارند. در نسل ۱۰ پایان زنده‌ها ۱ است. تعمیم عدد نسل ۱ به افق‌های ۱۰ و ۲۰ و ۳۰ غلط بود و پس گرفته شد.
-
-**نقد پس از ساخت، جانبداری.** `match_exact=true` روی seed ۳۰۱ یعنی برش کنترل `E6` و `E7` است، `used_nearest_fallback=false`، و `E5` در برش نیست. جمع درجه ۱۲ و ۱۲ است و ATP ازدست‌رفتهٔ هر دو طرف دقیقاً ۱٫۸۸۶۸۹۷۶۳۱۶۶۰۱۳۸۲ است. این برابری را دوقلوی ازپیش‌گذاشته ساخته: `E0→E6` و `E1→E7`، و بازده دوقلو بعد از `ecology_scale` از یال rare کپی می‌شود. جملهٔ «بدون دوقلو همین seed قبلاً `E4` و `E7` را با exact=false برید» در این بازبینی دوباره اجرا نشد و به‌عنوان شاهد تازه حساب نمی‌شود. seedهای ۷ و ۴۲ و ۳۲۰ در همین اجرا هم `E6` و `E7` را با exact=true و درجهٔ ۱۲ بریدند؛ این یک خانوادهٔ گراف است نه هر دفتر. اگر دوقلو نباشد، exact باید false بماند و بازو از کنتراست حذف شود، نه اینکه نزدیک‌ترین درجه exact نامیده شود.
-
-**آزمون.** seed ۳۰۱، جمعیت ۴، `t_horizon=5`. سه زمان مداخلهٔ ۱ و ۲ و ۱۰ روی سلول کنترل: `lost_then_regained=false`، `recover=false`، و تجمیع هر رکورد `window_test_valid=false` و `window_law_tested=false`. ژنوم تازه فقط در زمان ۱ دیده شد: دو تولد و یک digest تازه، و پرچم شاخه‌شدن true. در زمان ۲ تولد بعد از checkpoint صفر است و همان پرچم false است. در زمان ۱۰ هم ژنوم تازه صفر بود. پایان زنده‌ها: زمان ۱ برابر ۶، زمان ۲ برابر ۶، زمان ۱۰ برابر ۱. مداخله در نسل ۲، همان جمعیت: پیش از مداخله هر پنج سلول یک `pre_intervene_pop_digest` دارند. چهار کلاس مسیر بعد از مداخله: کنترل (پایان زنده ۶)، به‌هم‌ریختن تماس‌ها (۵)، برش نام‌دار و برش هم‌سنگ با مسیر یکسان (۵)، حذف digest دانش (۶). پس شمار زنده، حذف دانش را از کنترل جدا نمی‌کند و به‌هم‌ریختن را از برش هم جدا نمی‌کند. جدایی در digest مسیر است. برش نام‌دار `E0` و `E1` است. برش هم‌سنگ `E6` و `E7` است، `match_exact=true`، `used_nearest_fallback=false`، جمع درجه ۱۲ و ۱۲، و ATP ازدست‌رفتهٔ هر دو طرف دقیقاً ۱٫۸۸۶۸۹۷۶۳۱۶۶۰۱۳۸۲.
-
-**خوانش ۱، بازتولید.** بسته ماندن دروازه در این سه زمان تکرار همان تعریف است، نه رد قانون پنجره. آزمون قانون شروع نشده.
-
-**خوانش ۲، در برابر پیشینه.** Blount و همکاران نوآوری را بعد از آماده‌سازیِ ده‌ها هزار نسل دیدند. اینجا یک ژنوم checkpoint گم و بعد پیدا نشده. کشیدن منحنی پنجره، یا seed بیشتر روی همین دوقلو، فاز ۳ را باز نمی‌کند.
-
-**تصمیم.** فاز ۲ تا حد قرارداد سنجه قفل شد و از حد داده نگذشت. وضعیت: حل‌نشده. فاز ۳ بسته. تکرار مجاز فقط وقتی است که یک ژنوم checkpoint واقعاً غایب و سپس حاضر شود، و کنترل هم‌سنگ بدون دوقلوی دستی exact بماند یا صادقانه حذف شود.
+Phase 1 of all six ideas was bounded in the 28 September document. This file advances Phase 2 only as far as a falsifiable formulation. Phase 3 is closed for all six ideas. Opening Phase 3 is allowed only after a behavioral metric for that same idea, at most two repeats of the cycle, and a failure must remain "unresolved." Forbidden: raising −0.148, reducing death until one arm stays alive, reading `engineering_green` in place of accuracy, reading `match_exact` in place of the window law, and drawing more seeds on the same twin graph.
 
 ---
 
-## ایدهٔ ۲ — سه تبار زیر انگل
+## Idea 4 — recovery window
 
-نزدیک‌ترین کار Buckingham و Ashby ۲۰۲۲ است، به‌علاوهٔ جدایی مقیاس زمانی ۲۰۲۴. شکاف، اگر باقی بماند، این است که تبار علت از تبار الگو جلو بیفتد فقط وقتی انگل خودش تولد و مرگ دارد و فاز را عوض می‌کند؛ با انگل منجمد این فاصله گم شود؛ با انگل خیلی تند هر سه ببازند. خود چرخه، time-shift، و نام Red Queen این شکاف را پر نمی‌کنند.
+The closest work is Blount and colleagues 2018. The claimed gap is that the window is a function of intervention time: before it closes, a lost functional innovation returns by another path; after that, it does not return. A replay that only changes the population digest does not fill this gap.
 
-**دور ۱.** فرمول انرژی روی ایدهٔ ۱، ایدهٔ ۲ و ایدهٔ ۶ هنوز هست: `min(1, 0.7 * survival + 0.3 * energy / generations)`. موتور سلول ایدهٔ ۲ در این بازبینی آن ترکیب را ندارد. فشار همان موتور از tanh میانگین ATP، tanh تعداد زنده، سینوس مکان منبع و `ecology_scale` ساخته می‌شود. سنجهٔ انرژی می‌تواند بالا بماند در حالی که هیچ تباری زنده نیست.
+**Round 1.** The 28 September document separated recovery from "the output differed." This is still not a metric. If every digest difference is counted as recovery, ordinary historical contingency becomes the window law.
 
-**دور ۲، نقد دور ۱.** عوض کردن ۰٫۷ و ۰٫۳ همان اشکال است. تا تولد و مرگ روی فردهای یک تبار نباشد، نام بقا گمراه‌کننده است.
+**Round 2, critique of round 1.** The engine's previous metric was worse: `recover` means three consecutive generations in which the yield of the `rare` label is above 1.25 times baseline. The recovery token and the failure digest are present from the moment the ledger is built. The return of that yield is not a genome.
 
-**دور ۳، نقد دور ۲.** سرشماری با ۲ انگل که هر نسل یکی زیاد شود، شش بنیان‌گذار را در چند نسل در هر seed می‌کشد. صفرِ همیشگی نه seed را جدا می‌کند نه بازو را.
+**Round 3, critique of round 2.** Turning off the `lineage_branching_real` flag hides the opportunity, but the flag itself is not recovery. In the re-run, if the checkpoint is generation 1, after that there are two new identifiers and one new genomic digest and the flag becomes true. If the checkpoint is generation 2 itself, birth after that is zero and the flag stays false. Birth inside the checkpoint generation itself is not recovery after the cut. `rare_yield_rebound` stayed false at both times, so the old rule of 1.25 times also did not turn on in this run.
 
-**دور ۴، نقد دور ۳.** بعد از یک گام، seed ۳۰۱ و ۳۰۵ هر دو ۴ زنده، جرم منبع ۴۸ و میانگین ATP برابر ۲۴٫۹۷۵ دارند. `resource_loc_fp` یکی ۴۵۶ است و دیگری ۳۸۴. شرط «غذا بزرگ‌تر از صفر» و شرط ATP این دو را جدا نمی‌کند. تولد باید به متری وصل باشد که واقعاً فرق دارد، و باید خطای فاز را ببیند وگرنه نام سلول تزئینی است.
+**Round 4, critique of round 3.** Opening the gate on any birth repeats the flaw in reverse. Genesis has no `parent_id` field. A child means an identifier that is not in the checkpoint census and whose genomic digest is also not in the checkpoint set. A new identifier with a repeated digest is not an innovation.
 
-**دور ۵، نقد دور ۴.** هر بازو با شش بنیان‌گذار شروع می‌شود و شمار انگل کنار همان فهرست، از ۱. تولد، شناسهٔ تبار تازه نمی‌سازد: فرزند، شناسهٔ قدیمی‌ترین فرد زنده را کپی می‌کند. پس شمار تبار فقط با مرگ کم می‌شود و تولد آن را بالا نمی‌برد. مرگ به اندازهٔ شمار انگل است، به‌علاوهٔ یک مرگ اگر خطای فاز از ۱ بگذرد و آن نسل مداخلهٔ علت نباشد. مداخلهٔ علت هر نسلی است که شاخصش بر ۳ بخش‌پذیر باشد، نه یک‌درمیان. شاخهٔ `alive_n == 0` جدا اجرا نمی‌شود، چون شرط `alive_n <= 2` قبلاً شمارنده را یک واحد کم کرده است. با دو انگل و مرگ اضافه، زنده‌ها به صفر می‌رسند و شمارنده ۱ می‌ماند، نه صفر. این انقراض یک جمعیت انگلِ جدا نیست. تولد ژن وقتی `int(resource_loc_fp) % 5 < 3` باشد. تولد الگو فقط وقتی نسل زوج باشد و خطای فاز زیر ۰٫۵. تولد علت وقتی مداخله روشن باشد یا خطا زیر ۰٫۵ و مکان زوج باشد. بقا برابر تبارهای زنده تقسیم بر ۶ است. افق پیش‌فرض ماژول ۲۴ است، نه ۱۲. این کالیبراسیون است و مرز اکولوژیک نیست.
+**Round 5, critique of round 4.** Locked formulation: `recover` holds only when a genome present at the checkpoint becomes absent and is then present again. A new genome does not make `recover` true. In the aggregation, `window_test_valid` becomes true only when the positive-control `recover` rate holds and, in the same category, both lineage branching and innovation are seen. `match_exact` is not in this gate; it only leaves the inexact arm out of `|ΔP|`. `window_law_tested` is the constant false in the aggregation code and is not computed from those conditions. This formulation is still not a window curve against `t_tilde`.
 
-**ساخته‌شده.** ترکیب ۰٫۷/۰٫۳ از موتور سلول ایدهٔ ۲ حذف شد و در سه فایل دیگر ماند. دم فشار، فاز تحقق‌یافته است. شمار انگل در `parasite_series_tail` است، نه در دم فشار. فهرست تبار کنار موتور است، داخل `Population` موتور نیست. `hypothesis_supported` روی رکوردها false است.
+**Round 6, critique of round 5.** The round-5 formulation was wrong in the aggregation. The control rate, branching, and innovation could be summed from three separate records and `window_test_valid` would turn green without cause. Current formulation: all three flags must be on the same control record, with the same seed and the same `t_tilde`, and accompanied by a paired arm that is neither an inexact match nor a planted mirror. A record without a dated definition does not enter this gate. The paired arm must also have the same identifier and the same exploratory date; a dated control beside an old arm does not open the gate. A blocked control does not open it either. Even if the gate turns green, `window_law_tested` and `lineage_recovery_established` stay false. The engine's `recover` is the exploratory definition `GENOME-DIGEST-LOST-THEN-REGAINED-V1` dated 2026-09-29. The registered question is separate: `FI-RARECLASS-CONTACT-YIELD-V1` dated 2026-09-28, that is, 1.25 times the `rare` yield for three borders. These two series are not mixed in the aggregation. A digest return is not a fork of the whole checkpoint state and has no parent identifier and no child identifier.
 
-**نقد پس از ساخت، علمی.** دو برش افق، هر دو seed ۳۰۱ و جمعیت ۴، بعد از وصل کردن تولد الگو به خطای فاز. افق ۱۲، خط پایه: ژن ۱/۶، الگو ۲/۶، علت ۲/۶. فریب π و sham: هر سه بازو ۰/۶ و `parasite_end=0`. قطع `do` با خط پایه یکی است، چون در فاز صادق خطا کوچک است و `do` بار بقا ندارد. مداخلهٔ علت در نسل‌های بخش‌پذیر بر ۳، علت را از صفرِ زیر π جدا نکرد. افق پیش‌فرض ۲۴ همان جمعیت: خط پایه ژن ۱/۶، الگو ۲/۶، علت ۱/۶. یعنی برتری علت بر ژن که در افق ۱۲ دیده می‌شد، در افق خود ماژول از بین می‌رود. seed ۳۰۵ در افق ۱۲ و جمعیت ۴ همان سه کسر بقا را می‌دهد و فقط `parasite_end` ژن فرق دارد (۲ در برابر ۰). در پیش‌فرض ماژول، افق ۲۴ و جمعیت ۸، seed ۳۰۱ ژن را ۱/۶ نگه می‌دارد و seed ۳۰۵ ژن را به ۰/۶ می‌رساند؛ الگو در هر دو ۲/۶ و علت ۱/۶ است. این نابرابری، رتبهٔ پایدار علت نیست.
+**Built.** The observer keeps the identifier and the genomic digest every generation. The aggregation leaves the arm with `match_exact=false` out of `|ΔP|`. `hypothesis_supported` is false in the aggregation. This build is in this revision, not in `d8b431b`.
 
-**نقد پس از ساخت، جانبداری.** صفر ماندن زیر π را نباید با کم کردن مرگ «قابل دیدن» کرد. sham و فریب هر دو فاز را به اندازهٔ π جابه‌جا می‌کنند، پس این سرشماری آن دو سلول را از هم جدا نمی‌کند. ضریب‌ها برای برنده کردن علت تنظیم نشدند. اگر تنظیم شوند، soft-pass است.
+**Post-build critique, scientific.** An opportunity on a short horizon is not the window law. Generation 1 on seed 301 has one new genome and zero lost-and-returned genomes. Generations 2 and 10 have no new genome after the checkpoint. At generation 10 the count of living at the end is 1. Generalizing the generation-1 number to horizons 10 and 20 and 30 was wrong and was withdrawn.
 
-**آزمون.** سلول فریب دیگر کپی خط پایه نیست. سلول قطع `do` هنوز هست. پنجره و Red Queen از این جدول نتیجه نمی‌شوند. `hypothesis_supported=false`.
+**Post-build critique, bias.** `match_exact=true` on seed 301 means the control cut is `E6` and `E7`, `used_nearest_fallback=false`, and `E5` is not in the cut. The degree sums are 12 and 12, and the lost ATP on both sides is exactly 1.8868976316601382. This equality was made by a pre-placed twin: `E0→E6` and `E1→E7`, and the twin yield after `ecology_scale` is copied from the rare edge. The sentence "without the twin, this same seed previously cut `E4` and `E7` with exact=false" was not re-run in this revision and is not counted as fresh evidence. Seeds 7 and 42 and 320 in this same run also cut `E6` and `E7` with exact=true and degree 12; this is one graph family, not every ledger. If there is no twin, exact must stay false and the arm is removed from the contrast, rather than the nearest degree being called exact.
 
-**خوانش ۱، بازتولید.** جدول بالا خروجی همین قواعد تولد و مرگ است، نه برازش به دادهٔ عفونت. یکسان نبودن seed ۳۰۱ و ۳۰۵ در پیش‌فرض ماژول فقط بازوی ژن را جابه‌جا می‌کند و از مکان منبع می‌آید، نه از ژنتیک عفونت. افق ۱۲ را نباید به‌جای افق ۲۴ نقل کرد.
+**Test.** Seed 301, population 4, `t_horizon=5`. Three intervention times, 1 and 2 and 10, on the control cell: `lost_then_regained=false`, `recover=false`, and the aggregation of each record has `window_test_valid=false` and `window_law_tested=false`. A new genome was seen only at time 1: two births and one new digest, and the branching flag is true. At time 2, birth after the checkpoint is zero and the same flag is false. At time 10 the new genome was also zero. Living at the end: time 1 equals 6, time 2 equals 6, time 10 equals 1. Intervention at generation 2, the same population: before the intervention each of the five cells has one `pre_intervene_pop_digest`. Four path classes after the intervention: control (living at the end 6), scrambling the contacts (5), the named cut and the equivalent cut with the same path (5), deletion of the knowledge digest (6). So the living count does not separate knowledge deletion from the control, and it also does not separate scrambling from the cut. The separation is in the path digest. The named cut is `E0` and `E1`. The equivalent cut is `E6` and `E7`, `match_exact=true`, `used_nearest_fallback=false`, degree sums 12 and 12, and lost ATP on both sides exactly 1.8868976316601382.
 
-**خوانش ۲، در برابر پیشینه.** Buckingham و Ashby می‌گویند بدون پویایی جمعیت و بدون ژنتیک عفونت، نتیجه کیفی مدل عوض می‌شود. اینجا ژنتیک عفونت نیست و انگل یک شمارنده است. جدایی مقیاس ۲۰۲۴ هم پیاده نشده: سه بازو روی یک بوم مشترک راه می‌روند، نه دو گونه با سرعت فرگشت متفاوت. time-shift بالغ است. چیزی به آن اضافه نشده.
+**Reading 1, reproduction.** The gate staying closed at these three times repeats that same definition; it is not a rejection of the window law. The test of the law has not started.
 
-**تصمیم.** حل‌نشده. فاز ۳ بسته. تکرار فقط اگر تبارها داخل جمعیت موتور باشند، انگل تولد و مرگِ وابسته به بازو داشته باشد، و sham فاز پیش‌بینی را عوض کند بدون آنکه انرژی را با فریب قاطی کند. تا آن وقت seed بیشتر کشف نیست.
+**Reading 2, against the background.** Blount and colleagues saw innovation after potentiation over tens of thousands of generations. Here a checkpoint genome was not lost and then found. Drawing a window curve, or more seeds on this same twin, does not open Phase 3.
 
----
-
-## ایدهٔ ۱ — آزمایش علّیِ هزینه‌دار
-
-نزدیک‌ترین کار Lässig و همکاران ۲۰۲۳ است. شکاف فقط «هر آزمایش پرهزینه» نیست. تکامل جهت‌دار همین حالا برای اطلاعات هزینه می‌دهد، ولی کنترل‌کننده خارج از جمعیت است.
-
-**دور ۱.** اگر شکاف نوشته نشود، دفتر تماس فقط نام دیگری برای همان کنترل بیرونی است.
-
-**دور ۲، نقد دور ۱.** کاوش برای غذا آزمایش علّی نیست. مداخله فقط وقتی این ایده است که دو گراف مشاهده‌پذیر یکسان را جدا کند و در کوتاه‌مدت ATP کم کند. بدون این قید، سیاست واکنشی همان نتیجه را با همبستگی می‌گیرد.
-
-**دور ۳، نقد دور ۲.** اگر در جهان فقط-همبسته آلل هزینه‌دار حذف نشود، یا در جهان علّی از آلل ارزان جلو نیفتد، گذار انتخابی رد است. نبود حذف می‌تواند رانش باشد. بقا باید روی تبار آلل هزینه‌دار حساب شود، نه روی یک پرچم دفتر.
-
-**دور ۴، نقد دور ۳.** هزینه باید کاهش ATP ارث‌پذیر باشد. هستهٔ دامنه-آزاد دست نمی‌خورد. دفترِ تنها، حتی با تست سبز، خروج از فاز ۲ نیست. `do_rival_discriminate` امروز یک یال را یک نسل می‌پوشاند و از بازده برچسب کم می‌کند. این آلل نیست.
-
-**دور ۵، نقد دور ۴.** پرسش فاز ۳، اگر متر فاز ۲ بسته شود، فقط این است: آیا انتخاب، پرداخت‌کننده را صرفاً وقتی نگه می‌دارد که مداخله دو گراف هم‌ظاهر را جدا کند؟ این جمله داده ندارد و نباید فاز ۳ نامیده شود.
-
-**ساخته‌شده.** قرارداد خروج، نه جهان دوگراف. عدد ثابت به‌جای بقا و فراوانی تبار پرداخت‌کننده ممنوع است. دو جهان هم‌ظاهر ساخته نشدند.
-
-**نقد پس از ساخت، علمی.** رد کردن دقت‌های تزریقی ۰٫۸۵ و ۰٫۴۰ لازمهٔ ایدهٔ ۵ است و برای این ایده بسنده نیست. فرق کردن سری زنده‌ها پس از برش یال، حفظ آلل آزمایش‌گر نیست.
-
-**نقد پس از ساخت، جانبداری.** سبز بودن harness را نباید با گذار انتخابی عوضی گرفت. یک پرچم `genealogical` روی دفتر تبار نمی‌سازد و عمداً اضافه نشد.
-
-**آزمون.** آزمونی که تبار پرداخت‌کننده را در دو جهان بشمارد وجود ندارد. آزمون موجودِ ایدهٔ ۵ فقط امتناع عدد ثابت را تکرار می‌کند.
-
-**خوانش ۱.** آن امتناع تکرارپذیر است و هیچ جمعیت بسته‌ای را نشان نمی‌دهد.
-
-**خوانش ۲.** در برابر Lässig 2023 پیش‌بینی متمایز آزموده نشده: کنترل‌کننده هنوز بیرون موجودات است.
-
-**تصمیم.** صورت‌بندی قفل، فاز ۳ بسته، حل‌نشده. تکرار فقط بعد از آلل ارث‌پذیر و دو جهان هم‌ظاهر.
+**Decision.** Phase 2 was locked up to the metric contract and did not go past the data. Status: unresolved. Phase 3 closed. A repeat is allowed only when a checkpoint genome is truly absent and then present, and the equivalent control remains exact without a manual twin or is honestly removed.
 
 ---
 
-## ایدهٔ ۵ — قانون کوتاه در جهان ندیده
+## Idea 2 — three lineages under a parasite
 
-نزدیک‌ترین کارها DreamCoder و AlphaGeometry‌اند. اولی کتابخانهٔ برنامه را از مثال می‌سازد و دومی برهان هندسه. هیچ‌کدام قاعده را زیر انتخاب، در جهان ندیده، نگه نمی‌دارند. پرسش اینجا همین فاصله است، به‌همراه رد میان‌بُر مخصوص شبیه‌ساز.
+The closest work is Buckingham and Ashby 2022, plus the 2024 timescale separation. The gap, if it remains, is that the cause lineage gets ahead of the pattern lineage only when the parasite itself has birth and death and changes the phase; with a frozen parasite this distance is lost; with a very fast parasite all three lose. The cycle itself, time-shift, and the name Red Queen do not fill this gap.
 
-**دور ۱.** تا `d8b431b`، `shortcut_probe` پیش‌فرض‌های ۰٫۸۵ و ۰٫۴۰ را می‌گرفت و اگر اولی دست‌کم ۰٫۸۰ و دومی زیر ۰٫۸۰ بود `pass` می‌شد. همان عمل در برنامهٔ ایدهٔ ۵ همین دو عدد را می‌فرستد. این بازبینی آن عددها را نتیجه نمی‌نویسد. جهان نگه‌داشته‌شده فقط رشته‌های `W-HOLD-0` و `W-HOLD-1` است. روی این رشته‌ها رفتاری نیست که ۸۵ درصد درست باشد.
+**Round 1.** The energy formula is still on idea 1, idea 2, and idea 6: `min(1, 0.7 * survival + 0.3 * energy / generations)`. The idea-2 cell engine in this revision does not have that combination. Pressure in that same engine is built from the tanh of mean ATP, the tanh of the living count, the sine of the resource location, and `ecology_scale`. The energy metric can stay high while no lineage is alive.
 
-**دور ۲، نقد دور ۱.** `engineering_green` به همان `pass` بسته بود. سیم‌کشی می‌تواند سبز بماند و گذر علمی غلط باشد. این دو باید جدا شوند.
+**Round 2, critique of round 1.** Swapping 0.7 and 0.3 is the same flaw. Until there is birth and death on the individuals of one lineage, the name "survival" is misleading.
 
-**دور ۳، نقد دور ۲.** چهار عامل خیالی و نسبت برخورد، همان کلاس میان‌بر است. ساخته نشد. train-fit به‌تنهایی شکست است؛ این قفل از قبل بود و کافی نیست.
+**Round 3, critique of round 2.** A census with 2 parasites, increasing by one each generation, kills the six founders within a few generations in every seed. A permanent zero separates neither the seed nor the arm.
 
-**دور ۴، نقد دور ۳.** θ=۰٫۸۰ و حاشیهٔ انتقال ۰٫۱۵ آستانهٔ طراحی‌اند، نه نتیجه. خالی بودن شناسهٔ خانوادهٔ جهان، قانون، یا probe باید اجرا را ببندد. این قفل‌ها کشف انتقال نیستند.
+**Round 4, critique of round 3.** After one step, seeds 301 and 305 both have 4 living, resource mass 48, and mean ATP equal to 24.975. `resource_loc_fp` is 456 for one and 384 for the other. The condition "food greater than zero" and the ATP condition do not separate these two. Birth must be tied to a meter that actually differs, and it must see the phase error; otherwise the name of the cell is decorative.
 
-**دور ۵، نقد دور ۴.** عدد تزریق‌شده نادیده گرفته می‌شود. `measured_from_behavior=false`، `pass` علمی false، `scientific_pass=false`. `engineering_green` فقط یعنی امتناع ثبت شده. تا جهان دوم رفتار واقعی نداشته باشد، فاز انتقال شروع نمی‌شود.
+**Round 5, critique of round 4.** Each arm starts with six founders, and the parasite count sits beside that same list, from 1. Birth does not create a new lineage identifier: the offspring copies the identifier of the oldest living individual. So the lineage count decreases only by death, and birth does not raise it. Death is equal to the parasite count, plus one death if the phase error passes 1 and that generation is not a cause intervention. A cause intervention is every generation whose index is divisible by 3, not every other one. The `alive_n == 0` branch does not run separately, because the condition `alive_n <= 2` has already reduced the counter by one unit. With two parasites and the extra death, the living reach zero and the counter stays at 1, not zero. This extinction is not a separate parasite population. Gene birth is when `int(resource_loc_fp) % 5 < 3`. Pattern birth is only when the generation is even and the phase error is under 0.5. Cause birth is when the intervention is on, or the error is under 0.5 and the location is even. Survival equals living lineages divided by 6. The module's default horizon is 24, not 12. This is calibration and is not an ecological boundary.
 
-**ساخته‌شده.** `shortcut_probe` دقت تزریقی را نتیجه نمی‌نویسد. روی `d8b431b` هنوز `pass` از مقایسهٔ ۰٫۸۰ می‌آمد. دود seed ۴۲ اگر دوباره `pass` علمی را true بخواهد، میان‌بر برگشته است.
+**Built.** The 0.7/0.3 combination was removed from the idea-2 cell engine and remained in the other three files. The pressure tail is the realized phase. The parasite count is in `parasite_series_tail`, not in the pressure tail. The lineage list is beside the engine; it is not inside the engine `Population`. `hypothesis_supported` on the records is false.
 
-**نقد پس از ساخت، علمی.** سبز مهندسی را می‌شود با دقت جهان ندیده عوضی گرفت. متن آزمون باید این جمله را صریح رد کند: `shortcut_probe_pass=false` و `shortcut_measured_from_behavior=false` و `hypothesis_supported=false` و `engineering_green=true`، روی `run_idea5_smoke(seed=42)`.
+**Post-build critique, scientific.** Two horizon cuts, both seed 301 and population 4, after connecting pattern birth to the phase error. Horizon 12, baseline: gene 1/6, pattern 2/6, cause 2/6. π deception and sham: all three arms 0/6 and `parasite_end=0`. The `do` cut is the same as the baseline, because in the honest phase the error is small and `do` carries no survival load. Cause intervention in generations divisible by 3 did not separate cause from the zero under π. The module's default horizon of 24, the same population: baseline gene 1/6, pattern 2/6, cause 1/6. That is, the advantage of cause over gene that was seen at horizon 12 disappears at the module's own horizon. Seed 305 at horizon 12 and population 4 gives the same three survival fractions, and only the gene `parasite_end` differs (2 versus 0). At the module default, horizon 24 and population 8, seed 301 keeps gene at 1/6 and seed 305 brings gene to 0/6; pattern is 2/6 in both and cause is 1/6. This inequality is not a stable rank for cause.
 
-**نقد پس از ساخت، جانبداری.** held-out هنوز فقط نام است. هیچ عمل عاملی به `W-HOLD-*` وصل نیست. ساختن عامل خیالی برای تولید ۰٫۸۵ ممنوع ماند.
+**Post-build critique, bias.** Staying at zero under π must not be made "visible" by reducing death. Sham and deception both shift the phase by the amount π, so this census does not separate those two cells. The coefficients were not tuned to make cause the winner. If they are tuned, that is a soft-pass.
 
-**آزمون.** دود seed ۴۲ روی همین درخت: امتناع ثبت شد، دقت ساخته نشد.
+**Test.** The deception cell is no longer a copy of the baseline. The `do`-cut cell is still there. The window and Red Queen do not follow from this table. `hypothesis_supported=false`.
 
-**خوانش ۱.** امتناع تکرار همان تابع است. انتقال را بازتولید نمی‌کند چون انتقالی اندازه گرفته نشده.
+**Reading 1, reproduction.** The table above is the output of these same birth and death rules, not a fit to infection data. Seeds 301 and 305 not being the same at the module default only moves the gene arm, and that comes from the resource location, not from infection genetics. Horizon 12 must not be cited in place of horizon 24.
 
-**خوانش ۲.** DreamCoder و AlphaGeometry از این امتناع عقب‌تر یا جلوتر نیستند؛ مسئلهٔ آن‌ها انتخاب طبیعی نیست. مقایسهٔ «ما قانون را رد کردیم» با «آن‌ها قانون ساختند» شکاف را پر نمی‌کند.
+**Reading 2, against the background.** Buckingham and Ashby say that without population dynamics and without infection genetics, the qualitative result of the model changes. Here there is no infection genetics, and the parasite is a counter. The 2024 timescale separation is also not implemented: the three arms run on one shared board, not two species with different evolutionary speeds. Time-shift is mature. Nothing was added to it.
 
-**تصمیم.** میان‌بُر عددی بسته شد، به معنی ممنوع بودن ادعا، نه سنجش انتقال. فاز ۳ بسته. حل‌نشده.
-
----
-
-## ایدهٔ ۳ — دانش قابل نقد، نه دادهٔ بیشتر
-
-نزدیک‌ترین خطر این است که اشتراک حافظه یا آلل یادگیری اجتماعی (ادبیات ALife و نیز نقد قالب داروینیِ فرهنگ، از جمله خوانش معادلهٔ پرایس در *Phil. Trans. R. Soc. B* **375**, 20190358، 2020) را «دانش علّی جمعی» بنامیم. شکاف ادعا شده انتقالِ مداخلهٔ شکست‌خورده و حدود اعتبار است، چنان که اجتماع قانونی را ببیند که هیچ عضو در عمر خودش دادهٔ کافی برایش ندارد، و رژیمی که در آن تقلید این ترتیب را برعکس کند.
-
-**دور ۱.** اگر بسته فقط مشاهدهٔ خام باشد، این ایده نیست. `pool_raw_only` از قبل همین کنترل است و دلایل را پاک می‌کند.
-
-**دور ۲، نقد دور ۱.** انتقال بسته با شناسهٔ قانون، هنوز تجمع نیست. یک عامل می‌تواند همان بسته را در عمر خودش بسازد. تجمع یعنی قانون بعد از مرگ همهٔ سازندگان اولیه‌اش هنوز در آزمون مداخله‌ای زنده بماند.
-
-**دور ۳، نقد دور ۲.** `cut_failed_and_bounds` اگر هیچ فیلدی را پاک نکند اجرا را می‌بندد. این قفل مهندسی است. نشان نمی‌دهد تقلید از انتقال حدود بهتر است یا بدتر.
-
-**دور ۴، نقد دور ۳.** بقا باید تبار جمعی را از شاهد گنگ و از عضو تنها جدا کند. اندازهٔ گروه به‌تنهایی شکست است. اگر فقط شمار عامل بالا برود و بسته منتقل نشود، مزیت ادعا شده مردود است.
-
-**دور ۵، نقد دور ۴.** فاز ۳، بعد از این متر، می‌پرسد آیا فقط اجتماعی که شکست مداخله را به نسل بعد می‌دهد از دو کنترل جلو می‌زند، و آیا رژیم تقلید ترتیب را برعکس می‌کند. این پرسش داده ندارد.
-
-**ساخته‌شده.** قرارداد سه سلول: انتقال بسته، استخر خام، تقلید موفقیت. سلول‌ها روی دفتر scaffold هستند. تبار جمعی با عمر محدود ساخته نشد.
-
-**نقد پس از ساخت، علمی.** خالی نبودن `law_id` و `reversal_cell_id` مانع سقوط شناسه است، نه ظهور دانش. دود سبز این ایده، اگر باشد، سیم‌کشی است.
-
-**نقد پس از ساخت، جانبداری.** «افراد بیشتر» را نباید با «فهم فراتر از عمر فرد» عوضی گرفت. هیچ سریِ زنده‌ای این دو را جدا نکرده است.
-
-**آزمون.** آزمون رفتاریِ سه‌سلولی روی جمعیت موتور وجود ندارد. عدد گزارش نمی‌شود تا نبود داده با دقت جعلی پر نشود.
-
-**خوانش ۱.** نبود عدد، نتیجهٔ منفیِ روش است: داده برای فاز ۳ کافی نیست.
-
-**خوانش ۲.** ادبیات فرهنگ تجمعی از قبل انتقال اطلاعات را نشان داده. بدون سلول تقلید و بدون مرگ سازنده، این سند چیزی به آن ادبیات اضافه نمی‌کند.
-
-**تصمیم.** صورت‌بندی قفل، فاز ۳ بسته، حل‌نشده.
+**Decision.** Unresolved. Phase 3 closed. Repeat only if the lineages are inside the engine population, the parasite has birth and death that depend on the arm, and sham changes the prediction phase without mixing energy with deception. Until then, more seeds are not a discovery.
 
 ---
 
-## ایدهٔ ۶ — خودداری به‌عنوان صفت، نه ممیزی ادعا
+## Idea 1 — a costly causal experiment
 
-نزدیک‌ترین کار Field و Bonsall ۲۰۱۸ است: اگر جمع‌کردن اطلاعات هزینه داشته باشد، ارزش تولیدمثلی اطلاعات می‌تواند منفی شود. ClaimGate ممیز ادعای پژوهش است و تصمیم خود موجودات نیست. این فاصله باید بماند.
+The closest work is Lässig and colleagues 2023. The gap is not merely "every experiment is costly." Directed evolution already pays a cost for information, but the controller is outside the population.
 
-**دور ۱.** `withhold_if_u_below` وقتی `u < u*` عمل را نگه می‌دارد. در scaffold، `u*=0.55` و `u=0.30` قفل دود هستند تا مسیر اجرا شود. این آستانه کشف‌شده نیست.
+**Round 1.** If the gap is not written down, the contact ledger is only another name for that same external control.
 
-**دور ۲، نقد دور ۱.** اگر آستانه را طوری جابه‌جا کنیم که خودداری بیشتر زنده بماند، همان soft-pass است. آستانه در این نوبت جابه‌جا نشد.
+**Round 2, critique of round 1.** Foraging for food is not a causal experiment. An intervention is this idea only when it separates two observationally identical graphs and reduces ATP in the short term. Without this constraint, a reactive policy takes the same result from correlation.
 
-**دور ۳، نقد دور ۲.** خودداری باید هزینهٔ عمل نادرست را روی تبار کم کند و در عین حال، اگر همسایه فریبکار باشد، به حذف بیانجامد. امروز مشورت فقط نام کانال حمایت را چک می‌کند. کانال خالی اجرا را می‌بندد؛ این صداقت معرفتی نیست.
+**Round 3, critique of round 2.** If, in the correlation-only world, the costly allele is not eliminated, or, in the causal world, it does not get ahead of the cheap allele, the selective transition is rejected. Absence of elimination can be drift. Survival must be counted on the lineage of the costly allele, not on a ledger flag.
 
-**دور ۴، نقد دور ۳.** `bold_act_below_threshold` از بازده یک یال کم می‌کند. ضرر روی یک یال، پیامد تبارشناختی نیست. اضافه کردن پرچم تبار بدون جمعیت، سبز دروغین می‌سازد و اضافه نشد.
+**Round 4, critique of round 3.** The cost must be a heritable reduction of ATP. The domain-free kernel is not touched. The ledger alone, even with a green test, is not an exit from Phase 2. `do_rival_discriminate` today covers one edge for one generation and reduces the label yield. This is not an allele.
 
-**دور ۵، نقد دور ۴.** پرسش فاز ۳ این است که «نمی‌دانم» فقط وقتی پایدار بماند که هزینهٔ عمل ضعیف واقعی باشد و فریب، خودداریِ بی‌آزمایش را حذف کند. مجموعهٔ ژنوتیپ برای این پرسش هنوز تعریف عملیِ آلل خودداری نیست. مجموعهٔ digest، اگر ساخته شود، تکرار را ژنوتیپ تازه حساب نمی‌کند؛ این لازم است و کافی نیست.
+**Round 5, critique of round 4.** The Phase 3 question, if the Phase 2 meter is closed, is only this: does selection keep the payer only when the intervention separates two same-looking graphs? This sentence has no data and must not be called Phase 3.
 
-**ساخته‌شده.** مانع −۰٫۱۴۸ بسته ماند. `genotype_set` تکرار را حذف می‌کند: `{g1, g1, g2}` با `{g2, g1}` برابر است. `process_cycle_complete` پنج متن یکسان را رد می‌کند. هیچ‌کدام از این‌ها صفت خودداری را در جمعیت نمی‌گذارد. `red_queen_proved` همچنان false است. مسیر structural که `slowinski_scored=false` می‌نویسد در این نوبت باز نشد. مهرهای ۷۰۱–۷۰۸ و ۸۰۱–۸۱۶ باز نشدند.
+**Built.** An exit contract, not a two-graph world. A fixed number in place of the survival and the frequency of the payer lineage is forbidden. Two same-looking worlds were not built.
 
-**نقد پس از ساخت، علمی.** کامل بودن متن این سند، کامل بودن فازهای تاریخی ریپو را ثابت نمی‌کند. آن فایل‌ها با این چرخه پر نشدند.
+**Post-build critique, scientific.** Rejecting the injected accuracies 0.85 and 0.40 is a requirement of idea 5 and is not enough for this idea. A difference in the series of the living after an edge cut is not retention of the experimenter allele.
 
-**نقد پس از ساخت، جانبداری.** تابع مجموعهٔ ژنوتیپ را نباید با رفع مانع Red Queen عوضی گرفت. روشن کردن تعریف، بدون اجرای مورد مصنوعی، مانع را نه باز می‌کند نه می‌بندد. بسته بود و بسته ماند.
+**Post-build critique, bias.** A green harness must not be mistaken for a selective transition. A `genealogical` flag on the ledger does not make a lineage and was deliberately not added.
 
-**آزمون.** `rq_barrier_holds` قدرمطلق را با ۰٫۲۰ می‌سنجد، نه عدد علامت‌دار را با مثبت ۰٫۲۰. برای −۰٫۱۴۸ مانع برقرار است. برای −۰٫۲۴۵ قدرمطلق از حد گذشته و مانع برقرار نیست، ولی جهت مثبت قبول نمی‌شود و `red_queen_proved` false می‌ماند. مولد −۰٫۱۴۸ در این نوبت اجرا نشد؛ عدد، مورد ثبت‌شده است و بالا نرفت.
+**Test.** There is no test that counts the payer lineage in the two worlds. The existing test of idea 5 only repeats the refusal of a fixed number.
 
-**خوانش ۱.** ممیزی چرخه فقط شکل ثبت را می‌سنجد. پنج دور این بخش با هم یکی نیستند، و این تازگی علمی نیست.
+**Reading 1.** That refusal is reproducible and shows no closed population.
 
-**خوانش ۲.** Field و Bonsall از قبل شرط منفی شدن ارزش اطلاعات را نوشته‌اند. تا خودداری آلل باشد و فریب آن را حذف کند، این ایده به آن نتیجه چیزی اضافه نمی‌کند.
+**Reading 2.** Against Lässig 2023 the distinct prediction has not been tested: the controller is still outside the organisms.
 
-**تصمیم.** حل‌نشده. فاز ۳ بسته. Red Queen اثبات نشده.
+**Decision.** Formulation locked, Phase 3 closed, unresolved. A repeat only after a heritable allele and two same-looking worlds.
 
 ---
 
-## آنچه این ادامه عمداً انجام نداد
+## Idea 5 — a short law in an unseen world
 
-فاز ۳ هیچ ایده‌ای باز نشد. منحنی پنجره کشیده نشد. جدول ژن/الگو/علت مرز اکولوژیک نامیده نشد؛ در افق پیش‌فرض، علت حتی از ژن جلو نیست. `match_exact` روی دوقلوی `E6`/`E7` کنترلِ همین داربست است، نه کشف. دقت ۰٫۸۵ ساخته نشد. −۰٫۱۴۸ بالا نرفت و دوباره از مولد حساب نشد. ترکیب انرژی در ایدهٔ ۱، ایدهٔ ۲ و ایدهٔ ۶ سر جایش ماند. تکرار بعدی، اگر باشد، از جست‌وجوی تازه شروع می‌شود و حداکثر دو بار است. شکست دوباره باید حل‌نشده بماند.
+The closest works are DreamCoder and AlphaGeometry. The first builds a program library from examples, and the second builds a geometry proof. Neither keeps a rule under selection, in an unseen world. The question here is exactly this distance, together with the rejection of a shortcut specific to the simulator.
 
-## نقد شش‌گانه پس از `e5ae88a`
+**Round 1.** Up to `d8b431b`, `shortcut_probe` took the defaults 0.85 and 0.40, and if the first was at least 0.80 and the second was under 0.80 it became `pass`. The same action in the idea-5 program sends these same two numbers. This revision does not write those numbers down as a result. The held world is only the strings `W-HOLD-0` and `W-HOLD-1`. On these strings there is no behavior that is 85 percent correct.
 
-این بخش کشف نیست. `hypothesis_supported=false`. `red_queen_proved=false`. فاز ۳ بسته است. −۰٫۱۴۸ دوباره حساب نشد.
+**Round 2, critique of round 1.** `engineering_green` was tied to that same `pass`. The wiring can stay green while the scientific pass is wrong. These two must be separated.
 
-۱. اثر توپولوژی شناسایی نشد. پخش سراسری هزینه، digest مسیر برش نام‌دار و برش آینه را یکی می‌کند و این برابری نتیجهٔ خنثی است، نه شاهد ساختار. حالت `incident_endpoints` فقط سهم یال را روی ارگانیسمی می‌گذارد که از رقم گره و باقیماندهٔ اندازهٔ جمعیت ساخته شده. غذا دنبال یال نمی‌رود. این فیزیک تماس و انتقال منبع روی تبار نیست. `topology_effect_identified=false`.
+**Round 3, critique of round 2.** Four imaginary factors and a collision ratio are the same class of shortcut. They were not built. Train-fit by itself is a failure; this lock was already there and is not enough.
 
-۲. تعریف‌ها جدا شدند. سری اکتشافیِ بازگشت digest و سری ثبت‌شدهٔ بازدهٔ `rare` قاطی نمی‌شوند. رکورد بدون شناسهٔ تاریخ‌دار از `p_recover` بیرون است و تعدادش گزارش می‌شود. بازیابی تبار برقرار نیست.
+**Round 4, critique of round 3.** θ=0.80 and a transfer margin of 0.15 are design thresholds, not a result. An empty identifier for the world family, the law, or the probe must close the run. These locks are not a discovery of transfer.
 
-۳. مثال سه رکورد جدا دیگر `window_test_valid` را سبز نمی‌کند. پرچم‌های پخش‌شده روی ردیف‌های مختلف هم دروازه را باز نمی‌کنند. کنترلِ تاریخ‌دار کنار بازوی بدون همان تعریف اکتشافی هم دروازه را باز نمی‌کند. دروازه قانون پنجره نیست.
+**Round 5, critique of round 4.** The injected number is ignored. `measured_from_behavior=false`, scientific `pass` is false, `scientific_pass=false`. `engineering_green` means only that the refusal was recorded. Until the second world has real behavior, the transfer phase does not start.
 
-۴. ایدهٔ ۲ همان سرشماری کالیبراسیون است. نسخهٔ خروجی `IDEA2-HOST-CENSUS-CALIBRATION-V1` است. نمونهٔ تازهٔ آزمون فرضیه ساخته نشد. انگل همچنان شمارنده است، نه جمعیت ژنوتیپی.
+**Built.** `shortcut_probe` does not write injected accuracy as a result. On `d8b431b`, `pass` still came from the comparison with 0.80. If the smoke of seed 42 again wants scientific `pass` to be true, the shortcut has returned.
 
-۵. جهت ثبت‌شده `S<0` با کف ۰٫۲۰ است. `rq_positive_direction_reaches_threshold` پذیرش نیست. در تصمیم همین مدل هر سه کنترل تأخیر، بازوی انگل ثابت و شرط جمعیت غایب‌اند، پس حتی −۰٫۲۴۵ ورودی کافی برای ادعا نیست. −۰٫۱۴۸ هنوز پشت مانع قدرمطلق است. اثبات Red Queen false است.
+**Post-build critique, scientific.** Engineering green can be mistaken for accuracy in an unseen world. The test text must explicitly reject this sentence: `shortcut_probe_pass=false` and `shortcut_measured_from_behavior=false` and `hypothesis_supported=false` and `engineering_green=true`, on `run_idea5_smoke(seed=42)`.
 
-۶. جست‌وجوی تطبیق دقیق بدون آینهٔ `E6`/`E7` روی این داربست شکست طراحی است و دفتر را عوض نمی‌کند. برش آینه بررسی کد است و از هر دو کنتراست حذف می‌شود. تعداد حذف در هر `t_tilde` گزارش می‌شود. موفقیت آینه تحلیل نمی‌شود.
+**Post-build critique, bias.** Held-out is still only a name. No agent action is connected to `W-HOLD-*`. Building an imaginary agent to produce 0.85 stayed forbidden.
 
-اجرای چندseed شروع نشد. کنترل مثبت و منفیِ مکانیزم زیستی هنوز پاس نشده است.
+**Test.** Smoke of seed 42 on this same tree: the refusal was recorded; accuracy was not constructed.
 
-## سطح صفر برنامهٔ ۲۹ سپتامبر
+**Reading 1.** The refusal is a repetition of the same function. It does not reproduce transfer, because no transfer was measured.
 
-هشت آزمون نام‌دار نوشته نشده بود و اینجا هم به‌صورت جمعیت اجرا نشد. سطح صفر فقط حساب دستی است. سه ردیف جدول پیوستگی با قاعدهٔ ۳×۲ نمی‌خواند؛ قاعده عوض نشد. اختلاف مثال ۱ که ۰٫۷۰۰ نوشته شده بود، زیر همان قاعده ۰٫۸۰۰ است. عدد ۰٫۷۰۰ آستانه نیست و نتیجه نیست. ماتریس‌های ازپیش‌نوشتهٔ زمان، و کانال دستی `S=−0.600` با جفتِ ثابت `S=0`، فقط سنجه را چک می‌کنند. تصمیم مدل برای RQ-1 و RQ-3 و D-2 برابر `BLOCKED_MEASUREMENT` است. `hypothesis_supported=false`. `red_queen_proved=false`. −۰٫۱۴۸ سر جایش ماند.
+**Reading 2.** DreamCoder and AlphaGeometry are neither behind nor ahead of this refusal; their problem is not natural selection. Comparing "we rejected the law" with "they built the law" does not fill the gap.
+
+**Decision.** The numerical shortcut was closed, in the sense that a claim is forbidden, not that transfer was measured. Phase 3 closed. Unresolved.
+
+---
+
+## Idea 3 — criticizable knowledge, not more data
+
+The nearest danger is that we call shared memory, or a social-learning allele (the ALife literature, and also the critique of the Darwinian template of culture, including a reading of the Price equation in *Phil. Trans. R. Soc. B* **375**, 20190358, 2020), "collective causal knowledge." The claimed gap is transfer of a failed intervention and of the bounds of validity, such that a society sees a law for which no member, in its own lifetime, has enough data, and a regime in which imitation reverses this ordering.
+
+**Round 1.** If the package is only raw observation, this is not the idea. `pool_raw_only` is already this same control and wipes the reasons.
+
+**Round 2, critique of round 1.** Transfer of a package with a law identifier is still not accumulation. One agent can build that same package in its own lifetime. Accumulation means the law is still alive in an intervention test after the death of all of its original makers.
+
+**Round 3, critique of round 2.** `cut_failed_and_bounds`, if it clears no field, closes the run. This is an engineering lock. It does not show whether imitation is better or worse than transfer of the bounds.
+
+**Round 4, critique of round 3.** Survival must separate the collective lineage from a mute witness and from a lone member. Group size alone is a failure. If only the agent count rises and the package is not transferred, the claimed advantage is rejected.
+
+**Round 5, critique of round 4.** Phase 3, after this meter, asks whether only a society that passes a failed intervention to the next generation pulls ahead of the two controls, and whether an imitation regime reverses the ordering. This question has no data.
+
+**Built.** A three-cell contract: package transfer, raw pool, imitation of success. The cells are on the scaffold ledger. A collective lineage with a limited lifetime was not built.
+
+**Post-build critique, scientific.** `law_id` and `reversal_cell_id` not being empty prevents the identifier from collapsing; it is not the emergence of knowledge. A green smoke of this idea, if there is one, is wiring.
+
+**Post-build critique, bias.** "More individuals" must not be mistaken for "understanding beyond one individual's lifetime." No living series has separated these two.
+
+**Test.** A three-cell behavioral test on the engine population does not exist. No number is reported, so that the absence of data is not filled with fake precision.
+
+**Reading 1.** The absence of a number is a negative result of the method: the data are not sufficient for Phase 3.
+
+**Reading 2.** The cumulative-culture literature has already shown information transfer. Without an imitation cell and without the death of the maker, this document adds nothing to that literature.
+
+**Decision.** Formulation locked, Phase 3 closed, unresolved.
+
+---
+
+## Idea 6 — withholding as a trait, not an audit of claims
+
+The closest work is Field and Bonsall 2018: if gathering information has a cost, the reproductive value of information can become negative. ClaimGate is an auditor of a research claim and is not the decision of the organisms themselves. This distance must remain.
+
+**Round 1.** `withhold_if_u_below` holds the action when `u < u*`. In the scaffold, `u*=0.55` and `u=0.30` are smoke locks so that the path runs. This threshold was not discovered.
+
+**Round 2, critique of round 1.** If we move the threshold so that withholding stays alive more often, that is the same soft-pass. The threshold was not moved in this round.
+
+**Round 3, critique of round 2.** Withholding must reduce the cost of a wrong action on the lineage and, at the same time, if the neighbor is deceptive, lead to elimination. Today, consultation only checks the name of the support channel. An empty channel closes the run; this is not epistemic honesty.
+
+**Round 4, critique of round 3.** `bold_act_below_threshold` subtracts from the yield of one edge. A loss on one edge is not a genealogical consequence. Adding a lineage flag without a population makes a false green, and it was not added.
+
+**Round 5, critique of round 4.** The Phase 3 question is that "I do not know" remains stable only when the cost of a weak action is real and deception eliminates withholding that was not tested. The genotype set for this question is still not an operational definition of a withholding allele. The digest set, if it is built, does not count a repeat as a new genotype; this is necessary and not sufficient.
+
+**Built.** The −0.148 barrier stayed closed. `genotype_set` removes repeats: `{g1, g1, g2}` equals `{g2, g1}`. `process_cycle_complete` rejects five identical texts. None of these puts the withholding trait into a population. `red_queen_proved` is still false. The structural path that writes `slowinski_scored=false` was not opened in this round. Seals 701–708 and 801–816 were not opened.
+
+**Post-build critique, scientific.** Completeness of the text of this document does not prove completeness of the repository's historical phases. Those files were not filled by this cycle.
+
+**Post-build critique, bias.** The genotype-set function must not be mistaken for lifting the Red Queen barrier. Turning the definition on, without running the synthetic case, neither opens the barrier nor closes it. It was closed and it stayed closed.
+
+**Test.** `rq_barrier_holds` measures the absolute value against 0.20, not the signed number against positive 0.20. For −0.148 the barrier holds. For −0.245 the absolute value has passed the limit and the barrier does not hold, but the positive direction is not accepted and `red_queen_proved` stays false. The generator of −0.148 was not run in this round; the number is the recorded case and it was not raised.
+
+**Reading 1.** The cycle audit only measures the shape of the record. The five rounds of this section are not the same as one another, and this is not scientific novelty.
+
+**Reading 2.** Field and Bonsall have already written the condition under which the value of information becomes negative. Until withholding is an allele and deception eliminates it, this idea adds nothing to that result.
+
+**Decision.** Unresolved. Phase 3 closed. Red Queen is not proved.
+
+---
+
+## What this continuation deliberately did not do
+
+Phase 3 of no idea was opened. No window curve was drawn. The gene/pattern/cause table was not called an ecological boundary; at the default horizon, cause is not even ahead of gene. `match_exact` on the `E6`/`E7` twin is a control of this same scaffold, not a discovery. The accuracy 0.85 was not constructed. −0.148 was not raised and was not recomputed from the generator. The energy combination stayed in place in idea 1, idea 2, and idea 6. The next repeat, if there is one, starts from a fresh search and is at most two times. A failure again must stay unresolved.
+
+## Sixfold critique after `e5ae88a`
+
+This section is not a discovery. `hypothesis_supported=false`. `red_queen_proved=false`. Phase 3 is closed. −0.148 was not recomputed.
+
+1. A topology effect was not identified. Spreading the cost globally makes the path digest of the named cut and of the mirror cut the same, and this equality is a null result, not evidence of structure. The `incident_endpoints` state only places the edge's share on an organism built from the node digit and the remainder of the population size. Food does not follow the edge. This is not the physics of contact and of resource transfer on a lineage. `topology_effect_identified=false`.
+
+2. The definitions were separated. The exploratory series of digest return and the registered series of `rare` yield are not mixed. A record without a dated identifier is outside `p_recover`, and its count is reported. Lineage recovery is not established.
+
+3. The example of three separate records no longer turns `window_test_valid` green. Flags spread across different rows also do not open the gate. A dated control beside an arm that lacks that same exploratory definition also does not open the gate. The gate is not the window law.
+
+4. Idea 2 is that same calibration census. The output version is `IDEA2-HOST-CENSUS-CALIBRATION-V1`. A fresh hypothesis-test sample was not built. The parasite is still a counter, not a genotypic population.
+
+5. The registered direction is `S<0` with a floor of 0.20. `rq_positive_direction_reaches_threshold` is not acceptance. In this model's decision, all three are absent — the delay control, the fixed-parasite arm, and the population condition — so even −0.245 is not a sufficient input for a claim. −0.148 is still behind the absolute-value barrier. The Red Queen proof is false.
+
+6. A search for an exact match without the `E6`/`E7` mirror, on this scaffold, is a design failure and does not change the ledger. The mirror cut is a code check and is removed from both contrasts. The removal count is reported at each `t_tilde`. Mirror success is not analyzed.
+
+A multi-seed run was not started. The positive and negative controls of the biological mechanism still have not passed.
+
+## Level zero of the 29 September program
+
+The eight named tests had not been written, and they were not run here as a population either. Level zero is only a hand calculation. Three rows of the continuity table do not agree with the 3×2 rule; the rule was not changed. The difference in example 1, which had been written as 0.700, is 0.800 under that same rule. The number 0.700 is not a threshold and is not a result. The pre-written time matrices, and the manual channel `S=−0.600` with the fixed pair `S=0`, only check the metric. The model decision for RQ-1 and RQ-3 and D-2 is `BLOCKED_MEASUREMENT`. `hypothesis_supported=false`. `red_queen_proved=false`. −0.148 stayed in place.
 

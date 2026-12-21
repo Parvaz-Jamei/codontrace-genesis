@@ -136,5 +136,5 @@ before genome richness (genome richness without audit is how toys get published)
 
 ## Persian one-liner
 
-هدف این عمق‌بخشی: پورت میزبان–انگل به‌عنوان لایهٔ حسابرسی ادعای قابل استناد،
-نه یک نمرهٔ اسباب‌بازی و نه یک Avida دیگر.
+The aim of this deepening: the host–parasite port as an auditable layer for citable claims,
+not a toy score and not another Avida.

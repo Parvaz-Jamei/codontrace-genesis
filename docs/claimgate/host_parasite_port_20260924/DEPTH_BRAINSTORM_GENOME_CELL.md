@@ -443,6 +443,6 @@ DGCA port.
 
 ## Persian one-liner
 
-با وجود ژنوم سلول در CodonTrace Genesis، یک پروفایل `host_parasite` کافی است:
-باکتری/میکروب برچسب COU است، نه DomainProfile جدا؛ موج ۳ = هضم ژنوم + پروتکل
-HGT-مانند + freeze/replay دوژنوم، نه فیزیک عفونت در موتور.
+Even with a cell genome in CodonTrace Genesis, one `host_parasite` profile is enough:
+bacterium/microbe is a COU label, not a separate DomainProfile; wave 3 = genome digest +
+HGT-like protocol + dual-genome freeze/replay, not infection physics in the engine.

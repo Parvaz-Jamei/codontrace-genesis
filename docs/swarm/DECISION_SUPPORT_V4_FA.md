@@ -1,72 +1,72 @@
-# افزودنی‌های بین‌رشته‌ای V4 — 2026-10-11
+# Interdisciplinary additions V4 — 2026-10-11 (now in English)
 
-سه ابزار سبک Python بدون وابستگی محاسباتی جدید افزوده شده‌اند؛ source در `src/codontrace/swarm/decision_support.py`، اتصال در service و runtime، مثال در `examples/swarm_decision_support.py`. core فرگشت، firmware و رابط گرافیکی قبلی تغییر نکرده‌اند. این ابزارها decision support هستند؛ فرمان خودکار یا safety theorem ندارند.
+Three lightweight Python tools have been added, with no new computational dependency; the source is in `src/codontrace/swarm/decision_support.py`, the connection is in the service and the runtime, and the example is in `examples/swarm_decision_support.py`. The evolution core, the firmware, and the previous graphical interface have not changed. These tools are decision support; they do not have an automatic command or a safety theorem.
 
-| ابزار | رشته‌های مرتبط | کاربرد عملی | اتصال |
+| Tool | Related fields | Practical use | Connection |
 |---|---|---|---|
-| residual_interval | آمار، اندازه‌شناسی، پردازش سیگنال | همراه عدد حسگر، شعاع خطای کالیبره‌شده یا «داده ناکافی» بدهد | API action: uncertainty_interval |
-| freshness_plan | شبکه، Age of Information، کنترل، منابع محدود | با بودجه محدود از حسگر دارای داده کهنه و هزینه مناسب، درخواست تازه را پیشنهاد کند | node/channel واقعی، sample_ms واقعی و قابلیت sample؛ API action: freshness_plan |
-| capsule_shadow | انتقال یادگیری، baseline محافظه‌کار، پایش سامانه | پیش از ارسال سیاست جدید آن را روی همان داده با قبلی مقایسه کند؛ در پنجره پس از استقرار، افت را گزارش و rollback پیشنهاد کند | API action: capsule_shadow؛ ارسال/بازگشت از مسیر command موجود و با ACK واقعی |
+| residual_interval | statistics, metrology, signal processing | Alongside the sensor number, give a calibrated error radius or "insufficient data" | API action: uncertainty_interval |
+| freshness_plan | networking, Age of Information, control, limited resources | With a limited budget, propose a fresh request from the sensor that has stale data and a suitable cost | real node/channel, real sample_ms, and the sample capability; API action: freshness_plan |
+| capsule_shadow | transfer learning, conservative baseline, system monitoring | Before sending a new policy, compare it with the previous one on the same data; in the post-deployment window, report a drop and propose rollback | API action: capsule_shadow; send/return goes through the existing command path and with a real ACK |
 
-همچنین `freshness_schedule` محاسبه خالص روی candidateهای صریح است و `swarm_decision_report` ابزار readonly LLM برای گزارش ثبت‌شده هر run/seed است. ابزار LLM اعداد خامی از خودش برای ارزیابی نمی‌سازد؛ فقط artifact موجود را می‌خواند و synthetic بودن و hash را نشان می‌دهد.
+Also, `freshness_schedule` is a pure computation over explicit candidates, and `swarm_decision_report` is a readonly LLM tool for the recorded report of each run/seed. The LLM tool does not make up raw numbers of its own for evaluation; it only reads the existing artifact and shows that it is synthetic, and shows the hash.
 
-## ۱. بازه خطا، نه confidence ساختگی
+## 1. An error interval, not a fabricated confidence
 
-برای predictor ثابت، score کالیبراسیون `abs(prediction-reference)` و رتبه `ceil((n+1)*(1-alpha))` است. اگر رتبه از n بیشتر باشد، بازه متناهی موجود نیست؛ radius/lower/upper برابر null می‌مانند. کمبود داده را با بزرگ‌ترین خطای موجود جایگزین نمی‌کنیم. training_id و calibration_id باید متفاوت باشند؛ این چک فقط reuse آشکار را می‌گیرد و استقلال واقعی را اثبات نمی‌کند. model_id باید همان predictor و configuration ثابت را مشخص کند.
+For a fixed predictor, the calibration score is `abs(prediction-reference)` and the rank is `ceil((n+1)*(1-alpha))`. If the rank is greater than n, no finite interval exists; radius/lower/upper stay null. We do not replace a shortage of data with the largest existing error. training_id and calibration_id must be different; this check only catches obvious reuse and does not prove real independence. model_id must identify that same predictor and the fixed configuration.
 
-بازه روی داده زمانی خودهم‌بسته یا drift به تنهایی تضمین پوشش ندارد. alpha فقط هدف است؛ coverage_verified=false یعنی دادهٔ ارزیابی پوشش به این تابع ارائه نشده، نه اینکه یک فرضیه رد شده باشد. calibration/test باید هم‌واحد، هم‌کمیت و با مرجع مناسب باشند. این نسخه split-residual پایه است، نه ACI/AgACI یا WATCH. انتخاب alpha، مدل، quantile یا threshold بعد از دیدن test نشت داده است.
+An interval on autocorrelated time-series data, or on drift, does not by itself guarantee coverage. alpha is only a target; coverage_verified=false means that coverage-evaluation data was not supplied to this function, not that a hypothesis was rejected. calibration/test must be in the same unit, of the same quantity, and with a suitable reference. This version is a basic split residual, not ACI/AgACI or WATCH. Choosing alpha, the model, the quantile, or the threshold after seeing the test is data leakage.
 
-پنج فاز: (۱) مرجع و واحد و pipeline digest قفل؛ (۲) تاریخچه‌های training/calibration/test جدا؛ (۳) پوشش و پهنای بازه روی noise، drift و correlation سنجیده؛ (۴) داده node/day ندیده با reference مستقل؛ (۵) مقایسه با baseline و انتشار تمام موارد undercoverage. واحد استقلال run/device/day است، نه تک‌نمونه‌های پیوسته. برای وابستگی زمانی روش block/ACI را به عنوان گسترش جدا و با آزمون فرض‌ها بررسی کنید.
+Five phases: (1) lock the reference, the unit, and the pipeline digest; (2) separate training/calibration/test histories; (3) measure coverage and interval width on noise, drift, and correlation; (4) unseen node/day data with an independent reference; (5) compare with the baseline and publish every undercoverage case. The unit of independence is run/device/day, not single consecutive samples. For temporal dependence, examine a block/ACI method as a separate extension, and test its assumptions.
 
-## ۲. زمان‌بندیِ کهنگی و بودجه
+## 2. Staleness scheduling and budget
 
-مدل ساده scalar random walk: variance فعلیِ تخمینی `noise_variance + q * age_ms` و بعد از رسیدن نمونه تازه `noise_variance + q * latency_ms`. کاهش مورد انتظار `success_probability * max(0, q*(age-latency))` است. انتخاب greedy بر اساس کاهش افزایشی به ازای estimated payload bytes انجام می‌شود. برای nodeهای یک group، منفعت تجمعی max است تا نسخه‌های تکراری یک اطلاعات چندبار جمع نشوند. group باید با آزمون یا شناخت سیستم توجیه شود؛ این جایگزین covariance تخمین‌زده نیست.
+A simple scalar random-walk model: the current estimated variance is `noise_variance + q * age_ms`, and after a fresh sample arrives it is `noise_variance + q * latency_ms`. The expected reduction is `success_probability * max(0, q*(age-latency))`. Greedy selection is done by the incremental reduction per estimated payload byte. For nodes in one group, the cumulative benefit is the max, so that duplicate copies of one piece of information are not added more than once. A group must be justified by a test or by knowledge of the system; this is not a substitute for an estimated covariance.
 
-freshness_plan زمان‌ها را از snapshot واقعی می‌گیرد. node ناشناخته، channel معرفی‌نشده، واحد نامنطبق، node offline، نبود قابلیت sample، نمونه آینده و فرمان pending کنار گذاشته/رد می‌شوند. تابع state و journal را تغییر نمی‌دهد. در pause/stop هم تحلیل ممکن است؛ dispatch فقط از command معمول و با شرایط running انجام می‌شود. costs، q، latency و success probability مدل‌های caller هستند؛ evidence_id باید به اندازه‌گیری calibration واقعی متصل باشد.
+freshness_plan takes times from the real snapshot. An unknown node, a channel that was not introduced, a mismatched unit, an offline node, a missing sample capability, a future sample, and a pending command are set aside or rejected. The function does not change state or the journal. Analysis is also possible in pause/stop; dispatch is done only through the usual command and under running conditions. costs, q, latency, and success probability are the caller's models; evidence_id must be tied to a real calibration measurement.
 
-این الگوریتم scheduler بهینه، mutual-information optimizer یا اجرای convex relaxation مقاله Boyd نیست. byte_budget بودجهٔ هزینه تخمینی payload است؛ هزینه واقعی TCP/TLS/MQTT، retransmission یا joule را تضمین نمی‌کند. اگر هزینه‌ها برابر و q=0 باشد، مدل ممکن است هیچ درخواست جدیدی پیشنهاد نکند؛ bootstrap یا health poll همچنان از oldest-first موجود انجام شود. noise variance در این مدل گزارش می‌شود؛ چون نویز همان حسگر قبل/بعد یکسان است، در gain refresh حذف می‌شود. برای انتخاب «حسگر دقیق‌تر» نیاز به مدل inference جدا است.
+This algorithm is not an optimal scheduler, a mutual-information optimizer, or an implementation of the convex relaxation in the Boyd paper. byte_budget is a budget on estimated payload cost; it does not guarantee the real cost of TCP/TLS/MQTT, retransmission, or joules. If the costs are equal and q=0, the model may propose no new request; bootstrap or a health poll is still done by the existing oldest-first. Noise variance is reported in this model; because the noise of the same sensor is the same before and after, it is removed from the refresh gain. Choosing a "more accurate sensor" needs a separate inference model.
 
-پنج فاز: (۱) latency/cost/q روی trace مستقل تخمین؛ (۲) oldest-first، random با بودجه هم‌سنگ و این greedy مقایسه؛ (۳) duplicate group، group اشتباه، latency و loss تغییر؛ (۴) ۳ node واقعی با ثبت دریافت و هزینه واقعی؛ (۵) مقایسه خطا–تأخیر–bytes و تحلیل مرز شکست مدل. hypothesis پیشنهادی: در drift متوسط و هزینه نامتجانس سود دارد، ولی با مدل q یا group غلط می‌تواند بدتر شود؛ هر دو جهت باید آزموده شوند.
+Five phases: (1) estimate latency/cost/q on an independent trace; (2) compare oldest-first, equal-budget random, and this greedy method; (3) duplicate group, a wrong group, and changes of latency and loss; (4) 3 real nodes, with reception and real cost recorded; (5) compare error, delay, and bytes, and analyze the model's failure boundary. Proposed hypothesis: it helps under moderate drift and unequal cost, but with a wrong q model or a wrong group it can do worse; both directions must be tested.
 
-## ۳. انتقال سیاست با shadow و پیشنهاد بازگشت
+## 3. Policy transfer with a shadow and a proposed return
 
-candidate و baseline روی همان values/reference پردازش می‌شوند؛ gain برابر MSE_baseline − MSE_candidate است. qualification فقط اگر gain از minimum_gain قفل‌شده بیشتر باشد، سیاست جدید پیشنهاد می‌شود. monitoring روی پنجره تازه، اگر gain کمتر از منفی maximum_regression باشد، baseline پیشنهاد و rollback_advised=true گزارش می‌شود. افت واقعی به نتیجه منفی می‌رسد؛ policy همیشه پذیرفته نمی‌شود.
+The candidate and the baseline are processed on the same values/reference; gain equals MSE_baseline − MSE_candidate. In qualification, the new policy is proposed only if the gain is greater than the locked minimum_gain. In monitoring on a fresh window, if the gain is less than the negative of maximum_regression, the baseline is proposed and rollback_advised=true is reported. A real drop reaches a negative result; a policy is not always accepted.
 
-این نتیجه فقط پنجرهٔ کامل همین داده است. Pipeline EMA در شروع هر window مقدار اولیه جدید می‌گیرد؛ این نسخه state پیوسته firmware یا stream ناقص را بازسازی نمی‌کند. برای مانیتور پیوسته، پنجره با warm-up/حالت واقعی تطبیق داده شود. شاخص event از raw input می‌آید، نه اثبات true-event recall؛ برای true event به برچسب مرجع مستقل نیاز است. حد آستانه و مدت پنجره باید پیش از monitoring مشخص باشد؛ تکرار تست در هر لحظه بدون تصحیح، تضمین آماری ایجاد نمی‌کند.
+This result is only the complete window of this same data. The EMA pipeline takes a new initial value at the start of every window; this version does not reconstruct continuous firmware state or an incomplete stream. For continuous monitoring, match the window to warm-up and to the real state. The event index comes from the raw input; it is not proof of true-event recall. A true event needs an independent reference label. The threshold and the window length must be fixed before monitoring; repeating the test at every moment without a correction does not create a statistical guarantee.
 
-توصیهٔ انتقال یا rollback مساوی اجرای firmware نیست. پارامتر recommended_pipeline را از command موجود بفرستید؛ boot_id، command_id، expiry و ACK را بررسی کنید و داده با processing_version جدید را ثبت کنید. اگر ACK نرسید، «rollback انجام شد» ننویسید. این لایه از ایده baseline و پایش استقرار الهام گرفته، اما SPIBB، MDP و قضیه safe policy improvement آن را پیاده نمی‌کند.
+A recommendation to transfer or to roll back is not the same as executing firmware. Send the recommended_pipeline parameter through the existing command; check boot_id, command_id, expiry, and ACK, and record the data with the new processing_version. If the ACK did not arrive, do not write "rollback was performed." This layer is inspired by the baseline idea and by deployment monitoring, but it does not implement SPIBB, an MDP, or that safe-policy-improvement theorem.
 
-پنج فاز: (۱) baseline/pipeline و training مستقل قفل؛ (۲) qualification بر داده validation جدا؛ (۳) آزمون تازه پس از پذیرش، بدون حذف نتایج رد؛ (۴) positive control سیاست مخرب و drift واقعی روی node/day جدید؛ (۵) ablation انتقال بدون guard، بدون rollback، با هر دو. شاخص‌ها: total error شامل دوره خرابی، زمان تشخیص، نرخ rollback بی‌مورد، منفعت انتقال، هزینه پیام و ACK واقعی.
+Five phases: (1) lock the baseline/pipeline and independent training; (2) qualification on separate validation data; (3) a fresh test after acceptance, without deleting rejected results; (4) a positive control of a harmful policy, and real drift, on a new node/day; (5) ablation of transfer without a guard, without rollback, and with both. Indices: total error including the failure period, time to detection, rate of unnecessary rollback, transfer benefit, message cost, and a real ACK.
 
-## اجرا و API
+## Execution and API
 
 ```bash
 python examples/swarm_decision_support.py --output simulation_runs/run_decision_probe --seeds 16
 ```
 
-خروجی `swarm_decision_support.json` شامل مقادیر واقعی محاسبه‌شده روی ورودی مصنوعی، seed، hash و snapshot RNG است. فایل موجود overwrite نمی‌شود. LLM با swarm_decision_report و seed انتخابی جدول آن را می‌خواند؛ run scope محدود است و در stop هم آرشیو قابل خواندن است.
+The output `swarm_decision_support.json` contains values actually computed on synthetic input, the seed, the hash, and the RNG snapshot. An existing file is not overwritten. The LLM reads that table with swarm_decision_report and the selected seed; the run scope is limited, and the archive remains readable in stop as well.
 
-API همان POST `/api/swarm` با Authorization اپراتور است؛ قالب `{"action": "...", "args": {"swarm_id":"lab", ...}}`. توکن node فقط ingest است. مثال‌های کامل در `examples/swarm_decision_support_api.json` هستند. freshness_plan models را برای channelهای واقعی نظیر a/s می‌خواهد، نه نمونهٔ fabricated؛ مثال باید با nodeهای شما تطبیق داده شود.
+The API is the same POST `/api/swarm` with operator Authorization; the form is `{"action": "...", "args": {"swarm_id":"lab", ...}}`. The node token is ingest only. Complete examples are in `examples/swarm_decision_support_api.json`. freshness_plan wants models for real channels such as a/s, not a fabricated sample; the example must be adapted to your nodes.
 
-حدود محاسبه: حداکثر ۴۰۹۶ زوج کالیبراسیون/shadow، ۲۵۶ candidate، ۳۲ درخواست، ۶۵۵۳۶ bytes تخمینی برای هر payload، یک ساعت horizon کهنگی و ۲۵۶ seed در گزارش. گروه‌بندی و costها explicit هستند. وابستگی جدیدی مانند PyTorch لازم نیست؛ bench روی Orange Pi هنوز باید اندازه‌گیری شود.
+Computation limits: at most 4096 calibration/shadow pairs, 256 candidates, 32 requests, 65536 estimated bytes per payload, a one-hour staleness horizon, and 256 seeds in the report. Grouping and costs are explicit. A new dependency such as PyTorch is not required; the bench on Orange Pi still has to be measured.
 
-## نتیجه فعلی ابزارها
+## Current result of the tools
 
-۱۶ seed مصنوعی: متوسط پوشش heldout با predictor ثابت و هدف ۹۰٪ برابر ۰٫۹۱۶۹۹۲۱۸۷۵؛ این متوسطِ نمونه است، نه guarantee یا coverage روی سنسور. نویزگیری ثابت پیشنهادی در ۱۶ window qualification بهبود داشت. positive control ramp، smoothing مخرب را در ۱۶/۱۶ تشخیص داد و پیشنهاد rollback داد. scheduler در همه نمونه‌ها سقف ۲۰۰ estimated bytes را رعایت کرد. این‌ها آزمون صحت و حساسیت ابزارند؛ نه کشف نو یا مقایسه جامع الگوریتمی.
+16 synthetic seeds: mean held-out coverage with a fixed predictor and a 90% target equals 0.9169921875; this is a sample mean, not a guarantee or coverage on a sensor. The proposed fixed denoiser improved in 16 qualification windows. The ramp positive control detected harmful smoothing in 16/16 and proposed rollback. The scheduler stayed within the cap of 200 estimated bytes in every sample. These are correctness and sensitivity tests of the tools; not a new discovery or a comprehensive comparison of algorithms.
 
-## نوآوری پژوهشی احتمالی جنسیس
+## A possible research innovation for Genesis
 
-روش‌های اجزا سابقه دارند. پرسش قابل دفاع برای جنسیس: آیا تعامل «uncertainty + freshness budget + selective capsule guard» در ecology دیجیتال/شبکه حسگر، مرز قابل تکراری میان سازگاری مفید و انتقال مخرب ایجاد می‌کند؟ آزمایش factorial با سه کلید روشن/خاموش (۸ بازو) و trace/seed/budget جفت‌شده لازم است. true reference و post-adoption test مستقل باشند؛ fitness فرگشتی را با joule یا دقت حسگر هم‌معنا نگیرید. برای کشف اثر تعاملی، اثر منفرد هر جزء و interaction گزارش شود؛ انتخاب فقط بهترین بازو پس از دیدن test نوآوری محسوب نمی‌شود.
+The component methods have prior work. A defensible question for Genesis: does the interaction of "uncertainty + freshness budget + selective capsule guard", in a digital ecology / sensor network, create a repeatable boundary between useful adaptation and harmful transfer? A factorial experiment with three on/off switches (8 arms) and paired trace/seed/budget is required. The true reference and the post-adoption test must be independent; do not treat evolutionary fitness as the same thing as joules or sensor accuracy. To find an interaction effect, report the separate effect of each component and the interaction; picking only the best arm after seeing the test does not count as innovation.
 
-این نقطه را «اولین در جهان» نمی‌نامیم تا literature comparison اختصاصی و نتیجهٔ قفل‌شده داشته باشیم. موتور می‌تواند هم با گزارش موفق، هم با مرز شکست، دانش قابل استفاده تولید کند.
+We do not call this point "the first in the world" until there is a dedicated literature comparison and a locked result. The engine can produce usable knowledge both with a successful report and with a failure boundary.
 
-## منابع اولیه بررسی‌شده
+## Primary sources reviewed
 
-- [Barber & Pananjady, ALT 2026](https://proceedings.mlr.press/v313/barber26a.html): وابستگی زمانی، memory predictor و کاهش اعتبار پوشش split conformal؛ در کد switch coefficient یا bound مقاله محاسبه نمی‌شود.
-- [Zaffran et al., ICML 2022](https://proceedings.mlr.press/v162/zaffran22a.html): ACI/AgACI، extension آینده؛ الگوریتم فعلی آن نیست.
-- [Prinster et al., WATCH, ICML 2025](https://proceedings.mlr.press/v267/prinster25a.html): پایش sequential و آزمون‌های anytime؛ threshold پنجره‌ای ما چنین theoremی ندارد.
-- [Yates et al., AoI survey](https://arxiv.org/abs/2007.08564): ارتباط تازگی اطلاعات، منابع و estimation؛ age به تنهایی کیفیت یا انرژی نیست.
-- [Joshi & Boyd, Sensor Selection](https://web.stanford.edu/~boyd/papers/sensor_selection.html): انتخاب حسگر مدل‌محور سابقه دارد؛ greedy proxy فعلی جایگزین پیاده‌سازی convex optimization نیست.
-- [Laroche et al., SPIBB, ICML 2019](https://proceedings.mlr.press/v97/laroche19a.html): baseline-constrained safe RL؛ source الهام، نه ادعای اجرای قضیه.
+- [Barber & Pananjady, ALT 2026](https://proceedings.mlr.press/v313/barber26a.html): temporal dependence, a memory predictor, and reduced validity of split-conformal coverage; the code does not compute the paper's switch coefficient or bound.
+- [Zaffran et al., ICML 2022](https://proceedings.mlr.press/v162/zaffran22a.html): ACI/AgACI, a future extension; the current algorithm is not that one.
+- [Prinster et al., WATCH, ICML 2025](https://proceedings.mlr.press/v267/prinster25a.html): sequential monitoring and anytime tests; our windowed threshold has no such theorem.
+- [Yates et al., AoI survey](https://arxiv.org/abs/2007.08564): the relation of information freshness, resources, and estimation; age by itself is not quality or energy.
+- [Joshi & Boyd, Sensor Selection](https://web.stanford.edu/~boyd/papers/sensor_selection.html): model-based sensor selection has prior work; the current greedy proxy is not a substitute for implementing convex optimization.
+- [Laroche et al., SPIBB, ICML 2019](https://proceedings.mlr.press/v97/laroche19a.html): baseline-constrained safe RL; a source of inspiration, not a claim that the theorem is executed.
 
-قاعده تیم: قبل از تغییر، commit/candidate/config و منابع مقاله دقیق خوانده شود؛ برای هر فاز پنج دور طرح، تقسیم کار مدیر بین چهار کدر و دو تستر، دو دور نقد کد، آزمون و دو دور نقد نتیجه. نقص نرم‌افزار رفع شود؛ hypothesis منفی با تغییر آستانه مثبت نشود. شاهد خام و hash همیشه کنار گزارش باشد.
+Team rule: before a change, read the commit/candidate/config and the paper sources carefully; for each phase, five rounds of design, the manager divides the work among four coders and two testers, two rounds of code critique, a test, and two rounds of result critique. A software defect is fixed; a negative hypothesis is not turned positive by changing the threshold. Raw evidence and the hash always stay beside the report.

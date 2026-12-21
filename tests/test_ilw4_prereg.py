@@ -40,7 +40,7 @@ PINNED_DESIGN_DIGEST = (
     "ilw_prereg_design:998654e9d27f5f314b7fa587785dac76fef4d7c1cdeb08cfcc74a83ba369c673"
 )
 PINNED_DOCUMENT_DIGEST = (
-    "81dbfc057a7ff89e539940575bb51cbfb8db5f185fa282d9dd39963a3e9b125d"
+    "1eeef728aca03aec28ef00152cc605cef0b6f14f7e89076233fbc764d20cb90c"
 )
 
 

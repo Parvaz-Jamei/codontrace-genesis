@@ -207,6 +207,11 @@ def test_prereg_seed_tables_do_not_overlap_across_preregs() -> None:
     names = sorted(blocks)
     for i, a in enumerate(names):
         for b in names[i + 1 :]:
+            # A *_FA.md file beside its source is the same preregistration, not a second seed allocation.
+            pa, pb = Path(a), Path(b)
+            stems = {pa.stem, pb.stem}
+            if pa.parent == pb.parent and any(s.endswith("_FA") and s[:-3] in stems for s in stems):
+                continue
             for lo1, hi1 in blocks[a]:
                 for lo2, hi2 in blocks[b]:
                     assert hi1 < lo2 or hi2 < lo1, (a, (lo1, hi1), b, (lo2, hi2))

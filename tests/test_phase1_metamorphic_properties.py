@@ -76,6 +76,52 @@ def _level4_bundle_dict() -> dict[str, Any]:
     return bundle_from_hard_experiment_01(Path("docs/hard_experiment_01/results_v7.json")).to_dict()
 
 
+_REGISTERED_FAMILY_ARMS = {
+    "source_bias_on": "carrier_on",
+    "source_bias_off": "carrier_off",
+    "capsules_off": "carrier_channel",
+    "capsules_content_null": "carrier_fixed",
+    "treatment": "carrier_treatment",
+    "content_null": "carrier_payload",
+    "channel_off": "carrier_channel_off",
+    "capsules_shuffled": "carrier_shuffled",
+}
+
+
+def _rename_arm(name: str) -> str:
+    return _REGISTERED_FAMILY_ARMS.get(name, name)
+
+
+def _detach_registered_family(payload: dict[str, Any]) -> dict[str, Any]:
+    """Copy a level-4 bundle that paired replay must not treat as HE01 or HE02.
+
+    Only arm identifiers are renamed. Roles such as ``treatment`` stay, because
+    they are not the names that select a registered family. Multiplicity tests
+    can then replace p-values without claiming the archived ATP rows produced them.
+    """
+    detached = deepcopy(payload)
+    for arm in detached["arms"]:
+        arm["name"] = _rename_arm(str(arm["name"]))
+    for comp in detached["comparisons"]:
+        comp["a"] = _rename_arm(str(comp["a"]))
+        comp["b"] = _rename_arm(str(comp["b"]))
+    for outcome in detached["outcomes"]:
+        outcome["values_by_arm"] = {
+            _rename_arm(str(name)): values
+            for name, values in outcome["values_by_arm"].items()
+        }
+    extra = dict(detached.get("extra") or {})
+    for key in ("campaign_schema", "adapter", "experiment_id"):
+        extra.pop(key, None)
+    controls = extra.get("negative_controls")
+    if isinstance(controls, list):
+        for row in controls:
+            if isinstance(row, dict) and isinstance(row.get("arm"), str):
+                row["arm"] = _rename_arm(row["arm"])
+    detached["extra"] = extra
+    return detached
+
+
 def test_anchor_cases_he01_v6_v7_and_he02_v1_zero_downgrade() -> None:
     """Verify canonical anchor cases retain exact expected public grades.
 
@@ -207,15 +253,25 @@ def test_full_family_multiplicity_and_negative_control_gating() -> None:
     assert r_unc.achieved_level <= 1
     assert "multiplicity_uncorrected" in r_unc.warnings
 
-    # Valid raw_p_values matching Holm adjustment stays at level 4
+    # Holm and BH are checked on a carrier that is not the locked HE01 family.
+    # Substituting p-values into the archived rows is a failed replay, not a
+    # valid multiplicity example.
     raw_ps = [0.00005, 0.0001, 0.00014]
     holm_ps = _holm_adjust(raw_ps)
-    valid_holm = _level4_bundle_dict()
+    valid_holm = _detach_registered_family(_level4_bundle_dict())
     for comp, adj_p in zip(valid_holm["comparisons"], holm_ps):
         comp["p"] = adj_p
         comp["correction"] = "holm"
     valid_holm["extra"]["raw_p_values"] = raw_ps
     assert audit_bundle(valid_holm).achieved_level == 4
+
+    lied = _level4_bundle_dict()
+    lied["extra"]["raw_p_values"] = raw_ps
+    for comp, adj_p in zip(lied["comparisons"], holm_ps):
+        comp["p"] = adj_p
+    lied_report = audit_bundle(lied)
+    assert lied_report.achieved_level <= 1
+    assert "replay_raw_p_mismatch" in lied_report.warnings
 
     # Mismatched adjustment fails closed to <= 1
     mismatch = deepcopy(valid_holm)
@@ -224,14 +280,21 @@ def test_full_family_multiplicity_and_negative_control_gating() -> None:
     assert r_mis.achieved_level <= 1
     assert "multiplicity_adjustment_mismatch" in r_mis.warnings
 
-    # BH adjustment verification
+    # BH adjustment verification, still outside the registered Holm family.
     bh_ps = _bh_adjust(raw_ps)
-    valid_bh = _level4_bundle_dict()
+    valid_bh = _detach_registered_family(_level4_bundle_dict())
     for comp, adj_p in zip(valid_bh["comparisons"], bh_ps):
         comp["p"] = adj_p
         comp["correction"] = "bh"
     valid_bh["extra"]["raw_p_values"] = raw_ps
     assert audit_bundle(valid_bh).achieved_level == 4
+
+    he_bh = _level4_bundle_dict()
+    for comp, adj_p in zip(he_bh["comparisons"], bh_ps):
+        comp["p"] = adj_p
+        comp["correction"] = "bh"
+    he_bh["extra"]["raw_p_values"] = raw_ps
+    assert audit_bundle(he_bh).achieved_level <= 1
 
     # Truncated preregistered family fails closed
     trunc = _level4_bundle_dict()
@@ -408,8 +471,20 @@ def test_review_multiplicity_p_value_blocks_ci_shortcut_and_mixed_methods() -> N
     omitted_dict = deepcopy(base)
     omitted_dict["extra"].pop("raw_p_values", None)
     omitted = audit_bundle(omitted_dict)
-    assert omitted.achieved_level == 4
-    assert "multiplicity_raw_p_values_not_declared" in omitted.warnings
+    assert omitted.achieved_level <= 1
+    assert "replay_raw_p_missing" in omitted.warnings
+
+    detached = _detach_registered_family(base)
+    detached["extra"].pop("raw_p_values", None)
+    detached_report = audit_bundle(detached)
+    assert detached_report.achieved_level == 4
+    assert "multiplicity_raw_p_values_not_declared" in detached_report.warnings
+
+    shifted = deepcopy(base)
+    shifted["comparisons"][0]["ci_low"] = shifted["comparisons"][0]["ci_low"] + 0.01
+    shifted_report = audit_bundle(shifted)
+    assert shifted_report.achieved_level <= 1
+    assert "replay_bca_mismatch" in shifted_report.warnings
 
 
 def test_review_negative_controls_missing_arm_and_status_allowlist() -> None:

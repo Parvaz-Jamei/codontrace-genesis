@@ -1,10 +1,23 @@
 """Run smoke cases with local upstream checkouts and binaries supplied by the operator."""
 import json
+import re
 import shutil
 from argparse import ArgumentParser
 from pathlib import Path
 
 from codontrace.claimgate.adapters.external import execute
+
+
+def prepare_nk(script: str) -> str:
+    """Ask the NK example to write actual update numbers in the copied config."""
+    if re.search(r'(?im)^\s*fit_file\.ADD_COLUMN\(\s*"update"\s*,', script):
+        return script
+    declaration = r'(?m)^([ \t]*DataFile\s+fit_file\s*\{[^}]*\}\s*;)'
+    result, count = re.subn(declaration, lambda m: m[1] + '\nfit_file.ADD_COLUMN( "Update", "GET_UPDATE()" );',
+                            script)
+    if count != 1:
+        raise ValueError("expected one NK DataFile named fit_file")
+    return result
 
 
 def main() -> None:
@@ -26,7 +39,7 @@ def main() -> None:
         "u begin Inject default-heads.org\nu 0:10:end PrintAverageData\nu 100 Exit\n", encoding="utf-8")
     mb = root / "mb-config"
     mb.mkdir()
-    shutil.copyfile(args.nk_script, mb / "run.mabe")
+    (mb / "run.mabe").write_text(prepare_nk(args.nk_script.read_text(encoding="utf-8")), encoding="utf-8")
     for engine, executable, inputs in (("avida", args.avida, av), ("mabe2", args.mabe, mb)):
         result = execute(engine, executable, inputs, root / engine, seed=17)
         audit = json.loads((root / engine / "audit.json").read_text(encoding="utf-8"))

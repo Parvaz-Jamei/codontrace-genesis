@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Literal
 
 from codontrace._types import JsonValue
+from codontrace._version import __version__
 from codontrace.actions import (
     ActionRegistry,
     default_action_registry,
@@ -54,7 +55,7 @@ PRODUCT_NAME = "CodonTrace Genesis"
 CLAIM_CEILING = "runtime_observation"
 INTERVENTION_CLAIM = "intervention_supported"
 EXPERIMENT_ID = "hard_experiment_02_food_patch_deme"
-SCHEMA_VERSION = "hard_experiment_02_v1"
+SCHEMA_VERSION = "hard_experiment_02_v2"
 PREREG_RELATIVE_PATH = "docs/HARD_EXPERIMENT_02_PREREG.md"
 PRIMARY_OUTCOME = "receiver_mean_terminal_runtime_atp"
 
@@ -428,7 +429,7 @@ class HardExperiment02ArmRecord:
     receiver_mean_terminal_runtime_atp: float | None
     capsule_adoptions_accepted: int
     capsule_emissions: int
-    payload_patch_mi: float
+    payload_patch_mi: float | None
     assay_failures: tuple[str, ...] = ()
     result_digest: str = ""
     spec_digest: str = ""
@@ -581,14 +582,14 @@ class HardExperiment02Campaign:
             "collective_intelligence": False,
             "intelligence": False,
             "agi": False,
-            "software": {"name": PRODUCT_NAME, "version": "0.3.0b4.dev0"},
+            "software": {"name": PRODUCT_NAME, "version": __version__},
         }
 
     def to_dict(self) -> dict[str, JsonValue]:
         return {**self._payload(), "digest": self.digest}
 
 
-def _extract_payload_patch_mi(result: object) -> float:
+def _extract_payload_patch_mi(result: object) -> float | None:
     records = []
     for tick in tuple(getattr(result, "ticks", ()) or ()):
         generation = getattr(tick, "generation_result", None)
@@ -597,11 +598,12 @@ def _extract_payload_patch_mi(result: object) -> float:
         for item in getattr(generation, "food_patch_signal_records", ()) or ():
             records.append(item)
     if not records:
-        return 0.0
-    try:
-        return float(payload_patch_mutual_information(records))
-    except Exception:
-        return 0.0
+        return None
+    # Malformed records must stop the run, not masquerade as zero information.
+    value = float(payload_patch_mutual_information(records))
+    if not 0.0 <= value < float("inf"):
+        raise ConfigurationError("Invalid HE02 mutual information.")
+    return value
 
 
 def _result_digest(result: object) -> str:
@@ -637,12 +639,15 @@ def _run_arm(
     result = GenesisEngine.from_spec(spec).run_ticks()
     _sources, _utilities, _transfers, _attempts, accepted = _capsule_counts(result)
     roles = tuple(str(item) for item in same_iter(spec.metadata.get("genome_roles") or ()))
-    if not roles:
-        # Fallback: treat all surviving organisms as receivers for HE02 smoke/pilot.
-        roles = tuple(f"receiver_{index}" for index in range(population))
+    failures = []
+    if not roles or "receiver" not in roles:
+        failures.append("missing_receiver_roles")
     receiver_atp = _receiver_mean_terminal_atp(result, roles)
     if receiver_atp is None:
-        receiver_atp = _mean_last_tick_fitness(result)
+        failures.append("missing_terminal_receiver_atp")
+    mi = _extract_payload_patch_mi(result)
+    if mi is None and arm in {"treatment", "capsules_shuffled"}:
+        failures.append("missing_payload_patch_mi")
     emissions = int(_transfers)
     return HardExperiment02ArmRecord(
         arm=arm,
@@ -651,7 +656,8 @@ def _run_arm(
         receiver_mean_terminal_runtime_atp=receiver_atp,
         capsule_adoptions_accepted=int(accepted),
         capsule_emissions=emissions,
-        payload_patch_mi=_extract_payload_patch_mi(result),
+        payload_patch_mi=mi,
+        assay_failures=tuple(failures),
         result_digest=_result_digest(result),
         spec_digest=spec.digest(),
     )
@@ -665,13 +671,13 @@ def _arm_summary(
         for item in records
         if item.receiver_mean_terminal_runtime_atp is not None
     ]
-    mis = [item.payload_patch_mi for item in records]
+    mis = [item.payload_patch_mi for item in records if item.payload_patch_mi is not None]
     adoptions = [float(item.capsule_adoptions_accepted) for item in records]
     return HardExperiment02ArmSummary(
         arm=arm,
         n=len(records),
         mean=None if not values else round(sum(values) / len(values), 10),
-        mi_mean=None if not mis else round(sum(mis) / len(mis), 10),
+        mi_mean=None if not mis or len(mis) != len(records) else round(sum(mis) / len(mis), 10),
         adoption_mean=(
             None if not adoptions else round(sum(adoptions) / len(adoptions), 10)
         ),
@@ -748,6 +754,8 @@ def run_hard_experiment_02(
     tick_count: int | None = None,
     population: int | None = None,
 ) -> HardExperiment02Campaign:
+    if any(v is not None and (type(v) is not int or v < 1) for v in (tick_count, population)):
+        raise ConfigurationError("tick_count and population must be positive integers.")
     if scale not in {"smoke", "pilot", "research"}:
         raise ConfigurationError("scale must be smoke|pilot|research.")
     if scale == "pilot":
@@ -762,6 +770,9 @@ def run_hard_experiment_02(
         seed_tuple = tuple(seeds) if seeds is not None else default_smoke_seeds()
         resolved_ticks = SMOKE_TICK_COUNT if tick_count is None else int(tick_count)
         resolved_pop = SMOKE_POPULATION if population is None else int(population)
+
+    if not seed_tuple or any(type(seed) is not int for seed in seed_tuple) or len(set(seed_tuple)) != len(seed_tuple):
+        raise ConfigurationError("Each experimental unit needs a unique integer seed.")
 
     seed_records: list[HardExperiment02SeedRecord] = []
     for seed in seed_tuple:
@@ -802,10 +813,15 @@ def run_hard_experiment_02(
     summary_map: dict[str, HardExperiment02ArmSummary] = {
         item.arm: item for item in summaries
     }
-    assay_failures = _manipulation_failures(summary_map)
+    assay_failures = _manipulation_failures(summary_map) + tuple(
+        f"{rec.seed}:{arm}:{reason}"
+        for rec in seed_records
+        for arm, outcome in rec.arm_map().items()
+        for reason in outcome.assay_failures
+    )
     assay_failed = bool(assay_failures)
 
-    from codontrace.genesis.he02_contrasts import contrasts_from_seed_dicts
+    from codontrace.genesis.he02_contrasts import contrasts_from_seed_dicts, decision_from_contrasts
 
     # Cohen's dz is mean(Δ) / s_Δ on the paired differences (Lakens, 2013),
     # not a two-vector call. The old call raised and was swallowed as dz=None.
@@ -838,19 +854,9 @@ def run_hard_experiment_02(
         and float(content_null.mean) > float(channel_off.mean)
     ):
         decision_failures.append("content_null_beats_channel_off")
-    surviving = [
-        item
-        for item in contrasts
-        if item.p_holm is not None
-        and item.p_holm < 0.05
-        and item.dz is not None
-        and item.dz > 0
-    ]
-    if not assay_failed and not surviving:
-        decision_failures.append("no_holm_surviving_primary_contrast")
-    decision_rule_passed = (
-        not decision_failures and not assay_failed and bool(surviving)
-    )
+    if not assay_failed:
+        decision_failures.extend(decision_from_contrasts(rows)["decision_rule_failures"])
+    decision_rule_passed = not decision_failures
 
     limitations: tuple[str, ...] = (
         "hard_experiment_02_starts_at_runtime_observation",

@@ -253,6 +253,9 @@ Opt-in presets (sexual recombination, fluctuating environments, multi-generation
 
 ## Console
 
+[Experiment Studio](docs/experiment-studio.md) lets users design their own comparisons in Persian at /studio.html. Start with Open-Studio.cmd or Open-Studio.command after installing Python and the project. Python callers can use codontrace.lab.observe with their own configured engine and measurements.
+
+
 The console process does not import the evolution engine and does not set `red_queen_proved`. A launch without a script name starts `scripts/rq_full_engine_parallel.py` as a child. Explicit T01–T05 launches use standalone REFERENCE runners; T11 uses the ENGINE calibration adapter. Backend labels are recorded in the manifest and never inferred into proof from a script name. A gate row is the catalog plus the latest preview in the browser, not a pytest pass. On startup, and again every 24 hours, it asks GitHub whether a newer release exists. That query does not push. A clean checkout of this repository can fast-forward; a wheel install is left as it is.
 
 The same command works on Linux, Windows, and macOS after a normal install. No extra package and no Node process are required to open the page.

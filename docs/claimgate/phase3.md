@@ -24,7 +24,10 @@ python -m codontrace.claimgate.adapters.external avida /path/to/avida av-input a
 python -m codontrace.claimgate.adapters.external mabe2 /path/to/MABE mb-input mb-run --seed 17 --metric "Average Fitness"
 ```
 
-The first command prepares both examples. For independent runs supply an
+The first command prepares both examples. It adds an Update column using GET_UPDATE()
+to the local NK configuration copy if missing. The upstream file is unchanged.
+For a multi-row MABE2 run include an explicit update column. Repeated time points
+must never be counted as independent seeds. For independent runs supply an
 avida.cfg directory with matching dependencies, an exit event and PrintAverageData
 writing data/average.dat. For MABE2 supply run.mabe with one literal random_seed
 assignment and a DataFile writing fitness.csv. One process contributes one

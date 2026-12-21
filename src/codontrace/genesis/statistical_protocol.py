@@ -992,18 +992,26 @@ def _percentile(sorted_values: Sequence[float], quantile: float) -> float:
     return sorted_values[low] * (1.0 - fraction) + sorted_values[high] * fraction
 
 
+def _bca_mean(values: Sequence[float]) -> float:
+    # A one-ulp change can move tied resamples across the strict bias cutoff.
+    # Use the same accurate reduction for observed, bootstrap and jackknife means.
+    return math.fsum(values) / len(values)
+
+
 def _bootstrap_means(
     values: Sequence[float],
     *,
     resamples: int,
     seed: int,
+    bca: bool,
 ) -> list[float]:
+    average = _bca_mean if bca else _mean_of
     rng = RNGManager(seed=int(seed), namespace="bootstrap_paired")
     n = len(values)
     means: list[float] = []
     for _ in range(resamples):
         draw = [values[rng.randrange(n)] for _ in range(n)]
-        means.append(_mean_of(draw))
+        means.append(average(draw))
     return means
 
 
@@ -1011,10 +1019,11 @@ def _bca_acceleration(values: Sequence[float]) -> float:
     n = len(values)
     if n < 2:
         return 0.0
-    jack = [(_mean_of(values) * n - values[index]) / (n - 1) for index in range(n)]
-    center = _mean_of(jack)
-    cubed = sum((center - item) ** 3 for item in jack)
-    squared = sum((center - item) ** 2 for item in jack)
+    total = _bca_mean(values) * n
+    jack = [(total - values[index]) / (n - 1) for index in range(n)]
+    center = _bca_mean(jack)
+    cubed = math.fsum((center - item) ** 3 for item in jack)
+    squared = math.fsum((center - item) ** 2 for item in jack)
     if squared <= 0.0:
         return 0.0
     return cast(float, cubed / (6.0 * (squared**1.5)))
@@ -1030,13 +1039,16 @@ def bootstrap_ci_paired(
 ) -> tuple[float, float]:
     """Paired-delta CI for the mean.
 
-    Default ``bca`` is unchanged so published campaign pins stay stable.
+    BCa uses math.fsum and the original strict less-than bias convention.
+    The RNG, interpolation and confidence level retain the campaign protocol.
     ``studentized`` is the percentile-t bootstrap (opt-in).
     """
 
     values = _require_numeric_sequence("deltas", deltas)
     if not values:
         raise ConfigurationError("bootstrap_ci_paired requires at least one delta.")
+    if not all(math.isfinite(value) for value in values):
+        raise ConfigurationError("bootstrap deltas must be finite.")
     if method not in {"bca", "percentile", "studentized"}:
         raise ConfigurationError(
             'bootstrap_ci_paired method must be "bca", "percentile", or "studentized".'
@@ -1045,14 +1057,14 @@ def bootstrap_ci_paired(
         raise ConfigurationError("resamples must be >= 1.")
     if not 0.0 < confidence < 1.0:
         raise ConfigurationError("confidence must be in (0, 1).")
-    theta = _mean_of(values)
+    theta = _bca_mean(values) if method == "bca" else _mean_of(values)
     if len(values) == 1:
         return (theta, theta)
     if method == "studentized":
         return _studentized_bootstrap_ci(
             values, resamples=resamples, seed=seed, confidence=confidence
         )
-    boots = sorted(_bootstrap_means(values, resamples=resamples, seed=seed))
+    boots = sorted(_bootstrap_means(values, resamples=resamples, seed=seed, bca=method == "bca"))
     alpha = (1.0 - confidence) / 2.0
     if method == "percentile":
         return (_percentile(boots, alpha), _percentile(boots, 1.0 - alpha))

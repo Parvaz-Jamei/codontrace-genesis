@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>آزمایش وراثت | CodonTrace</title>
+  <style>
+    @font-face {
+      font-family: V;
+      src: url(/assets/vazirmatn-arabic-400-normal-DMZFCm7K.woff2);
+    }
+    @font-face {
+      font-family: V;
+      font-weight: 600;
+      src: url(/assets/vazirmatn-arabic-600-normal-CPKvAnd1.woff2);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 1000px;
+      padding: 24px;
+      background: #f0f5f4;
+      color: #163536;
+      font:
+        16px/1.9 V,
+        Tahoma,
+        Arial,
+        sans-serif;
+    }
+    a,
+    h2 {
+      color: #006256;
+    }
+    h1 {
+      line-height: 1.45;
+      margin-bottom: 0;
+    }
+    form,
+    section {
+      background: white;
+      border: 1px solid #d5e1de;
+      border-radius: 20px;
+      padding: 20px;
+      margin: 18px 0;
+    }
+    fieldset {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+      gap: 16px;
+      border: none;
+      padding: 0;
+      min-width: 0;
+    }
+    input:not([type="checkbox"]),
+    select,
+    button,
+    textarea {
+      width: 100%;
+      border: 1px solid #a1bcb9;
+      font: inherit;
+      border-radius: 9px;
+      padding: 6px 10px;
+      background: white;
+      color: inherit;
+    }
+    input[type="number"] {
+      direction: ltr;
+    }
+    button {
+      width: auto;
+      background: #006256;
+      color: white;
+      cursor: pointer;
+      padding: 7px 22px;
+    }
+    button:disabled {
+      opacity: 0.55;
+    }
+    #stop {
+      background: #983d28;
+    }
+    #status {
+      display: block;
+      color: #763517;
+    }
+    table {
+      width: 100%;
+      text-align: right;
+      border-collapse: collapse;
+      white-space: nowrap;
+    }
+    th,
+    td {
+      padding: 9px;
+      border-bottom: 1px solid #e0ebe8;
+    }
+    th {
+      background: #e8f4ef;
+    }
+    td:not(:first-child) {
+      direction: ltr;
+    }
+    div {
+      overflow: auto;
+    }
+    textarea {
+      font: 13px monospace;
+    }
+    small {
+      display: block;
+    }
+    label {
+      min-width: 0;
+    }
+  </style>
+  <a href="/studio.html">بازگشت به استودیو</a>
+  <h1>وقتی تجربه به فرزند می‌رسد</h1>
+  <p>
+    آیا آنچه والد از جای غذا یاد گرفته، برای نسل بعد مفید است؟ هر موجود در هر
+    نوبت با دو بیت نشانه، یکی از دو مسیر را انتخاب می‌کند یا می‌ایستد. غذا و
+    هزینهٔ حافظه بر بودجهٔ تولیدمثل اثر دارند.
+  </p>
+  <form id="design">
+    <fieldset id="inputs">
+      <label
+        >قاعدهٔ جای غذا<select id="habitat">
+          <option value="stable">ثابت در همهٔ نسل‌ها</option>
+          <option value="alternating">وارونه در هر نسل دوم</option>
+          <option value="reversal">وارونه در نیمهٔ دوم عمر</option>
+        </select></label
+      >
+      <label
+        >ظرفیت جمعیت<input
+          id="population"
+          type="number"
+          min="6"
+          step="6"
+          max="96"
+          value="12"
+          required
+      /></label>
+      <label
+        >نسل‌ها<input
+          id="generations"
+          type="number"
+          min="1"
+          max="1000"
+          value="8"
+          required
+      /></label>
+      <label
+        >تعداد تکرار جفتی<input
+          id="count"
+          type="number"
+          min="1"
+          max="64"
+          value="4"
+          required
+      /></label>
+      <label
+        >بذر آغازین<input
+          id="seed"
+          type="number"
+          min="0"
+          max="2147483647"
+          value="901"
+          required
+      /></label>
+      <label
+        >خطای محیط در هزار<input
+          id="noise"
+          type="number"
+          min="0"
+          max="500"
+          value="100"
+          required
+      /></label>
+      <label
+        >جهش در هزار<input
+          id="mutation"
+          type="number"
+          min="0"
+          max="1000"
+          value="80"
+          required
+      /></label>
+      <label
+        >برداشت از غذا<input
+          id="harvest"
+          type="number"
+          min="0"
+          max="20"
+          value="9"
+          required
+      /></label>
+      <label
+        >ضریب هزینهٔ حافظه<input
+          id="fee"
+          type="number"
+          min="0"
+          max="4"
+          value="1"
+          required
+      /></label>
+      <label
+        >توکن اختیاری کنسول<input type="password" id="token" autocomplete="off"
+      /></label>
+      <label
+        ><input type="checkbox" id="trace" checked /> ثبت جزئیات هر تولد</label
+      >
+    </fieldset>
+    <details>
+      <summary>استفاده از تنظیمات یک گزارش قبلی</summary>
+      <label
+        >فایل گزارش همین صفحه را انتخاب کنید. فقط تنظیمات بازیابی می‌شوند. برای
+        گرفتن نتیجه دوباره اجرا کنید.
+        <input id="restore" style="max-width: 100%" type="file" accept=".json"
+      /></label>
+    </details>
+    <small id="budget"></small>
+    <button id="go">اجرای شش گروه</button>
+    <button id="stop" type="button" hidden>توقف</button>
+    <output id="status" role="status"></output>
+  </form>
+  <section id="results" hidden>
+    <h2>برداشت و بقای جمعیت</h2>
+    <p id="info"></p>
+    <div>
+      <table>
+        <thead>
+          <tr>
+            <th>گروه</th>
+            <th>غذا / جایگاه</th>
+            <th>جمعیت پایانی</th>
+            <th>تکرارهای زنده</th>
+            <th>بیت تغییرکرده</th>
+            <th>پیام منتقل‌شده</th>
+          </tr>
+        </thead>
+        <tbody id="arms"></tbody>
+      </table>
+    </div>
+    <small
+      >دو ستون آخر مجموع همهٔ تولدها پیش از جهش‌اند. غذا بر ظرفیت ضرب در نسل‌ها
+      تقسیم می‌شود. جایگاه‌های بعد از انقراض سهم صفر دارند.</small
+    >
+    <h2>سرگذشت نسل‌ها</h2>
+    <label
+      >نسل <output id="generation"></output
+      ><input type="range" min="1" id="slider" dir="ltr"
+    /></label>
+    <div>
+      <table>
+        <thead>
+          <tr>
+            <th>گروه</th>
+            <th>جمعیت فرزندان</th>
+            <th>میانگین تبارهای باقی‌مانده</th>
+            <th>تغییر مسیر نسبت به سیاست ارثی</th>
+          </tr>
+        </thead>
+        <tbody id="history"></tbody>
+      </table>
+    </div>
+    <small
+      >میانگین هر ستون روی تمام تکرارها محاسبه می‌شود. در ستون آخر فقط حرکت‌های
+      متفاوت با انتخاب ارثی همان موجود شمارش می‌شوند.</small
+    >
+    <h2>اختلاف برداشت جفتی</h2>
+    <div>
+      <table>
+        <thead>
+          <tr>
+            <th>گروه اول منهای دوم</th>
+            <th>میانگین</th>
+            <th>خطای معیار</th>
+          </tr>
+        </thead>
+        <tbody id="pairs"></tbody>
+      </table>
+    </div>
+    <p>
+      علامت مثبت به سود گروه اول است. خطای معیار از اختلاف بین بذرها به دست
+      می‌آید. این مقایسه اکتشافی است.
+    </p>
+    <button id="save">ذخیرهٔ گزارش JSON</button>
+    <details>
+      <summary>متن کامل برای کپی</summary>
+      <textarea
+        id="raw"
+        dir="ltr"
+        rows="5"
+        readonly
+        aria-label="گزارش"
+      ></textarea>
+    </details>
+  </section>
+  <details open>
+    <summary>شش گروه چه فرقی دارند؟</summary>
+    <p>
+      گروه ثابت هزینه می‌دهد ولی تجربه را در تصمیم به کار نمی‌برد. در یادگیری
+      فردی هر نوزاد با حافظهٔ خالی شروع می‌کند. در پیام والد، خلاصهٔ موقت تجربه
+      منتقل می‌شود. کنترل آن برچسب نشانه‌ها را به‌هم می‌زند.
+    </p>
+    <p>
+      در بازنویسی، رأی غالب تجربه‌های باقی‌مانده، بیت متناظر سیاست چهار‌بیتی
+      فرزند را پیش از جهش تعیین می‌کند. کنترل آن همان تعداد بیت را در جای تصادفی
+      تغییر می‌دهد. انتقال هزینهٔ جداگانه ندارد. ATP واحد مدل است.
+    </p>
+  </details>
+  <script src="/inheritance.js"></script>
+</html>

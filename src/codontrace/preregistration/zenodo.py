@@ -1,12 +1,22 @@
 """Section 3: Zenodo deposit of a preregistration manifest.
 
-Follows the Zenodo REST API (https://developers.zenodo.org/, checked
-2026-10-21): ``POST /api/deposit/depositions`` creates a draft, the manifest is
-``PUT`` to the draft's ``links.bucket``, and ``POST .../actions/publish`` makes
-it public with a DOI. Publishing cannot be undone, so :meth:`deposit` only
-publishes when ``publish=True`` is passed. A draft is *not* external evidence
-(nobody else can see it); only a published record yields a
-:class:`TimestampEvidence`.
+Follows the legacy Zenodo deposit REST API (https://developers.zenodo.org/,
+checked 2026-10-21): ``POST /api/deposit/depositions`` creates a draft, files
+are ``PUT`` to the draft's ``links.bucket``, and ``POST .../actions/publish``
+makes it public with a DOI. Publishing cannot be undone, so :meth:`deposit` and
+:meth:`deposit_bundle` only publish when ``publish=True`` is passed. A draft is
+*not* external evidence (nobody else can see it); only a published record
+yields a :class:`TimestampEvidence`.
+
+InvenioRDM migration note: Zenodo moved to InvenioRDM, where the modern native
+workflow initializes draft files with ``POST /api/records/{id}/draft/files``,
+streams bytes with ``PUT /api/records/{id}/draft/files/{filename}/content``,
+finalizes each file with ``POST /api/records/{id}/draft/files/{filename}/commit``,
+and publishes via ``POST /api/records/{id}/draft/actions/publish``. Zenodo
+retains ``/api/deposit/depositions`` and ``links.bucket`` as a backward-
+compatibility layer, though it has indicated the legacy API will be deprecated
+in the future. This client keeps the legacy default to avoid breaking existing
+callers and recorded tests.
 
 The token is read by the caller and passed in; it is never logged or stored.
 """
@@ -113,16 +123,39 @@ class ZenodoClient:
     allow_network: bool = False
     transport: Transport | None = None
 
+    def _require_token(self) -> str:
+        if not isinstance(self.token, str) or not self.token.strip():
+            raise ConfigurationError("Zenodo token must be a non-empty string.")
+        return self.token
+
+    def _normalized_base_url(self) -> str:
+        if not isinstance(self.base_url, str) or not self.base_url.strip():
+            raise ConfigurationError("Zenodo base_url must be a non-empty string.")
+        return self.base_url.strip().rstrip("/")
+
+    def _encode_json_payload(self, payload: Mapping[str, object]) -> bytes:
+        try:
+            return json.dumps(payload, allow_nan=False).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise ConfigurationError(f"Zenodo JSON payload must be strictly JSON-serializable: {exc}") from exc
+
     def _call(self, method: str, url: str, body: bytes | None, content_type: str) -> dict[str, object]:
+        token = self._require_token()
         transport = self.transport
         if transport is None:
             require_network(self.allow_network, "Zenodo deposit")
             transport = urllib_transport
-        headers = {"Authorization": f"Bearer {self.token}", "Content-Type": content_type}
+        headers = {"Authorization": f"Bearer {token}", "Content-Type": content_type}
         resp = transport(method, url, body, headers)
         if resp.status not in (200, 201, 202):
             raise ConfigurationError(f"Zenodo {method} {url.split('?')[0]} answered HTTP {resp.status}")
-        data = json.loads(resp.body.decode("utf-8"))
+        try:
+            text = resp.body.decode("utf-8")
+            data = json.loads(text)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ConfigurationError(
+                f"Zenodo {method} {url.split('?')[0]} returned invalid UTF-8 JSON: {exc}"
+            ) from exc
         if not isinstance(data, dict):
             raise ConfigurationError("Zenodo answered with a non-object")
         return data
@@ -141,15 +174,27 @@ class ZenodoClient:
         dep_id = final.get("id")
         if isinstance(dep_id, bool) or not isinstance(dep_id, int):
             raise ConfigurationError("Zenodo deposition id missing")
+        state_raw = final.get("state")
+        if not isinstance(state_raw, str) or not state_raw.strip():
+            raise ConfigurationError("Zenodo deposition state missing or invalid")
         submitted = bool(final.get("submitted"))
         stamp = final.get("modified") if submitted else None
+        published_at: datetime | None = None
+        if stamp is not None:
+            if not isinstance(stamp, str) or not stamp.strip():
+                raise ConfigurationError("Zenodo modified timestamp must be a non-empty ISO-8601 string")
+            try:
+                # Python 3.11+ parses RFC 3339 "Z" offsets natively via fromisoformat.
+                published_at = datetime.fromisoformat(stamp.strip())
+            except ValueError as exc:
+                raise ConfigurationError(f"Zenodo modified timestamp is not valid ISO-8601: {stamp!r}") from exc
         return (
             dep_id,
-            str(final.get("state")),
+            state_raw,
             submitted,
             str(final["doi"]) if submitted and final.get("doi") else None,
             str(final.get("record_url")) if submitted and final.get("record_url") else None,
-            datetime.fromisoformat(str(stamp)) if stamp else None,
+            published_at,
         )
 
     def upload_files(
@@ -157,15 +202,35 @@ class ZenodoClient:
         deposition: Mapping[str, object],
         files: Sequence[Path] | Mapping[str, bytes],
     ) -> dict[str, str]:
-        """Upload one or more files to an existing draft deposition's bucket with MD5 checks."""
+        """Upload one or more files to an existing draft deposition's bucket with MD5 checks.
+
+        If a file fails mid-batch, raises :class:`ConfigurationError` containing
+        ``deposition_id`` and the ``uploaded_files`` already accepted so callers
+        can inspect or clean up the orphaned draft without masking the root error.
+        Auto-deletion is intentionally omitted to preserve the draft audit trail.
+        """
+        self._require_token()
         if not isinstance(deposition, Mapping):
             raise ConfigurationError("Zenodo deposition must be a mapping.")
         links = deposition.get("links")
         if not isinstance(links, Mapping) or not isinstance(links.get("bucket"), str) or not links["bucket"].strip():
             raise ConfigurationError("Zenodo draft has no bucket link")
         bucket = str(links["bucket"])
+        dep_id_raw = deposition.get("id")
+        dep_id = dep_id_raw if isinstance(dep_id_raw, int) and not isinstance(dep_id_raw, bool) else None
         items = _normalize_files(files)
-        return {name: self._upload_file(bucket, name, blob) for name, blob in items}
+        checksums: dict[str, str] = {}
+        uploaded: list[str] = []
+        for name, blob in items:
+            try:
+                checksums[name] = self._upload_file(bucket, name, blob)
+            except Exception as exc:
+                raise ConfigurationError(
+                    f"Zenodo upload failed for {name!r} "
+                    f"(deposition_id={dep_id}, uploaded_files={uploaded}): {exc}"
+                ) from exc
+            uploaded.append(name)
+        return checksums
 
     def deposit_bundle(
         self,
@@ -175,16 +240,18 @@ class ZenodoClient:
         publish: bool = False,
     ) -> ZenodoBundleDeposit:
         """Create a draft deposit, upload multiple files with MD5 checks, and publish only if requested."""
+        self._require_token()
         if not isinstance(metadata, Mapping) or not metadata:
             raise ConfigurationError("Zenodo metadata must be a non-empty mapping.")
         title = metadata.get("title")
         if not isinstance(title, str) or not title.strip():
             raise ConfigurationError("Zenodo metadata.title must be a non-empty string.")
         items = _normalize_files(files)
+        meta_body = self._encode_json_payload({"metadata": dict(metadata)})
         dep = self._call(
             "POST",
-            f"{self.base_url}/deposit/depositions",
-            json.dumps({"metadata": dict(metadata)}).encode("utf-8"),
+            f"{self._normalized_base_url()}/deposit/depositions",
+            meta_body,
             "application/json",
         )
         links = dep.get("links")
@@ -210,7 +277,8 @@ class ZenodoClient:
     def deposit(
         self, manifest: PlanManifest, *, title: str, creators: list[dict[str, str]], publish: bool = False
     ) -> ZenodoDeposit:
-        blob = json.dumps(manifest.to_dict(), indent=2, sort_keys=True).encode("utf-8")
+        self._require_token()
+        blob = json.dumps(manifest.to_dict(), indent=2, sort_keys=True, allow_nan=False).encode("utf-8")
         meta = {
             "metadata": {
                 "title": title,
@@ -221,7 +289,12 @@ class ZenodoClient:
                 "license": "cc-by-4.0",
             }
         }
-        dep = self._call("POST", f"{self.base_url}/deposit/depositions", json.dumps(meta).encode(), "application/json")
+        dep = self._call(
+            "POST",
+            f"{self._normalized_base_url()}/deposit/depositions",
+            self._encode_json_payload(meta),
+            "application/json",
+        )
         links = dep.get("links")
         if not isinstance(links, dict) or "bucket" not in links:
             raise ConfigurationError("Zenodo draft has no bucket link")

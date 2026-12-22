@@ -193,12 +193,15 @@ def bundle_from_hil_study(
     fda_2023_evidence: Sequence[int] = (),
     physics_based: bool = True,
     decision_rule_passed: bool | None = None,
+    engine: str = "external_hil_bridge",
 ) -> ClaimgateBundle:
     """Wrap a general biomedical PCLC hardware-in-the-loop study into a ClaimGate bundle.
 
     This helper is strictly a domain adapter over externally supplied paired arm
     outcomes and generic ``McuProvenance`` metadata; it embeds no physiological
-    model equations and never raises the ClaimGate ladder on its own.
+    model equations and never raises the ClaimGate ladder on its own. It emits
+    ``claimgate_bundle_v1`` for backward compatibility with existing ClaimGate
+    consumers rather than switching to ``claimgate_bundle_v2``.
     """
 
     from codontrace.genesis.canonical import canonical_digest, canonical_payload, require_finite_float
@@ -258,6 +261,8 @@ def bundle_from_hil_study(
         raise ConfigurationError("treatment_arm and baseline_arm must be distinct keys in arm_outcomes.")
     if arm_roles[treatment_arm] != "treatment":
         raise ConfigurationError(f"treatment_arm {treatment_arm!r} must have role 'treatment'.")
+    if arm_roles[baseline_arm] == "treatment":
+        raise ConfigurationError(f"baseline_arm {baseline_arm!r} must not have role 'treatment'.")
 
     arms: list[ClaimgateArm] = []
     values_by_arm: dict[str, tuple[float, ...]] = {}
@@ -290,6 +295,24 @@ def bundle_from_hil_study(
     else:
         if not isinstance(comparison, Mapping):
             raise ConfigurationError("comparison must be a mapping or None.")
+        ci_low = (
+            None
+            if comparison.get("ci_low") is None
+            else require_finite_float("comparison.ci_low", comparison["ci_low"])
+        )
+        ci_high = (
+            None
+            if comparison.get("ci_high") is None
+            else require_finite_float("comparison.ci_high", comparison["ci_high"])
+        )
+        if ci_low is not None and ci_high is not None and ci_low > ci_high:
+            raise ConfigurationError("comparison.ci_low must be <= comparison.ci_high.")
+        test_raw = comparison.get("test")
+        if not isinstance(test_raw, str) or not test_raw.strip():
+            raise ConfigurationError("comparison.test must be a non-empty string.")
+        correction_raw = comparison.get("correction", "")
+        if not isinstance(correction_raw, str):
+            raise ConfigurationError("comparison.correction must be a string.")
         comp = ClaimgateComparison(
             a=treatment_arm,
             b=baseline_arm,
@@ -298,29 +321,26 @@ def bundle_from_hil_study(
                 if comparison.get("effect_size") is None
                 else require_finite_float("comparison.effect_size", comparison["effect_size"])
             ),
-            ci_low=(
-                None
-                if comparison.get("ci_low") is None
-                else require_finite_float("comparison.ci_low", comparison["ci_low"])
-            ),
-            ci_high=(
-                None
-                if comparison.get("ci_high") is None
-                else require_finite_float("comparison.ci_high", comparison["ci_high"])
-            ),
+            ci_low=ci_low,
+            ci_high=ci_high,
             p=(
                 None
                 if comparison.get("p") is None
                 else require_finite_float("comparison.p", comparison["p"], probability=True)
             ),
-            test=str(comparison.get("test", "")).strip(),
-            correction=str(comparison.get("correction", "")).strip(),
+            test=test_raw.strip(),
+            correction=correction_raw.strip(),
         )
 
     if type(replay_verified) is not bool:
         raise ConfigurationError("replay_verified must be a boolean.")
     if isinstance(replay_digests, (str, bytes)) or not isinstance(replay_digests, Sequence):
         raise ConfigurationError("replay_digests must be a sequence of digest strings.")
+    if replay_verified and not replay_digests:
+        raise ConfigurationError("replay_verified=True requires at least one replay digest.")
+    if not isinstance(engine, str) or not engine.strip():
+        raise ConfigurationError("engine must be a non-empty string.")
+    engine_name = engine.strip()
     if isinstance(artifacts, (str, bytes)) or not isinstance(artifacts, Sequence):
         raise ConfigurationError("artifacts must be a sequence of path/sha256 mappings.")
     artifact_items: list[ClaimgateArtifact] = []
@@ -388,6 +408,7 @@ def bundle_from_hil_study(
         "fda_2023_scope": "physics_mechanistic" if physics_based else "out_of_scope_standalone_ml",
         "mcu_provenance": parsed_mcu.to_dict(),
         **dict(BIOMEDICAL.extra_defaults),
+        "engine": engine_name,
     }
     if negative_controls is not None:
         extra["negative_controls"] = negative_controls

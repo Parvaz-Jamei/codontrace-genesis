@@ -120,7 +120,7 @@ def test_device_model_cou_records_simd_labels_without_raising_the_ladder() -> No
     assert extra["device_software_kind"] == "simd_declared"
     assert extra["iec_62304_class"] == "B"
     assert extra["imdrf_n12_category"] == "II"
-    assert extra["fda_2023_evidence"] == [1, 3, 8] or extra["fda_2023_evidence"] == (1, 3, 8)
+    assert extra["fda_2023_evidence"] == [1, 3, 8]
     assert extra["fda_2023_scope"] == "physics_mechanistic"
     assert extra["certification"] == "none"
     assert extra["asme_vv40"] == "complement_only"
@@ -563,10 +563,12 @@ def test_bundle_from_hil_study_attaches_mcu_provenance_and_feeds_auditors() -> N
         physics_based=True,
     )
     assert bundle.doi == "10.5072/zenodo.999999"
+    assert bundle.schema == "claimgate_bundle_v1"
     assert bundle.replay.verified is False
     extra = bundle.extra or {}
     assert extra["domain"] == "biomedical"
     assert extra["study_kind"] == "hil_pclc"
+    assert extra["engine"] == "external_hil_bridge"
     assert extra["mcu_provenance"] == mcu.to_dict()
     assert extra["negative_controls"] == [{"arm": "sham_null", "status": "null", "p": 0.62}]
     assert any("loopback mode" in note.lower() for note in bundle.limitations)
@@ -607,3 +609,42 @@ def test_bundle_from_hil_study_attaches_mcu_provenance_and_feeds_auditors() -> N
             baseline_arm="baseline_b",
             claimed="fda_cleared",
         )
+
+    base_kwargs = dict(
+        question_of_interest="q",
+        context_of_use="c",
+        model_influence=1,
+        decision_consequence=1,
+        mcu_provenance=mcu,
+        seeds=seeds,
+        arm_outcomes={
+            "controller_a": (0.1, 0.2, 0.3, 0.4),
+            "baseline_b": (0.2, 0.3, 0.4, 0.5),
+        },
+        arm_roles={"controller_a": "treatment", "baseline_b": "negative_control"},
+        metric="tracking_rmse",
+        treatment_arm="controller_a",
+        baseline_arm="baseline_b",
+    )
+
+    with pytest.raises(ConfigurationError, match="ci_low must be <= comparison.ci_high"):
+        bundle_from_hil_study(**base_kwargs, comparison={"ci_low": 0.5, "ci_high": -0.5, "test": "paired_t"})
+    with pytest.raises(ConfigurationError, match="comparison.test"):
+        bundle_from_hil_study(**base_kwargs, comparison={"ci_low": -0.2, "ci_high": 0.2})
+    with pytest.raises(ConfigurationError, match="comparison.test"):
+        bundle_from_hil_study(**base_kwargs, comparison={"test": None})
+    with pytest.raises(ConfigurationError, match="comparison.test"):
+        bundle_from_hil_study(**base_kwargs, comparison={"test": "   "})
+    with pytest.raises(ConfigurationError, match="comparison.correction"):
+        bundle_from_hil_study(**base_kwargs, comparison={"test": "paired_t", "correction": None})
+    with pytest.raises(ConfigurationError, match="baseline_arm"):
+        bundle_from_hil_study(
+            **{**base_kwargs, "arm_roles": {"controller_a": "treatment", "baseline_b": "treatment"}}
+        )
+    with pytest.raises(ConfigurationError, match="replay digest"):
+        bundle_from_hil_study(**base_kwargs, replay_verified=True, replay_digests=())
+    with pytest.raises(ConfigurationError, match="engine"):
+        bundle_from_hil_study(**base_kwargs, engine="   ")
+
+    custom_engine = bundle_from_hil_study(**base_kwargs, engine="custom_hil_runner")
+    assert (custom_engine.extra or {})["engine"] == "custom_hil_runner"

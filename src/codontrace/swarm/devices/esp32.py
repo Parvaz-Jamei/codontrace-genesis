@@ -532,7 +532,8 @@ def execute_sense(
 # Generic MCU / HIL provenance validation record (domain-agnostic)
 # ---------------------------------------------------------------------------
 
-_FIRMWARE_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_FIRMWARE_SHA256_RE = re.compile(r"\A[0-9a-f]{64}\Z")
+_ZERO_SHA256 = "0" * 64
 _MCU_PROVENANCE_FIELDS = frozenset(
     {
         "mcu_arch",
@@ -605,9 +606,19 @@ class McuProvenance:
         object.__setattr__(self, "board_id", _require_nonempty_str("board_id", self.board_id))
         object.__setattr__(self, "flash_bytes", _require_int("flash_bytes", self.flash_bytes, minimum=1))
         object.__setattr__(self, "psram_bytes", _require_int("psram_bytes", self.psram_bytes, minimum=0))
-        fw_hex = _require_nonempty_str("firmware_sha256", self.firmware_sha256).lower()
+        if not isinstance(self.firmware_sha256, str):
+            raise ConfigurationError("McuProvenance.firmware_sha256 must be a 64-character hex SHA-256 digest.")
+        if self.firmware_sha256 != self.firmware_sha256.strip():
+            raise ConfigurationError(
+                "McuProvenance.firmware_sha256 must not have leading or trailing whitespace."
+            )
+        fw_hex = self.firmware_sha256.lower()
         if _FIRMWARE_SHA256_RE.fullmatch(fw_hex) is None:
             raise ConfigurationError("McuProvenance.firmware_sha256 must be a 64-character hex SHA-256 digest.")
+        if fw_hex == _ZERO_SHA256:
+            raise ConfigurationError(
+                "McuProvenance.firmware_sha256 must not be an all-zero placeholder digest."
+            )
         object.__setattr__(self, "firmware_sha256", fw_hex)
         object.__setattr__(self, "reset_reason", _require_nonempty_str("reset_reason", self.reset_reason))
         object.__setattr__(self, "cpu_mhz", _require_finite_float("cpu_mhz", self.cpu_mhz, positive=True))
@@ -649,7 +660,9 @@ def parse_mcu_provenance(raw: Mapping[str, object]) -> McuProvenance:
     """Validate an untrusted mapping into a frozen ``McuProvenance`` record."""
     if not isinstance(raw, Mapping):
         raise ConfigurationError("McuProvenance payload must be a mapping.")
-    keys = {str(k) for k in raw}
+    if not all(isinstance(k, str) for k in raw):
+        raise ConfigurationError("McuProvenance payload keys must be strings.")
+    keys = set(raw.keys())
     missing = sorted(_MCU_PROVENANCE_FIELDS - keys)
     if missing:
         raise ConfigurationError(f"McuProvenance missing required field(s): {', '.join(missing)}.")

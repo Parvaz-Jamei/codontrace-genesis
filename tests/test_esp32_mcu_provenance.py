@@ -53,6 +53,11 @@ def test_mcu_provenance_roundtrip_and_shim_reexport() -> None:
         "a" * 63,
         "a" * 65,
         "g" * 64,
+        "0" * 64,
+        " " + "a" * 64,
+        "a" * 64 + " ",
+        "a" * 64 + "\n",
+        "\t" + "a" * 64,
         "sha256:" + "a" * 64,
         "   ",
         12345,
@@ -112,3 +117,7 @@ def test_mcu_provenance_rejects_missing_and_unknown_fields() -> None:
 
     with pytest.raises(ConfigurationError, match="mapping"):
         parse_mcu_provenance(["not", "a", "mapping"])  # type: ignore[arg-type]
+
+    non_str_key = {**_valid_payload(), 123: "bad"}
+    with pytest.raises(ConfigurationError, match="keys must be strings"):
+        parse_mcu_provenance(non_str_key)  # type: ignore[arg-type]

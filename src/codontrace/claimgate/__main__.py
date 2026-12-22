@@ -5,12 +5,23 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
 from codontrace.claimgate.auditor import audit_bundle
 from codontrace.claimgate.schema import ClaimgateBundle, parse_claimgate_bundle
 from codontrace.errors import ConfigurationError
+
+# Subset of RFC 3986 Section 3.5 fragment characters (unreserved set) so
+# `#<run_id>` needs no percent-encoding and never embeds `#`, `%`, spaces, or
+# control characters. Clean stems like `claimgate_bundle` remain unchanged.
+_RUN_ID_UNSAFE_RE = re.compile(r"[^A-Za-z0-9._~-]+")
+
+
+def _sanitize_run_id(raw_stem: str) -> str:
+    slug = _RUN_ID_UNSAFE_RE.sub("-", raw_stem.strip()).strip("-")
+    return slug or "campaign-run"
 
 
 def _load_bundle(path: Path) -> ClaimgateBundle:
@@ -81,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise ConfigurationError(f"export-jsonld path must be a file, got directory: {out_path}")
             record = CampaignProvenanceRecord.from_bundle(
                 bundle,
-                run_id=args.bundle.stem.strip() or "campaign-run",
+                run_id=_sanitize_run_id(args.bundle.stem),
                 report=report,
             )
             if out_path.name == ROCRATE_METADATA_FILENAME:

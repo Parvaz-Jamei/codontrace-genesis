@@ -102,3 +102,35 @@ def test_cli_export_jsonld_fails_closed_on_empty_seeds_and_directory(tmp_path: P
     target_dir.mkdir()
     assert main(["audit", str(bundle_path), "--export-jsonld", str(target_dir)]) == 2
     assert "directory" in capsys.readouterr().err
+
+
+def test_cli_export_jsonld_sanitizes_unsafe_run_id_fragments(tmp_path: Path, capsys) -> None:
+    from codontrace.claimgate.__main__ import _sanitize_run_id
+
+    # Clean stems stay bit-identical.
+    assert _sanitize_run_id("claimgate_bundle") == "claimgate_bundle"
+    assert _sanitize_run_id("live_01") == "live_01"
+    assert _sanitize_run_id("a\x00b\nc") == "a-b-c"
+    assert _sanitize_run_id("###   %%") == "campaign-run"
+
+    bundle = bundle_from_hard_experiment_01(HE01_V7)
+    unsafe_bundle = tmp_path / "my bundle #1%20test.json"
+    unsafe_bundle.write_text(json.dumps(bundle.to_dict()), encoding="utf-8")
+    out_path = tmp_path / "unsafe_export.jsonld"
+    assert main(["audit", str(unsafe_bundle), "--export-jsonld", str(out_path)]) == 0
+    _ = capsys.readouterr()
+    exported = json.loads(out_path.read_text(encoding="utf-8"))
+    validate_rocrate_metadata(exported)
+    by_id = {node["@id"]: node for node in exported["@graph"]}
+    assert by_id["./"]["prov:wasGeneratedBy"] == {"@id": "#my-bundle-1-20test"}
+    assert "#my-bundle-1-20test" in by_id
+
+    empty_slug_bundle = tmp_path / "### %%.json"
+    empty_slug_bundle.write_text(json.dumps(bundle.to_dict()), encoding="utf-8")
+    fallback_out = tmp_path / "fallback_export.jsonld"
+    assert main(["audit", str(empty_slug_bundle), "--export-jsonld", str(fallback_out)]) == 0
+    _ = capsys.readouterr()
+    fallback_exported = json.loads(fallback_out.read_text(encoding="utf-8"))
+    validate_rocrate_metadata(fallback_exported)
+    fallback_by_id = {node["@id"]: node for node in fallback_exported["@graph"]}
+    assert fallback_by_id["./"]["prov:wasGeneratedBy"] == {"@id": "#campaign-run"}

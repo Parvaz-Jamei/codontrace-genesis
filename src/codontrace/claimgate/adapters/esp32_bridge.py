@@ -22,6 +22,7 @@ from codontrace.swarm.devices.esp32 import Esp32LineTransport as Esp32LineTransp
 from codontrace.swarm.devices.esp32 import Esp32MoveAckModel as Esp32MoveAckModel
 from codontrace.swarm.devices.esp32 import Esp32SensorPayloadModel as Esp32SensorPayloadModel
 from codontrace.swarm.devices.esp32 import LoopbackEsp32Transport as LoopbackEsp32Transport
+from codontrace.swarm.devices.esp32 import McuProvenance as McuProvenance
 from codontrace.swarm.devices.esp32 import MoveCommand as MoveCommand
 from codontrace.swarm.devices.esp32 import MqttEsp32Transport as MqttEsp32Transport
 from codontrace.swarm.devices.esp32 import SensorReading as SensorReading
@@ -29,6 +30,7 @@ from codontrace.swarm.devices.esp32 import SerialEsp32Transport as SerialEsp32Tr
 from codontrace.swarm.devices.esp32 import SimEsp32Bridge as SimEsp32Bridge
 from codontrace.swarm.devices.esp32 import TransportEsp32Bridge as TransportEsp32Bridge
 from codontrace.swarm.devices.esp32 import execute_sense as execute_sense
+from codontrace.swarm.devices.esp32 import parse_mcu_provenance as parse_mcu_provenance
 from codontrace.swarm.devices.esp32 import parse_sensor_payload as parse_sensor_payload
 
 __all__ = [
@@ -37,6 +39,7 @@ __all__ = [
     "Esp32MoveAckModel",
     "Esp32SensorPayloadModel",
     "LoopbackEsp32Transport",
+    "McuProvenance",
     "MqttEsp32Transport",
     "MoveCommand",
     "SensorReading",
@@ -46,6 +49,7 @@ __all__ = [
     "TransportEsp32Bridge",
     "compute_str_disparity",
     "execute_sense",
+    "parse_mcu_provenance",
     "parse_sensor_payload",
     "str_stop_criterion_met",
 ]

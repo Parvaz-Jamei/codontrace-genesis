@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
@@ -528,6 +529,151 @@ def execute_sense(
 
 
 # ---------------------------------------------------------------------------
+# Generic MCU / HIL provenance validation record (domain-agnostic)
+# ---------------------------------------------------------------------------
+
+_FIRMWARE_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_MCU_PROVENANCE_FIELDS = frozenset(
+    {
+        "mcu_arch",
+        "board_id",
+        "flash_bytes",
+        "psram_bytes",
+        "firmware_sha256",
+        "reset_reason",
+        "cpu_mhz",
+        "transport_mode",
+        "loopback_mode",
+        "capture_metric_name",
+        "capture_error",
+        "median_latency_us",
+        "p99_latency_us",
+    }
+)
+
+
+def _require_nonempty_str(name: str, value: object) -> str:
+    if not isinstance(value, str):
+        raise ConfigurationError(f"McuProvenance.{name} must be a non-empty string.")
+    text = value.strip()
+    if not text:
+        raise ConfigurationError(f"McuProvenance.{name} must be a non-empty string.")
+    return text
+
+
+def _require_int(name: str, value: object, *, minimum: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ConfigurationError(f"McuProvenance.{name} must be an integer >= {minimum}.")
+    if value < minimum:
+        raise ConfigurationError(f"McuProvenance.{name} must be >= {minimum}.")
+    return value
+
+
+def _require_finite_float(name: str, value: object, *, positive: bool = False) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ConfigurationError(f"McuProvenance.{name} must be numeric.")
+    num = float(value)
+    if not math.isfinite(num):
+        raise ConfigurationError(f"McuProvenance.{name} must be finite.")
+    if positive and num <= 0.0:
+        raise ConfigurationError(f"McuProvenance.{name} must be > 0.")
+    if not positive and num < 0.0:
+        raise ConfigurationError(f"McuProvenance.{name} must be >= 0.")
+    return num
+
+
+@dataclass(frozen=True, slots=True)
+class McuProvenance:
+    """Domain-agnostic microcontroller / hardware-in-the-loop provenance record."""
+
+    mcu_arch: str
+    board_id: str
+    flash_bytes: int
+    psram_bytes: int
+    firmware_sha256: str
+    reset_reason: str
+    cpu_mhz: float
+    transport_mode: str
+    loopback_mode: bool
+    capture_metric_name: str
+    capture_error: float
+    median_latency_us: float
+    p99_latency_us: float
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "mcu_arch", _require_nonempty_str("mcu_arch", self.mcu_arch))
+        object.__setattr__(self, "board_id", _require_nonempty_str("board_id", self.board_id))
+        object.__setattr__(self, "flash_bytes", _require_int("flash_bytes", self.flash_bytes, minimum=1))
+        object.__setattr__(self, "psram_bytes", _require_int("psram_bytes", self.psram_bytes, minimum=0))
+        fw_hex = _require_nonempty_str("firmware_sha256", self.firmware_sha256).lower()
+        if _FIRMWARE_SHA256_RE.fullmatch(fw_hex) is None:
+            raise ConfigurationError("McuProvenance.firmware_sha256 must be a 64-character hex SHA-256 digest.")
+        object.__setattr__(self, "firmware_sha256", fw_hex)
+        object.__setattr__(self, "reset_reason", _require_nonempty_str("reset_reason", self.reset_reason))
+        object.__setattr__(self, "cpu_mhz", _require_finite_float("cpu_mhz", self.cpu_mhz, positive=True))
+        object.__setattr__(self, "transport_mode", _require_nonempty_str("transport_mode", self.transport_mode))
+        if type(self.loopback_mode) is not bool:
+            raise ConfigurationError("McuProvenance.loopback_mode must be a boolean.")
+        object.__setattr__(
+            self,
+            "capture_metric_name",
+            _require_nonempty_str("capture_metric_name", self.capture_metric_name),
+        )
+        object.__setattr__(self, "capture_error", _require_finite_float("capture_error", self.capture_error))
+        median = _require_finite_float("median_latency_us", self.median_latency_us)
+        p99 = _require_finite_float("p99_latency_us", self.p99_latency_us)
+        if p99 < median:
+            raise ConfigurationError("McuProvenance.p99_latency_us must be >= median_latency_us.")
+        object.__setattr__(self, "median_latency_us", median)
+        object.__setattr__(self, "p99_latency_us", p99)
+
+    def to_dict(self) -> dict[str, JsonValue]:
+        return {
+            "mcu_arch": self.mcu_arch,
+            "board_id": self.board_id,
+            "flash_bytes": self.flash_bytes,
+            "psram_bytes": self.psram_bytes,
+            "firmware_sha256": self.firmware_sha256,
+            "reset_reason": self.reset_reason,
+            "cpu_mhz": self.cpu_mhz,
+            "transport_mode": self.transport_mode,
+            "loopback_mode": self.loopback_mode,
+            "capture_metric_name": self.capture_metric_name,
+            "capture_error": self.capture_error,
+            "median_latency_us": self.median_latency_us,
+            "p99_latency_us": self.p99_latency_us,
+        }
+
+
+def parse_mcu_provenance(raw: Mapping[str, object]) -> McuProvenance:
+    """Validate an untrusted mapping into a frozen ``McuProvenance`` record."""
+    if not isinstance(raw, Mapping):
+        raise ConfigurationError("McuProvenance payload must be a mapping.")
+    keys = {str(k) for k in raw}
+    missing = sorted(_MCU_PROVENANCE_FIELDS - keys)
+    if missing:
+        raise ConfigurationError(f"McuProvenance missing required field(s): {', '.join(missing)}.")
+    extra = sorted(keys - _MCU_PROVENANCE_FIELDS)
+    if extra:
+        raise ConfigurationError(f"McuProvenance contains unknown field(s): {', '.join(extra)}.")
+    return McuProvenance(
+        mcu_arch=raw["mcu_arch"],  # type: ignore[arg-type]
+        board_id=raw["board_id"],  # type: ignore[arg-type]
+        flash_bytes=raw["flash_bytes"],  # type: ignore[arg-type]
+        psram_bytes=raw["psram_bytes"],  # type: ignore[arg-type]
+        firmware_sha256=raw["firmware_sha256"],  # type: ignore[arg-type]
+        reset_reason=raw["reset_reason"],  # type: ignore[arg-type]
+        cpu_mhz=raw["cpu_mhz"],  # type: ignore[arg-type]
+        transport_mode=raw["transport_mode"],  # type: ignore[arg-type]
+        loopback_mode=raw["loopback_mode"],  # type: ignore[arg-type]
+        capture_metric_name=raw["capture_metric_name"],  # type: ignore[arg-type]
+        capture_error=raw["capture_error"],  # type: ignore[arg-type]
+        median_latency_us=raw["median_latency_us"],  # type: ignore[arg-type]
+        p99_latency_us=raw["p99_latency_us"],  # type: ignore[arg-type]
+    )
+
+
+# ---------------------------------------------------------------------------
 # STR-disparity helper (sim vs reported physical metrics)
 # ---------------------------------------------------------------------------
 
@@ -538,6 +684,7 @@ __all__ = [
     "Esp32MoveAckModel",
     "Esp32SensorPayloadModel",
     "LoopbackEsp32Transport",
+    "McuProvenance",
     "MqttEsp32Transport",
     "MoveCommand",
     "SensorReading",
@@ -545,5 +692,6 @@ __all__ = [
     "SimEsp32Bridge",
     "TransportEsp32Bridge",
     "execute_sense",
+    "parse_mcu_provenance",
     "parse_sensor_payload",
 ]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -32,6 +33,12 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     audit = sub.add_parser("audit", help="audit a claimgate_bundle_v1 JSON file")
     audit.add_argument("bundle", type=Path, help="path to bundle.json")
+    audit.add_argument(
+        "--export-jsonld",
+        type=Path,
+        default=None,
+        help="optional path to write RO-Crate 1.1 / W3C PROV-DM JSON-LD metadata",
+    )
     verify = sub.add_parser("verify-he", help="replay paired HE01 lock or HE02 statistics from a campaign")
     verify.add_argument("campaign", type=Path)
     verify.add_argument("--exact-sensitivity", action="store_true", help="secondary exact sign flips up to 32 pairs")
@@ -58,7 +65,39 @@ def main(argv: list[str] | None = None) -> int:
                 output["sensitivity"] = exact_sensitivity(bundle)
             sys.stdout.write(json.dumps(output, sort_keys=True, indent=2, allow_nan=False) + "\n")
             return 0 if replay["status"] == "consistent" else 1
-        report = audit_bundle(_load_bundle(args.bundle))
+        bundle = _load_bundle(args.bundle)
+        report = audit_bundle(bundle)
+        if args.export_jsonld is not None:
+            from codontrace.provenance.rocrate import (
+                ROCRATE_METADATA_FILENAME,
+                CampaignProvenanceRecord,
+                build_rocrate_metadata,
+                validate_rocrate_metadata,
+                write_rocrate_metadata,
+            )
+
+            out_path: Path = args.export_jsonld
+            if out_path.exists() and out_path.is_dir():
+                raise ConfigurationError(f"export-jsonld path must be a file, got directory: {out_path}")
+            record = CampaignProvenanceRecord.from_bundle(
+                bundle,
+                run_id=args.bundle.stem.strip() or "campaign-run",
+                report=report,
+            )
+            if out_path.name == ROCRATE_METADATA_FILENAME:
+                write_rocrate_metadata(out_path.parent, record)
+            else:
+                payload = build_rocrate_metadata(record)
+                validate_rocrate_metadata(payload)
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = out_path.parent / f".{out_path.name}.tmp.{os.getpid()}"
+                try:
+                    serialized = json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True) + "\n"
+                    tmp.write_text(serialized, encoding="utf-8")
+                    os.replace(tmp, out_path)
+                except OSError:
+                    tmp.unlink(missing_ok=True)
+                    raise
     except (OSError, ValueError, KeyError, TypeError, ArithmeticError) as exc:
         sys.stderr.write(f"claimgate-audit-error: {exc}\n")
         return 2

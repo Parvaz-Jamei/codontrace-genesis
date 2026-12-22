@@ -9,10 +9,23 @@ from typing import cast
 from codontrace._types import JsonValue
 from codontrace.claimgate.domain import (
     BIOMEDICAL,
+    DEVICE_SOFTWARE_KINDS,
     FDA_2023_EVIDENCE_CATEGORIES,
+    IEC_62304_CLASSES,
+    IMDRF_N12_CATEGORIES,
     bundle_from_declared_scores,
 )
-from codontrace.claimgate.schema import ClaimgateBundle
+from codontrace.claimgate.schema import (
+    ARM_ROLES,
+    ClaimgateArm,
+    ClaimgateArtifact,
+    ClaimgateBundle,
+    ClaimgateComparison,
+    ClaimgateOutcome,
+    ClaimgateReplay,
+    ClaimgateSoftware,
+    parse_claimgate_bundle,
+)
 from codontrace.errors import ConfigurationError
 
 BLOCKED_BIOMEDICAL_CLAIMS = BIOMEDICAL.blocked_claims
@@ -147,6 +160,260 @@ def bundle_from_device_model_cou(
         fda_2023_evidence=fda_2023_evidence,
         physics_based=physics_based,
     )
+
+
+def bundle_from_hil_study(
+    *,
+    question_of_interest: str,
+    context_of_use: str,
+    model_influence: int,
+    decision_consequence: int,
+    mcu_provenance: object,
+    seeds: Sequence[int],
+    arm_outcomes: Mapping[str, Sequence[float]],
+    arm_roles: Mapping[str, str],
+    metric: str,
+    treatment_arm: str,
+    baseline_arm: str,
+    comparison: Mapping[str, object] | None = None,
+    negative_controls: Sequence[Mapping[str, object]] | Mapping[str, Mapping[str, object]] | None = None,
+    limitations: Sequence[str] = (),
+    replay_verified: bool = False,
+    replay_digests: Sequence[str] = (),
+    artifacts: Sequence[Mapping[str, str]] = (),
+    preregistration_digest: str | None = None,
+    doi: str | None = None,
+    software_name: str = "external-hil-study",
+    software_version: str = "unspecified",
+    software_commit: str = "",
+    claimed: str = "runtime_observation",
+    device_software_kind: str = "simd_declared",
+    iec_62304_class: str = "undeclared",
+    imdrf_n12_category: str = "undeclared",
+    fda_2023_evidence: Sequence[int] = (),
+    physics_based: bool = True,
+    decision_rule_passed: bool | None = None,
+) -> ClaimgateBundle:
+    """Wrap a general biomedical PCLC hardware-in-the-loop study into a ClaimGate bundle.
+
+    This helper is strictly a domain adapter over externally supplied paired arm
+    outcomes and generic ``McuProvenance`` metadata; it embeds no physiological
+    model equations and never raises the ClaimGate ladder on its own.
+    """
+
+    from codontrace.genesis.canonical import canonical_digest, canonical_payload, require_finite_float
+    from codontrace.swarm.devices.esp32 import McuProvenance, parse_mcu_provenance
+
+    claim = claimed.strip().lower()
+    if claim in BIOMEDICAL.blocked_claims:
+        raise ConfigurationError(f"{claimed!r} is blocked on the biomedical profile.")
+    qoi = question_of_interest.strip()
+    cou = context_of_use.strip()
+    metric_name = metric.strip()
+    if not qoi or not cou or not metric_name:
+        raise ConfigurationError("question_of_interest, context_of_use, and metric are required.")
+    influence = _risk_int(model_influence, "model_influence")
+    consequence = _risk_int(decision_consequence, "decision_consequence")
+    kind = device_software_kind.strip().lower()
+    if kind not in DEVICE_SOFTWARE_KINDS:
+        raise ConfigurationError(
+            "device_software_kind must be none, analog_table, simd_declared, or samd_declared."
+        )
+    iec = iec_62304_class.strip()
+    if iec not in IEC_62304_CLASSES:
+        raise ConfigurationError("iec_62304_class must be undeclared, A, B, or C.")
+    imdrf = imdrf_n12_category.strip()
+    if imdrf not in IMDRF_N12_CATEGORIES:
+        raise ConfigurationError("imdrf_n12_category must be undeclared or I–IV.")
+    if isinstance(fda_2023_evidence, (str, bytes)) or not isinstance(fda_2023_evidence, Sequence):
+        raise ConfigurationError("fda_2023_evidence must be a sequence of integers 1–8.")
+    evidence: list[int] = []
+    for item in fda_2023_evidence:
+        if isinstance(item, bool) or not isinstance(item, int) or item not in FDA_2023_EVIDENCE_CATEGORIES:
+            raise ConfigurationError("fda_2023_evidence items must be integers 1–8.")
+        evidence.append(item)
+
+    if isinstance(mcu_provenance, McuProvenance):
+        parsed_mcu = parse_mcu_provenance(mcu_provenance.to_dict())
+    elif isinstance(mcu_provenance, Mapping):
+        parsed_mcu = parse_mcu_provenance(mcu_provenance)
+    else:
+        raise ConfigurationError("mcu_provenance must be an McuProvenance record or mapping.")
+
+    if isinstance(seeds, (str, bytes)) or not isinstance(seeds, Sequence) or not seeds:
+        raise ConfigurationError("seeds must be a non-empty sequence of unique integers.")
+    seed_tuple: list[int] = []
+    for idx, seed in enumerate(seeds):
+        if isinstance(seed, bool) or not isinstance(seed, int):
+            raise ConfigurationError(f"seeds[{idx}] must be an integer.")
+        seed_tuple.append(seed)
+    if len(set(seed_tuple)) != len(seed_tuple):
+        raise ConfigurationError("seeds must be unique.")
+
+    if not isinstance(arm_outcomes, Mapping) or not arm_outcomes:
+        raise ConfigurationError("arm_outcomes must be a non-empty mapping.")
+    if not isinstance(arm_roles, Mapping) or set(arm_roles.keys()) != set(arm_outcomes.keys()):
+        raise ConfigurationError("arm_roles must define a role for every arm in arm_outcomes.")
+    if treatment_arm not in arm_outcomes or baseline_arm not in arm_outcomes or treatment_arm == baseline_arm:
+        raise ConfigurationError("treatment_arm and baseline_arm must be distinct keys in arm_outcomes.")
+    if arm_roles[treatment_arm] != "treatment":
+        raise ConfigurationError(f"treatment_arm {treatment_arm!r} must have role 'treatment'.")
+
+    arms: list[ClaimgateArm] = []
+    values_by_arm: dict[str, tuple[float, ...]] = {}
+    for arm_name in sorted(arm_outcomes):
+        role = arm_roles[arm_name]
+        if role not in ARM_ROLES:
+            raise ConfigurationError(f"arm_roles[{arm_name!r}] must be one of {sorted(ARM_ROLES)}.")
+        raw_series = arm_outcomes[arm_name]
+        if isinstance(raw_series, (str, bytes)) or not isinstance(raw_series, Sequence):
+            raise ConfigurationError(f"arm_outcomes[{arm_name!r}] must be a sequence of finite numbers.")
+        if len(raw_series) != len(seed_tuple):
+            raise ConfigurationError(
+                f"arm_outcomes[{arm_name!r}] length ({len(raw_series)}) must match seeds ({len(seed_tuple)})."
+            )
+        series = tuple(require_finite_float(f"arm_outcomes[{arm_name!r}]", val) for val in raw_series)
+        arms.append(ClaimgateArm(name=arm_name, role=role, n=len(series)))
+        values_by_arm[arm_name] = series
+
+    if comparison is None:
+        comp = ClaimgateComparison(
+            a=treatment_arm,
+            b=baseline_arm,
+            effect_size=None,
+            ci_low=None,
+            ci_high=None,
+            p=None,
+            test="",
+            correction="",
+        )
+    else:
+        if not isinstance(comparison, Mapping):
+            raise ConfigurationError("comparison must be a mapping or None.")
+        comp = ClaimgateComparison(
+            a=treatment_arm,
+            b=baseline_arm,
+            effect_size=(
+                None
+                if comparison.get("effect_size") is None
+                else require_finite_float("comparison.effect_size", comparison["effect_size"])
+            ),
+            ci_low=(
+                None
+                if comparison.get("ci_low") is None
+                else require_finite_float("comparison.ci_low", comparison["ci_low"])
+            ),
+            ci_high=(
+                None
+                if comparison.get("ci_high") is None
+                else require_finite_float("comparison.ci_high", comparison["ci_high"])
+            ),
+            p=(
+                None
+                if comparison.get("p") is None
+                else require_finite_float("comparison.p", comparison["p"], probability=True)
+            ),
+            test=str(comparison.get("test", "")).strip(),
+            correction=str(comparison.get("correction", "")).strip(),
+        )
+
+    if type(replay_verified) is not bool:
+        raise ConfigurationError("replay_verified must be a boolean.")
+    if isinstance(replay_digests, (str, bytes)) or not isinstance(replay_digests, Sequence):
+        raise ConfigurationError("replay_digests must be a sequence of digest strings.")
+    if isinstance(artifacts, (str, bytes)) or not isinstance(artifacts, Sequence):
+        raise ConfigurationError("artifacts must be a sequence of path/sha256 mappings.")
+    artifact_items: list[ClaimgateArtifact] = []
+    for idx, entry in enumerate(artifacts):
+        if not isinstance(entry, Mapping):
+            raise ConfigurationError(f"artifacts[{idx}] must be a mapping.")
+        path_val = entry.get("path")
+        sha_val = entry.get("sha256")
+        if not isinstance(path_val, str) or not isinstance(sha_val, str):
+            raise ConfigurationError(f"artifacts[{idx}] requires string path and sha256.")
+        artifact_items.append(ClaimgateArtifact(path=path_val, sha256=sha_val))
+
+    if negative_controls is not None:
+        if isinstance(negative_controls, Mapping):
+            if not negative_controls:
+                raise ConfigurationError("negative_controls mapping must not be empty.")
+        elif isinstance(negative_controls, Sequence) and not isinstance(negative_controls, (str, bytes)):
+            if not negative_controls:
+                raise ConfigurationError("negative_controls list must not be empty.")
+        else:
+            raise ConfigurationError("negative_controls must be a non-empty list or mapping.")
+
+    if decision_rule_passed is not None and type(decision_rule_passed) is not bool:
+        raise ConfigurationError("decision_rule_passed must be a boolean or None.")
+    if doi is not None and (not isinstance(doi, str) or not doi.strip()):
+        raise ConfigurationError("doi must be a non-empty string or None.")
+    if isinstance(limitations, (str, bytes)) or not isinstance(limitations, Sequence):
+        raise ConfigurationError("limitations must be a sequence of non-empty strings.")
+
+    merged_limitations: list[str] = [
+        *BIOMEDICAL.limitations,
+        f"Requested claim stays {claim!r}.",
+        "HIL provenance is recorded as metadata and does not raise the claim ladder or certify a device.",
+    ]
+    if parsed_mcu.loopback_mode:
+        merged_limitations.append("MCU provenance reflects loopback mode, not a physical bench run.")
+    if kind in {"simd_declared", "samd_declared"}:
+        merged_limitations.append("Device-software kind is a user-declared analog, not a regulatory class.")
+    if evidence and not physics_based:
+        merged_limitations.append(
+            "Declared FDA 2023 evidence categories do not bring standalone ML into guidance scope."
+        )
+    for idx, note in enumerate(limitations):
+        if not isinstance(note, str) or not note.strip():
+            raise ConfigurationError(f"limitations[{idx}] must be a non-empty string.")
+        cleaned = note.strip()
+        if cleaned not in merged_limitations:
+            merged_limitations.append(cleaned)
+
+    extra: dict[str, object] = {
+        "domain": BIOMEDICAL.name,
+        "study_kind": "hil_pclc",
+        "question_of_interest": qoi,
+        "context_of_use": cou,
+        "model_influence": influence,
+        "decision_consequence": consequence,
+        "model_risk": max(influence, consequence),
+        "requested_claim": claim,
+        "device_software_kind": kind,
+        "iec_62304_class": iec,
+        "imdrf_n12_category": imdrf,
+        "fda_2023_evidence": evidence,
+        "fda_2023_evidence_names": [FDA_2023_EVIDENCE_CATEGORIES[item] for item in evidence],
+        "physics_based": bool(physics_based),
+        "fda_2023_scope": "physics_mechanistic" if physics_based else "out_of_scope_standalone_ml",
+        "mcu_provenance": parsed_mcu.to_dict(),
+        **dict(BIOMEDICAL.extra_defaults),
+    }
+    if negative_controls is not None:
+        extra["negative_controls"] = negative_controls
+    if decision_rule_passed is not None:
+        extra["decision_rule_passed"] = decision_rule_passed
+
+    canonical_extra = canonical_payload(extra)
+    bundle = ClaimgateBundle(
+        software=ClaimgateSoftware(
+            name=software_name,
+            version=software_version,
+            commit=software_commit,
+        ),
+        seeds=tuple(seed_tuple),
+        config_digest=canonical_digest(canonical_extra),
+        arms=tuple(arms),
+        outcomes=(ClaimgateOutcome(metric=metric_name, values_by_arm=values_by_arm),),
+        comparisons=(comp,),
+        replay=ClaimgateReplay(verified=replay_verified, digests=tuple(replay_digests)),
+        artifacts=tuple(artifact_items),
+        limitations=tuple(merged_limitations),
+        preregistration_digest=preregistration_digest,
+        doi=doi.strip() if doi is not None else None,
+        extra=cast(Mapping[str, JsonValue], canonical_extra),
+    )
+    return parse_claimgate_bundle(bundle)
 
 
 def _label(raw: object, allowed: frozenset[str], field: str) -> str:

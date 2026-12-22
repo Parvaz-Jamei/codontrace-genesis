@@ -503,3 +503,107 @@ def test_committed_risk_bar_matches_the_live_audit() -> None:
         assert digest[:8] in baic
         assert "risk_bar.json" in baic
         assert "جدول FDA نیست" in baic
+
+
+def test_bundle_from_hil_study_attaches_mcu_provenance_and_feeds_auditors() -> None:
+    from codontrace.claimgate.adapters.biomedical import bundle_from_hil_study
+    from codontrace.swarm.devices.esp32 import McuProvenance
+
+    mcu = McuProvenance(
+        mcu_arch="xtensa-lx7",
+        board_id="esp32s3-devkitc-1",
+        flash_bytes=16_777_216,
+        psram_bytes=8_388_608,
+        firmware_sha256="b" * 64,
+        reset_reason="power_on",
+        cpu_mhz=240.0,
+        transport_mode="loopback",
+        loopback_mode=True,
+        capture_metric_name="tracking_rmse",
+        capture_error=0.02,
+        median_latency_us=35.0,
+        p99_latency_us=92.0,
+    )
+    seeds = tuple(range(1, 5))
+    bundle = bundle_from_hil_study(
+        question_of_interest="Does closed-loop controller A reduce tracking error versus baseline B?",
+        context_of_use="Generic PCLC HIL bench analog; no clinical claim.",
+        model_influence=2,
+        decision_consequence=3,
+        mcu_provenance=mcu,
+        seeds=seeds,
+        arm_outcomes={
+            "controller_a": (0.18, 0.17, 0.19, 0.16),
+            "baseline_b": (0.31, 0.30, 0.33, 0.29),
+            "sham_null": (0.30, 0.31, 0.29, 0.32),
+        },
+        arm_roles={
+            "controller_a": "treatment",
+            "baseline_b": "channel_off",
+            "sham_null": "negative_control",
+        },
+        metric="tracking_rmse",
+        treatment_arm="controller_a",
+        baseline_arm="baseline_b",
+        comparison={
+            "effect_size": -0.1325,
+            "ci_low": -0.16,
+            "ci_high": -0.10,
+            "p": 0.002,
+            "test": "paired_t",
+            "correction": "holm",
+        },
+        negative_controls=[{"arm": "sham_null", "status": "null", "p": 0.62}],
+        limitations=("Loopback bench only.",),
+        doi="10.5072/zenodo.999999",
+        device_software_kind="simd_declared",
+        iec_62304_class="B",
+        imdrf_n12_category="II",
+        fda_2023_evidence=(1, 3, 8),
+        physics_based=True,
+    )
+    assert bundle.doi == "10.5072/zenodo.999999"
+    assert bundle.replay.verified is False
+    extra = bundle.extra or {}
+    assert extra["domain"] == "biomedical"
+    assert extra["study_kind"] == "hil_pclc"
+    assert extra["mcu_provenance"] == mcu.to_dict()
+    assert extra["negative_controls"] == [{"arm": "sham_null", "status": "null", "p": 0.62}]
+    assert any("loopback mode" in note.lower() for note in bundle.limitations)
+    assert "Loopback bench only." in bundle.limitations
+
+    report = audit_bundle(bundle)
+    assert report.achieved_level <= 2
+
+    study = audit_biomedical_study(
+        {
+            "question_of_interest": "Does controller A reduce error?",
+            "context_of_use": "HIL loopback only.",
+            "model_influence": 2,
+            "decision_consequence": 3,
+            "phenomena": ({"name": "actuator_latency", "importance": "high", "arm": "controller_a"},),
+        },
+        experiment=bundle,
+    )
+    assert study.claim_level == report.achieved_level
+    assert "actuator_latency" in study.not_closed
+    assert study.risk_bar is not None and study.risk_bar.met is False
+
+    with pytest.raises(ConfigurationError, match="blocked"):
+        bundle_from_hil_study(
+            question_of_interest="q",
+            context_of_use="c",
+            model_influence=1,
+            decision_consequence=1,
+            mcu_provenance=mcu,
+            seeds=seeds,
+            arm_outcomes={
+                "controller_a": (0.1, 0.2, 0.3, 0.4),
+                "baseline_b": (0.2, 0.3, 0.4, 0.5),
+            },
+            arm_roles={"controller_a": "treatment", "baseline_b": "negative_control"},
+            metric="tracking_rmse",
+            treatment_arm="controller_a",
+            baseline_arm="baseline_b",
+            claimed="fda_cleared",
+        )

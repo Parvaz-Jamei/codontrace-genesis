@@ -636,10 +636,14 @@ def test_valid_verdict_stapled_onto_an_unrelated_bundle_is_refused() -> None:
     stapled = json.loads(FIXTURE.read_text(encoding="utf-8"))
     stapled.update({"red_queen_proved": True, "jr5_evidence": good["jr5_evidence"], "jr5_verdict": good["jr5_verdict"]})
     assert audit_bundle(stapled).achieved_level < _baseline_level()
-    for key, value in (("preregistration_digest", "0" * 64), ("seeds", [1, 2, 3]), ("artifacts", stapled["artifacts"])):
+    for key, value in (("preregistration_digest", "f" * 64), ("seeds", [1, 2, 3]), ("artifacts", stapled["artifacts"])):
         bad = deepcopy(good)
         bad[key] = value
         assert audit_bundle(bad).achieved_level < _baseline_level()
+    zero_prereg = deepcopy(good)
+    zero_prereg["preregistration_digest"] = "0" * 64
+    with pytest.raises(ConfigurationError, match="preregistration_digest"):
+        audit_bundle(zero_prereg)
 
 
 def test_host_parasite_profile_gate_still_refuses() -> None:

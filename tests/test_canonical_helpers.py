@@ -46,3 +46,39 @@ def test_non_finite_still_raises_value_error():
     for helper in (run_refs._sha256_json, qd_parametric._digest):
         with pytest.raises(ValueError):
             helper({'x': float('nan')})
+
+
+def test_is_real_evidence_digest_rejects_all_zero_and_trailing_newline():
+    import pytest
+
+    from codontrace.errors import ConfigurationError
+    from codontrace.genesis.canonical import is_real_evidence_digest, require_real_evidence_digest
+
+    valid_cases = [
+        "a" * 64,
+        "A" * 64,
+        "0" * 63 + "1",
+        "replay:" + "a" * 64,
+        "sha256:" + "0" * 31 + "f",
+    ]
+    for digest in valid_cases:
+        assert is_real_evidence_digest(digest) is True
+        assert require_real_evidence_digest("digest", digest) == digest
+
+    invalid_cases = [
+        "0" * 64,
+        "replay:" + "0" * 64,
+        "sha256:" + "0" * 64,
+        "custom-v1:" + "0" * 32,
+        "a" * 64 + "\n",
+        "\n" + "a" * 64,
+        " " + "a" * 64,
+        "replay:" + "a" * 64 + "\n",
+        "not_run:" + "a" * 64,
+        "placeholder",
+        "",
+    ]
+    for bad in invalid_cases:
+        assert is_real_evidence_digest(bad) is False, f"unexpectedly accepted {bad!r}"
+        with pytest.raises(ConfigurationError):
+            require_real_evidence_digest("digest", bad)

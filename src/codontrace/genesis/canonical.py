@@ -29,8 +29,8 @@ _PLACEHOLDER_DIGEST_VALUES = {
     "fixed_default",
     "sha256:placeholder",
 }
-_REAL_HEX_DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
-_VERSIONED_DIGEST_RE = re.compile(r"^[a-z][a-z0-9_\-]*:[0-9a-f]{32,}$")
+_REAL_HEX_DIGEST_RE = re.compile(r"\A[0-9a-f]{64}\Z")
+_VERSIONED_DIGEST_RE = re.compile(r"\A[a-z][a-z0-9_\-]*:([0-9a-f]{32,})\Z")
 
 
 PHASE3_STATUS_VALUES = {
@@ -61,22 +61,28 @@ def is_real_evidence_digest(value: object) -> bool:
     """Return True only for deterministic, non-placeholder evidence digests.
 
     This deliberately rejects ``fake``, ``placeholder``, ``default``,
-    ``not_run:*`` and ``disabled:*`` strings so final scientific claim objects
-    cannot look measured while pointing at absent evidence.  Plain SHA-256 hex
-    digests and versioned digests such as ``replay:<hex>`` are accepted.
+    ``not_run:*``, ``disabled:*``, and all-zero hex digests (plain or
+    versioned such as ``replay:<zeros>``) so final scientific claim objects
+    cannot look measured while pointing at absent evidence.  Plain non-zero
+    SHA-256 hex digests and versioned digests such as ``replay:<hex>`` are
+    accepted without surrounding whitespace or newlines.
     """
 
     if not isinstance(value, str):
         return False
-    text = value.strip()
-    lowered = text.lower()
+    if value != value.strip():
+        return False
+    lowered = value.lower()
     if lowered in _PLACEHOLDER_DIGEST_VALUES:
         return False
     if lowered.startswith(("not_run:", "disabled:", "fake:", "placeholder:", "default:")):
         return False
     if _REAL_HEX_DIGEST_RE.fullmatch(lowered):
-        return True
-    return bool(_VERSIONED_DIGEST_RE.fullmatch(lowered))
+        return set(lowered) != {"0"}
+    match = _VERSIONED_DIGEST_RE.fullmatch(lowered)
+    if match is not None:
+        return set(match.group(1)) != {"0"}
+    return False
 
 
 def require_real_evidence_digest(name: str, value: object) -> str:

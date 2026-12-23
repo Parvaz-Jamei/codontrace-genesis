@@ -475,8 +475,12 @@ _CLAIM_LADDER_LEVELS: tuple[str, ...] = (
     "claim_ready_research_alpha",
 )
 
-# Public 0–5 names are CLAIMS.md §5. This map is correspondence only
-# (docs/CLAIM_LADDER_MAP.md). It does not unlock claims or skip rungs.
+# Public 0–5 names are CLAIMS.md §5. This table is label-only correspondence
+# (NOT the monotone ceiling cap in `codontrace.claimgate.auditor.CLAIM_CEILING_TO_PUBLIC_LEVEL`).
+# See `docs/CLAIM_LADDER_MAP.md`. Here `intervention_supported` maps to 3
+# (mechanism support by label alone), whereas the auditor ceiling cap maps it
+# to 4 so bundles with n >= 16 and a valid CI are not downgraded. It does not
+# unlock claims or skip rungs.
 PUBLIC_CLAIM_LEVEL_NAMES: tuple[str, ...] = (
     "software_capability",
     "runtime_observation",

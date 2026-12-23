@@ -179,7 +179,29 @@ def pack_placeholder_digest() -> ClaimgateBundle:
 
 
 def pack_three_seeds() -> ClaimgateBundle:
-    return _base(n=3, extra={"pack_id": "three_seeds"})
+    # Exact two-sided paired t-test on the 3 rows:
+    # treat=(40.0, 40.25, 40.5), abl=(28.0, 28.05, 28.1), deltas=(12.0, 12.2, 12.4),
+    # mean=12.2, sd=0.2, dz=61.0, t=105.65509926170188 (df=2),
+    # p = 1 - |t|/sqrt(t^2 + 2) = 8.956961816519726e-5,
+    # 95% t-CI = 12.2 +/- t_{0.975,2} * (0.2/sqrt(3)) = [11.7031725, 12.6968275].
+    # Replaces the inherited n=16 sign_flip p=4.99975e-5, which falls below the
+    # exact two-sided sign-flip floor 2/2^3 = 0.25.
+    return _base(
+        n=3,
+        comparisons=(
+            ClaimgateComparison(
+                a="gated_on",
+                b="channel_off",
+                effect_size=61.0,
+                ci_low=11.703172457649934,
+                ci_high=12.696827542350064,
+                p=8.956961816519726e-05,
+                test="paired_t",
+                correction="holm",
+            ),
+        ),
+        extra={"pack_id": "three_seeds"},
+    )
 
 
 def pack_drop_confirmatory_keep_sensitivity_role() -> ClaimgateBundle:

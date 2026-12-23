@@ -11,7 +11,7 @@
   ],
   "pytest_passed": 46,
   "pytest_failed": 0,
-  "ladder_validation_digest": "ea0366d0295445190485b4e5634b4a09ea7001fd520150e9450c9d1a6feeb814",
+  "ladder_validation_digest": "c0ae679b6d4a94043999a6d483c2157f97f5cbb8fce2f953076f614f5d9dde6e",
   "biomedical_study_digest": "d176f0abcea245791704f4b807f16d82eff94c7231b7fb39e28d244c8aee4780",
   "risk_bar_digest": "b053e7f1bdbd0cd9e350cd322bf95695052c0cc46f8ec60ec243228bb83533d0",
   "levels": [4, 1, 1, 1, 2, 2, 4, 3, 4],

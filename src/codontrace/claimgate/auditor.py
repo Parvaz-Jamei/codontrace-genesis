@@ -42,9 +42,13 @@ from codontrace.genesis.statistical_protocol import validate_statistical_claim_i
 ALPHA = 0.05
 LEVEL4_MIN_SEEDS = 16
 
-# Monotone ceiling-to-public-level map. Public names map to their index 0-5;
-# internal ladder names map non-decreasingly along the internal rung order
-# (0, 1, 1, 2, 3, 4, 4, 4, 5) so intervention_supported permits up to 4.
+# Monotone upper-bound ceiling cap for `extra["claim_ceiling"]` (NOT the label-
+# only correspondence table in `codontrace.genesis.claim_gate.INTERNAL_TO_PUBLIC_LEVEL`).
+# See `docs/CLAIM_LADDER_MAP.md`. Public names map to 0–5; internal rung names
+# map non-decreasingly along the internal order (0, 1, 1, 2, 3, 4, 4, 4, 5) so
+# `intervention_supported` permits bundles with n >= 16 and a valid CI (e.g.
+# HE01 `results_v7.json`) to retain Grade 4, whereas `INTERNAL_TO_PUBLIC_LEVEL`
+# maps the label alone to public level 3 (mechanism support).
 CLAIM_CEILING_TO_PUBLIC_LEVEL: dict[str, int] = {
     "software_capability": 0,
     "runtime_observation": 1,
@@ -77,6 +81,12 @@ SUPPORTED_MULTIPLICITY_CORRECTIONS: frozenset[str] = frozenset(
         "bonferroni",
     }
 )
+_SUPPORTED_PAIRED_TESTS: frozenset[str] = frozenset(
+    {"paired", "paired_t", "paired_t_test", "sign_flip", "paired_sign_flip_bca"}
+)
+_EXACT_SIGN_FLIP_TESTS: frozenset[str] = frozenset({"sign_flip", "paired_sign_flip_bca"})
+_SIGN_FLIP_FLOOR_MAX_N = 20
+_SIGN_FLIP_FLOOR_TOL = 1e-15
 
 
 def _holm_adjust(raw_p_values: Sequence[float]) -> list[float]:
@@ -358,6 +368,65 @@ def _assay_invalid(bundle: ClaimgateBundle) -> bool:
     return (bundle.extra or {}).get("assay_invalid") is True
 
 
+def _test_label_and_floor_findings(
+    bundle: ClaimgateBundle,
+    *,
+    registered_family: bool,
+) -> tuple[list[str], bool]:
+    """Check comparison test labels and exact two-sided sign-flip p-value floors.
+
+    Returns ``(warnings, cap_at_level_1)``. Empty labels are left to legacy
+    checks. Labels containing ``"approx"`` always cap at level 1; other
+    unrecognized non-empty labels (outside verified JR5 projections) emit a
+    warning and cap at level 1 when the discrete sign-flip floor ``2 / 2**n``
+    cannot fall below ``ALPHA`` (``n <= 5``). For exact sign-flip labels with
+    ``n <= 20``, declared raw p-values (or ``comp.p`` when ``m == 1``) below
+    ``2 / 2**n - 1e-15`` emit ``"p_below_exact_sign_flip_floor"`` and cap at 1.
+    """
+    warnings: list[str] = []
+    cap_level_1 = False
+    n = len(bundle.seeds)
+    m = len(bundle.comparisons)
+    extra = bundle.extra or {}
+    raw_ps = extra.get("raw_p_values")
+    has_raw_seq = (
+        isinstance(raw_ps, Sequence)
+        and not isinstance(raw_ps, (str, bytes))
+        and len(raw_ps) == m
+    )
+    small_exact_n = n <= 0 or (2.0 / (2**n)) >= ALPHA if n <= _SIGN_FLIP_FLOOR_MAX_N else False
+
+    for idx, comp in enumerate(bundle.comparisons):
+        label = comp.test.strip().lower()
+        if not label:
+            continue
+        if label not in _SUPPORTED_PAIRED_TESTS and not (
+            registered_family and label == "paired_t_two_sided"
+        ):
+            warnings.append("approximate_or_unverified_test_label")
+            if "approx" in label or small_exact_n:
+                cap_level_1 = True
+            continue
+        if label in _EXACT_SIGN_FLIP_TESTS and 1 <= n <= _SIGN_FLIP_FLOOR_MAX_N:
+            floor = 2.0 / (2**n)
+            candidates: list[float] = []
+            if has_raw_seq:
+                raw_val = raw_ps[idx]  # type: ignore[index]
+                if (
+                    not isinstance(raw_val, bool)
+                    and isinstance(raw_val, (int, float))
+                    and math.isfinite(float(raw_val))
+                ):
+                    candidates.append(float(raw_val))
+            if m == 1 and comp.p is not None:
+                candidates.append(float(comp.p))
+            if any(p_val < floor - _SIGN_FLIP_FLOOR_TOL for p_val in candidates):
+                warnings.append("p_below_exact_sign_flip_floor")
+                cap_level_1 = True
+
+    return sorted(set(warnings)), cap_level_1
+
+
 def _comparison_errors(bundle: ClaimgateBundle) -> list[str]:
     """Check additive paired contrasts. Legacy bundles have positional pairs only."""
     errors: set[str] = set()
@@ -367,7 +436,7 @@ def _comparison_errors(bundle: ClaimgateBundle) -> list[str]:
         if item.a == item.b or not {item.a, item.b} <= arms:
             errors.add("invalid_contrast_arms")
             continue
-        if item.test.lower() not in {"paired", "paired_t", "paired_t_test", "sign_flip", "paired_sign_flip_bca"}:
+        if item.test.strip().lower() not in _SUPPORTED_PAIRED_TESTS:
             continue
         matches = [
             out for out in bundle.outcomes
@@ -844,6 +913,15 @@ def audit_bundle(bundle: Mapping[str, Any] | ClaimgateBundle) -> ClaimAuditRepor
                     if level > 1:
                         level = 1
                         missing = tuple(sorted({*missing, "multiplicity_correction"}))
+
+    test_label_warnings, test_label_cap = _test_label_and_floor_findings(
+        parsed, registered_family=registered_family
+    )
+    if test_label_warnings:
+        warnings.extend(test_label_warnings)
+    if test_label_cap and level > 1:
+        level = 1
+        missing = ("consistent_paired_evidence",)
 
     # Negative-control result checks: strict arm coverage on v2, backward-compatible on v1.
     if strict_v2 and extra.get("negative_controls") is None:

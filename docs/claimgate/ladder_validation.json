@@ -1,5 +1,5 @@
 {
-  "digest": "ea0366d0295445190485b4e5634b4a09ea7001fd520150e9450c9d1a6feeb814",
+  "digest": "c0ae679b6d4a94043999a6d483c2157f97f5cbb8fce2f953076f614f5d9dde6e",
   "external_raters": false,
   "n_packs": 9,
   "not_a_population_error_rate": true,
@@ -76,7 +76,7 @@
     },
     {
       "auditor_level": 3,
-      "bundle_digest": "8cb8dc018f7146f3aff641e6139bfb8d55fa53990769166831ad1111efb96b16",
+      "bundle_digest": "25e8b5eb416e6c3929e087332dda036adc14c1b853675b981d4c86556be911bb",
       "missing_for_next": ["seed_count_ge_16"],
       "pack_id": "three_seeds",
       "paper_label": "needs_definition",

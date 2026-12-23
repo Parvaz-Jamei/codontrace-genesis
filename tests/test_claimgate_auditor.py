@@ -160,3 +160,127 @@ def test_parse_roundtrip_is_deterministic() -> None:
     again = parse_claimgate_bundle(bundle.to_dict())
     assert bundle.digest() == again.digest()
     assert audit_bundle(bundle).digest == audit_bundle(again).digest
+
+
+def _synthetic_paired_bundle(
+    *,
+    n: int,
+    test: str,
+    p: float,
+    raw_p_values: list[float] | None = None,
+    second_comparison: bool = False,
+) -> dict[str, object]:
+    from hashlib import sha256
+    from statistics import mean, stdev
+
+    treat = [10.0 + 0.1 * i for i in range(n)]
+    ctrl = [5.0 + 0.02 * i for i in range(n)]
+    abl = [6.0 + 0.03 * i for i in range(n)]
+    deltas = [a - b for a, b in zip(treat, abl, strict=True)]
+    dz = mean(deltas) / stdev(deltas)
+    comparisons: list[dict[str, object]] = [
+        {
+            "a": "treat",
+            "b": "abl",
+            "effect_size": dz,
+            "ci_low": min(deltas),
+            "ci_high": max(deltas),
+            "p": p,
+            "test": test,
+            "correction": "holm",
+        }
+    ]
+    if second_comparison:
+        deltas2 = [a - b for a, b in zip(treat, ctrl, strict=True)]
+        dz2 = mean(deltas2) / stdev(deltas2)
+        comparisons.append(
+            {
+                "a": "treat",
+                "b": "ctrl",
+                "effect_size": dz2,
+                "ci_low": min(deltas2),
+                "ci_high": max(deltas2),
+                "p": p,
+                "test": test,
+                "correction": "holm",
+            }
+        )
+    extra: dict[str, object] = {}
+    if raw_p_values is not None:
+        extra["raw_p_values"] = raw_p_values
+    return {
+        "schema": "claimgate_bundle_v1",
+        "software": {"name": "codontrace-test", "version": "0.1.0", "commit": "abc1234"},
+        "seeds": list(range(1, n + 1)),
+        "config_digest": sha256(b"cfg").hexdigest(),
+        "arms": [
+            {"name": "treat", "role": "treatment", "n": n},
+            {"name": "abl", "role": "channel_off", "n": n},
+            {"name": "ctrl", "role": "negative_control", "n": n},
+        ],
+        "outcomes": [
+            {
+                "metric": "score",
+                "values_by_arm": {"treat": treat, "abl": abl, "ctrl": ctrl},
+            }
+        ],
+        "comparisons": comparisons,
+        "replay": {"verified": True, "digests": [sha256(b"replay").hexdigest()]},
+        "artifacts": [{"path": "results.json", "sha256": sha256(b"artifact").hexdigest()}],
+        "limitations": ["Synthetic regression bundle."],
+        "extra": extra,
+    }
+
+
+def test_paired_t_approx_and_unrecognized_labels_are_capped_and_flagged() -> None:
+    small_approx = audit_bundle(_synthetic_paired_bundle(n=5, test="paired_t_approx", p=0.01))
+    assert small_approx.achieved_level == 1
+    assert "approximate_or_unverified_test_label" in small_approx.warnings
+    assert small_approx.missing_for_next == ("consistent_paired_evidence",)
+
+    large_approx = audit_bundle(_synthetic_paired_bundle(n=30, test="paired_t_approx", p=0.001))
+    assert large_approx.achieved_level == 1
+    assert "approximate_or_unverified_test_label" in large_approx.warnings
+
+    small_unrec = audit_bundle(_synthetic_paired_bundle(n=5, test="paired_custom_unverified", p=0.01))
+    assert small_unrec.achieved_level == 1
+    assert "approximate_or_unverified_test_label" in small_unrec.warnings
+
+    large_unrec = audit_bundle(_synthetic_paired_bundle(n=30, test="paired_custom_unverified", p=0.001))
+    assert large_unrec.achieved_level == 4
+    assert "approximate_or_unverified_test_label" in large_unrec.warnings
+
+
+def test_exact_sign_flip_floor_rejects_impossible_small_n_p_values() -> None:
+    # For n=5, two-sided exact sign-flip floor is 2 / 2**5 = 0.0625.
+    impossible_single = audit_bundle(
+        _synthetic_paired_bundle(n=5, test="paired_sign_flip_bca", p=0.01)
+    )
+    assert impossible_single.achieved_level == 1
+    assert "p_below_exact_sign_flip_floor" in impossible_single.warnings
+
+    impossible_family = audit_bundle(
+        _synthetic_paired_bundle(
+            n=5,
+            test="sign_flip",
+            p=0.02,
+            raw_p_values=[0.01, 0.02],
+            second_comparison=True,
+        )
+    )
+    assert impossible_family.achieved_level == 1
+    assert "p_below_exact_sign_flip_floor" in impossible_family.warnings
+
+    # Exact boundary p = 2 / 2**5 = 0.0625 is feasible (not flagged as below floor).
+    exact_floor = audit_bundle(
+        _synthetic_paired_bundle(n=5, test="paired_sign_flip_bca", p=0.0625)
+    )
+    assert "p_below_exact_sign_flip_floor" not in exact_floor.warnings
+
+    # Valid n=30 paired_sign_flip_bca bundle still achieves Grade 4.
+    valid_30 = audit_bundle(
+        _synthetic_paired_bundle(n=30, test="paired_sign_flip_bca", p=0.001)
+    )
+    assert valid_30.achieved_level == 4
+    assert "approximate_or_unverified_test_label" not in valid_30.warnings
+    assert "p_below_exact_sign_flip_floor" not in valid_30.warnings

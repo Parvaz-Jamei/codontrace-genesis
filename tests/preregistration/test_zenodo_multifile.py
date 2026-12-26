@@ -239,7 +239,7 @@ def test_malformed_responses_and_partial_upload_failure_report_context() -> None
         if method == "POST":
             return HttpResponse(
                 201,
-                json.dumps({"id": 42, "state": None, "submitted": False, "links": {"bucket": "https://x/files/b"}}).encode(),
+                json.dumps({"id": 42, "state": None, "submitted": False, "links": {"bucket": "https://sandbox.zenodo.org/api/files/b"}}).encode(),
                 {},
             )
         return HttpResponse(201, json.dumps({"key": "a.bin", "checksum": _md5_tag(b"x")}).encode(), {})
@@ -256,7 +256,7 @@ def test_malformed_responses_and_partial_upload_failure_report_context() -> None
                         "id": 42,
                         "state": "unsubmitted",
                         "submitted": False,
-                        "links": {"bucket": "https://x/files/b", "publish": "https://x/publish"},
+                        "links": {"bucket": "https://sandbox.zenodo.org/api/files/b", "publish": "https://sandbox.zenodo.org/api/publish"},
                     }
                 ).encode(),
                 {},

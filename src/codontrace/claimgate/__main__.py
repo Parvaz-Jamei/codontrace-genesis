@@ -90,6 +90,17 @@ def main(argv: list[str] | None = None) -> int:
             out_path: Path = args.export_jsonld
             if out_path.exists() and out_path.is_dir():
                 raise ConfigurationError(f"export-jsonld path must be a file, got directory: {out_path}")
+            target = (
+                out_path.parent / ROCRATE_METADATA_FILENAME
+                if out_path.name == ROCRATE_METADATA_FILENAME
+                else out_path
+            )
+            if target.resolve() == args.bundle.resolve() or (
+                target.exists() and args.bundle.exists() and os.path.samefile(target, args.bundle)
+            ):
+                raise ConfigurationError(
+                    f"export-jsonld target must not overwrite input bundle: {target}"
+                )
             record = CampaignProvenanceRecord.from_bundle(
                 bundle,
                 run_id=_sanitize_run_id(args.bundle.stem),

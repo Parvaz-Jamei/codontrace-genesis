@@ -561,9 +561,10 @@ def test_bundle_from_hil_study_attaches_mcu_provenance_and_feeds_auditors() -> N
         imdrf_n12_category="II",
         fda_2023_evidence=(1, 3, 8),
         physics_based=True,
+        decision_rule_passed=True,
     )
     assert bundle.doi == "10.5072/zenodo.999999"
-    assert bundle.schema == "claimgate_bundle_v1"
+    assert bundle.schema == "claimgate_bundle_v2"
     assert bundle.replay.verified is False
     extra = bundle.extra or {}
     assert extra["domain"] == "biomedical"
@@ -625,6 +626,9 @@ def test_bundle_from_hil_study_attaches_mcu_provenance_and_feeds_auditors() -> N
         metric="tracking_rmse",
         treatment_arm="controller_a",
         baseline_arm="baseline_b",
+        negative_controls=[{"arm": "baseline_b", "status": "null", "p": 0.5}],
+        physics_based=False,
+        decision_rule_passed=True,
     )
 
     with pytest.raises(ConfigurationError, match="ci_low must be <= comparison.ci_high"):

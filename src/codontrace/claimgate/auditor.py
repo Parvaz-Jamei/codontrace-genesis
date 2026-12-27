@@ -86,7 +86,6 @@ _SUPPORTED_PAIRED_TESTS: frozenset[str] = frozenset(
 )
 _EXACT_SIGN_FLIP_TESTS: frozenset[str] = frozenset({"sign_flip", "paired_sign_flip_bca"})
 _SIGN_FLIP_FLOOR_MAX_N = 20
-_SIGN_FLIP_FLOOR_TOL = 1e-15
 
 
 def _holm_adjust(raw_p_values: Sequence[float]) -> list[float]:
@@ -368,6 +367,63 @@ def _assay_invalid(bundle: ClaimgateBundle) -> bool:
     return (bundle.extra or {}).get("assay_invalid") is True
 
 
+def _is_below_sign_flip_floor(p_val: float, k: int) -> bool:
+    """Return True if ``p_val`` is below the exact two-sided sign-flip floor ``2 / 2**k``.
+
+    Uses ``math.frexp`` so the comparison never overflows or underflows for large
+    ``k`` and tolerates 1-ULP rounding at the exact power-of-two boundary.
+    """
+    if not math.isfinite(p_val) or p_val <= 0.0:
+        return True
+    if k <= 0:
+        return p_val < 1.0 - 1e-15
+    mant, exp = math.frexp(p_val)
+    return exp < 1 - k or (exp == 1 - k and mant < 1.0 - 1e-12)
+
+
+def _nonzero_paired_delta_count(
+    bundle: ClaimgateBundle,
+    comp: ClaimgateComparison,
+) -> int | None:
+    """Count nonzero finite paired deltas for ``comp``, or return None if unavailable."""
+    n = len(bundle.seeds)
+    if n <= 0:
+        return None
+    metric = (bundle.extra or {}).get("primary_outcome")
+    matches = [
+        out
+        for out in bundle.outcomes
+        if (metric is None or out.metric == metric)
+        and comp.a in out.values_by_arm
+        and comp.b in out.values_by_arm
+    ]
+    if len(matches) != 1:
+        return None
+    values = matches[0].values_by_arm
+    left = values[comp.a]
+    right = values[comp.b]
+    if len(left) != n or len(right) != n:
+        return None
+    nonzero = 0
+    for a_val, b_val in zip(left, right, strict=True):
+        if (
+            isinstance(a_val, bool)
+            or isinstance(b_val, bool)
+            or not isinstance(a_val, (int, float))
+            or not isinstance(b_val, (int, float))
+        ):
+            return None
+        try:
+            delta = float(a_val) - float(b_val)
+        except OverflowError:
+            return None
+        if not math.isfinite(delta):
+            return None
+        if delta != 0.0:
+            nonzero += 1
+    return nonzero
+
+
 def _test_label_and_floor_findings(
     bundle: ClaimgateBundle,
     *,
@@ -379,9 +435,13 @@ def _test_label_and_floor_findings(
     checks. Labels containing ``"approx"`` always cap at level 1; other
     unrecognized non-empty labels (outside verified JR5 projections) emit a
     warning and cap at level 1 when the discrete sign-flip floor ``2 / 2**n``
-    cannot fall below ``ALPHA`` (``n <= 5``). For exact sign-flip labels with
-    ``n <= 20``, declared raw p-values (or ``comp.p`` when ``m == 1``) below
-    ``2 / 2**n - 1e-15`` emit ``"p_below_exact_sign_flip_floor"`` and cap at 1.
+    cannot fall below ``ALPHA`` (``n <= 5``). For exact sign-flip labels at any
+    ``n``, declared raw p-values and reported ``comp.p`` values (including
+    adjusted p-values, since Holm/Bonferroni/BH satisfy ``p_adj >= p_raw``) are
+    checked against ``2 / 2**k``, where ``k`` is the count of nonzero paired
+    deltas (falling back to ``k = n`` with warning
+    ``"paired_deltas_unavailable_using_seed_count"`` when paired outcomes are
+    unavailable).
     """
     warnings: list[str] = []
     cap_level_1 = False
@@ -394,7 +454,7 @@ def _test_label_and_floor_findings(
         and not isinstance(raw_ps, (str, bytes))
         and len(raw_ps) == m
     )
-    small_exact_n = n <= 0 or (2.0 / (2**n)) >= ALPHA if n <= _SIGN_FLIP_FLOOR_MAX_N else False
+    small_exact_n = n <= 0 or (n <= _SIGN_FLIP_FLOOR_MAX_N and (2.0 / (2**n)) >= ALPHA)
 
     for idx, comp in enumerate(bundle.comparisons):
         label = comp.test.strip().lower()
@@ -407,20 +467,28 @@ def _test_label_and_floor_findings(
             if "approx" in label or small_exact_n:
                 cap_level_1 = True
             continue
-        if label in _EXACT_SIGN_FLIP_TESTS and 1 <= n <= _SIGN_FLIP_FLOOR_MAX_N:
-            floor = 2.0 / (2**n)
+        if label in _EXACT_SIGN_FLIP_TESTS:
             candidates: list[float] = []
+            nonfinite_candidate = False
             if has_raw_seq:
                 raw_val = raw_ps[idx]  # type: ignore[index]
-                if (
-                    not isinstance(raw_val, bool)
-                    and isinstance(raw_val, (int, float))
-                    and math.isfinite(float(raw_val))
-                ):
-                    candidates.append(float(raw_val))
-            if m == 1 and comp.p is not None:
-                candidates.append(float(comp.p))
-            if any(p_val < floor - _SIGN_FLIP_FLOOR_TOL for p_val in candidates):
+                if not isinstance(raw_val, bool) and isinstance(raw_val, (int, float)):
+                    try:
+                        candidates.append(float(raw_val))
+                    except OverflowError:
+                        nonfinite_candidate = True
+            if comp.p is not None:
+                try:
+                    candidates.append(float(comp.p))
+                except OverflowError:
+                    nonfinite_candidate = True
+            if not candidates and not nonfinite_candidate:
+                continue
+            k = _nonzero_paired_delta_count(bundle, comp)
+            if k is None:
+                k = n
+                warnings.append("paired_deltas_unavailable_using_seed_count")
+            if nonfinite_candidate or any(_is_below_sign_flip_floor(p_val, k) for p_val in candidates):
                 warnings.append("p_below_exact_sign_flip_floor")
                 cap_level_1 = True
 

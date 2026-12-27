@@ -66,10 +66,15 @@ def _optional_finite(value: object, name: str) -> float | None:
 
 
 def _sha256_hex(value: object, name: str) -> str:
-    text = _as_str(value, name)
-    if not is_real_evidence_digest(text):
+    if not isinstance(value, str):
+        raise ConfigurationError(f"{name} must be a string.")
+    if value != value.strip():
+        raise ConfigurationError(f"{name} must not have leading or trailing whitespace.")
+    if not value:
+        raise ConfigurationError(f"{name} must be a non-empty string.")
+    if not is_real_evidence_digest(value):
         raise ConfigurationError(f"{name} must be a real 64-hex digest.")
-    return text.lower()
+    return value.lower()
 
 
 @dataclass(frozen=True, slots=True)
@@ -327,9 +332,16 @@ def _parse_replay(raw: object) -> ClaimgateReplay:
         raise ConfigurationError("replay.digests must be a list.")
     digests: list[str] = []
     for index, item in enumerate(digests_raw):
-        text = _as_str(item, f"replay.digests[{index}]")
-        if is_real_evidence_digest(text):
-            digests.append(text.lower())
+        if not isinstance(item, str):
+            raise ConfigurationError(f"replay.digests[{index}] must be a string.")
+        if item != item.strip():
+            raise ConfigurationError(
+                f"replay.digests[{index}] must not have leading or trailing whitespace."
+            )
+        if not item:
+            raise ConfigurationError(f"replay.digests[{index}] must be a non-empty string.")
+        if is_real_evidence_digest(item):
+            digests.append(item.lower())
         else:
             raise ConfigurationError(f"replay.digests[{index}] must be a real digest.")
     verified = data.get("verified")

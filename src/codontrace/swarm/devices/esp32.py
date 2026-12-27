@@ -63,7 +63,7 @@ if BaseModel is not None:
         left: float | None = None
         right: float | None = None
         duration: float | None = None
-        message: str = ""
+        message: str = Field(default="", max_length=256, pattern=r"^[^\x00-\x1f\x7f]*$")
 
 else:  # pragma: no cover
 
@@ -100,13 +100,22 @@ class SensorReading:
             raise ConfigurationError("SensorReading.distance must be numeric.")
         if isinstance(self.light, bool) or not isinstance(self.light, int | float):
             raise ConfigurationError("SensorReading.light must be numeric.")
-        if not math.isfinite(float(self.distance)) or float(self.distance) < 0:
+        if type(self.bump) is not bool:
+            raise ConfigurationError("SensorReading.bump must be a boolean.")
+        try:
+            distance = float(self.distance)
+        except OverflowError as exc:
+            raise ConfigurationError("SensorReading.distance overflows finite float range.") from exc
+        try:
+            light = float(self.light)
+        except OverflowError as exc:
+            raise ConfigurationError("SensorReading.light overflows finite float range.") from exc
+        if not math.isfinite(distance) or distance < 0:
             raise ConfigurationError("SensorReading.distance must be finite and >= 0.")
-        if not math.isfinite(float(self.light)) or float(self.light) < 0:
+        if not math.isfinite(light) or light < 0:
             raise ConfigurationError("SensorReading.light must be finite and >= 0.")
-        object.__setattr__(self, "distance", float(self.distance))
-        object.__setattr__(self, "light", float(self.light))
-        object.__setattr__(self, "bump", bool(self.bump))
+        object.__setattr__(self, "distance", distance)
+        object.__setattr__(self, "light", light)
 
     def to_dict(self) -> dict[str, JsonValue]:
         return {
@@ -125,18 +134,24 @@ class MoveCommand:
     duration: float
 
     def __post_init__(self) -> None:
+        converted: dict[str, float] = {}
         for name in ("left", "right", "duration"):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int | float):
                 raise ConfigurationError(f"MoveCommand.{name} must be numeric.")
-            if not math.isfinite(float(value)):
+            try:
+                num = float(value)
+            except OverflowError as exc:
+                raise ConfigurationError(f"MoveCommand.{name} overflows finite float range.") from exc
+            if not math.isfinite(num):
                 raise ConfigurationError(f"MoveCommand.{name} must be finite.")
-        if float(self.duration) < 0:
+            converted[name] = num
+        if converted["duration"] < 0:
             raise ConfigurationError("MoveCommand.duration must be >= 0.")
         # Soft clamp advice only — firmware must still enforce physical limits.
-        object.__setattr__(self, "left", float(self.left))
-        object.__setattr__(self, "right", float(self.right))
-        object.__setattr__(self, "duration", float(self.duration))
+        object.__setattr__(self, "left", converted["left"])
+        object.__setattr__(self, "right", converted["right"])
+        object.__setattr__(self, "duration", converted["duration"])
 
     def to_dict(self) -> dict[str, JsonValue]:
         return {
@@ -441,19 +456,31 @@ class TransportEsp32Bridge:
     history: list[MoveCommand] = field(default_factory=list)
 
     def arm(self, token: str) -> None:
-        token = str(token or "").strip()
-        if not token:
+        if not isinstance(token, str):
+            raise ConfigurationError(
+                "TransportEsp32Bridge.arm requires a non-empty string token."
+            )
+        if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in token):
+            raise ConfigurationError(
+                "TransportEsp32Bridge.arm token must not contain control characters."
+            )
+        cleaned = token.strip()
+        if not cleaned:
             raise ConfigurationError(
                 "TransportEsp32Bridge.arm requires a non-empty token."
             )
-        reply = self._transact_json({"cmd": "arm", "token": token})
+        if len(cleaned) > 128:
+            raise ConfigurationError(
+                "TransportEsp32Bridge.arm token must be <= 128 characters."
+            )
+        reply = self._transact_json({"cmd": "arm", "token": cleaned})
         if not bool(reply.get("ok")):
             self.host_armed = False
             raise ConfigurationError(
                 f"TransportEsp32Bridge arm rejected: {reply.get('message', reply)}"
             )
         self.host_armed = True
-        self.arm_token = token
+        self.arm_token = cleaned
 
     def disarm(self) -> None:
         try:
@@ -490,7 +517,12 @@ class TransportEsp32Bridge:
         return parse_sensor_payload(reply)
 
     def _transact_json(self, payload: Mapping[str, object]) -> dict[str, object]:
-        line = json.dumps(dict(payload), separators=(",", ":"))
+        try:
+            line = json.dumps(dict(payload), separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ConfigurationError(
+                f"TransportEsp32Bridge payload must be strictly JSON-serializable: {exc}"
+            ) from exc
         try:
             raw = self.transport.transact(line)
         except ConfigurationError:
@@ -553,12 +585,16 @@ _MCU_PROVENANCE_FIELDS = frozenset(
 )
 
 
-def _require_nonempty_str(name: str, value: object) -> str:
+def _require_nonempty_str(name: str, value: object, *, max_len: int = 256) -> str:
     if not isinstance(value, str):
         raise ConfigurationError(f"McuProvenance.{name} must be a non-empty string.")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value):
+        raise ConfigurationError(f"McuProvenance.{name} must not contain control characters.")
     text = value.strip()
     if not text:
         raise ConfigurationError(f"McuProvenance.{name} must be a non-empty string.")
+    if len(text) > max_len:
+        raise ConfigurationError(f"McuProvenance.{name} must be <= {max_len} characters.")
     return text
 
 
@@ -573,7 +609,10 @@ def _require_int(name: str, value: object, *, minimum: int) -> int:
 def _require_finite_float(name: str, value: object, *, positive: bool = False) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise ConfigurationError(f"McuProvenance.{name} must be numeric.")
-    num = float(value)
+    try:
+        num = float(value)
+    except OverflowError as exc:
+        raise ConfigurationError(f"McuProvenance.{name} overflows finite float range.") from exc
     if not math.isfinite(num):
         raise ConfigurationError(f"McuProvenance.{name} must be finite.")
     if positive and num <= 0.0:

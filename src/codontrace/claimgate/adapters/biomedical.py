@@ -17,6 +17,7 @@ from codontrace.claimgate.domain import (
 )
 from codontrace.claimgate.schema import (
     ARM_ROLES,
+    SCHEMA_VERSION_V2,
     ClaimgateArm,
     ClaimgateArtifact,
     ClaimgateBundle,
@@ -176,6 +177,10 @@ def bundle_from_hil_study(
     treatment_arm: str,
     baseline_arm: str,
     comparison: Mapping[str, object] | None = None,
+    comparisons: Sequence[Mapping[str, object]] | None = None,
+    multiplicity_method: str | None = None,
+    raw_p_values: Sequence[float] | None = None,
+    preregistered_family_size: int | None = None,
     negative_controls: Sequence[Mapping[str, object]] | Mapping[str, Mapping[str, object]] | None = None,
     limitations: Sequence[str] = (),
     replay_verified: bool = False,
@@ -191,7 +196,7 @@ def bundle_from_hil_study(
     iec_62304_class: str = "undeclared",
     imdrf_n12_category: str = "undeclared",
     fda_2023_evidence: Sequence[int] = (),
-    physics_based: bool = True,
+    physics_based: bool = False,
     decision_rule_passed: bool | None = None,
     engine: str = "external_hil_bridge",
 ) -> ClaimgateBundle:
@@ -200,10 +205,13 @@ def bundle_from_hil_study(
     This helper is strictly a domain adapter over externally supplied paired arm
     outcomes and generic ``McuProvenance`` metadata; it embeds no physiological
     model equations and never raises the ClaimGate ladder on its own. It emits
-    ``claimgate_bundle_v1`` for backward compatibility with existing ClaimGate
-    consumers rather than switching to ``claimgate_bundle_v2``.
+    ``claimgate_bundle_v2`` so omitted ``negative_controls``,
+    ``decision_rule_passed``, or multi-comparison ``raw_p_values`` fail closed
+    under ``audit_bundle``. ``physics_based`` defaults to ``False`` to match
+    ``bundle_from_biomedical_cou`` and ``bundle_from_device_model_cou``.
     """
 
+    from codontrace.claimgate.auditor import SUPPORTED_MULTIPLICITY_CORRECTIONS
     from codontrace.genesis.canonical import canonical_digest, canonical_payload, require_finite_float
     from codontrace.swarm.devices.esp32 import McuProvenance, parse_mcu_provenance
 
@@ -228,6 +236,8 @@ def bundle_from_hil_study(
     imdrf = imdrf_n12_category.strip()
     if imdrf not in IMDRF_N12_CATEGORIES:
         raise ConfigurationError("imdrf_n12_category must be undeclared or I–IV.")
+    if type(physics_based) is not bool:
+        raise ConfigurationError("physics_based must be a boolean.")
     if isinstance(fda_2023_evidence, (str, bytes)) or not isinstance(fda_2023_evidence, Sequence):
         raise ConfigurationError("fda_2023_evidence must be a sequence of integers 1–8.")
     evidence: list[int] = []
@@ -281,56 +291,159 @@ def bundle_from_hil_study(
         arms.append(ClaimgateArm(name=arm_name, role=role, n=len(series)))
         values_by_arm[arm_name] = series
 
-    if comparison is None:
-        comp = ClaimgateComparison(
-            a=treatment_arm,
-            b=baseline_arm,
-            effect_size=None,
-            ci_low=None,
-            ci_high=None,
-            p=None,
-            test="",
-            correction="",
-        )
-    else:
-        if not isinstance(comparison, Mapping):
-            raise ConfigurationError("comparison must be a mapping or None.")
+    if comparison is not None and comparisons is not None:
+        raise ConfigurationError("Pass either comparison or comparisons, not both.")
+
+    method_norm: str | None = None
+    if multiplicity_method is not None:
+        if not isinstance(multiplicity_method, str) or not multiplicity_method.strip():
+            raise ConfigurationError("multiplicity_method must be a non-empty string.")
+        method_norm = multiplicity_method.strip().lower()
+        if method_norm not in SUPPORTED_MULTIPLICITY_CORRECTIONS:
+            raise ConfigurationError(
+                f"multiplicity_method must be one of {sorted(SUPPORTED_MULTIPLICITY_CORRECTIONS)}; "
+                f"got {multiplicity_method!r}."
+            )
+
+    def _build_comparison(
+        entry: object,
+        label: str,
+        *,
+        allow_arm_override: bool,
+        require_arms: bool,
+    ) -> ClaimgateComparison:
+        if not isinstance(entry, Mapping):
+            raise ConfigurationError(f"{label} must be a mapping.")
+        if allow_arm_override:
+            if "a" in entry and entry["a"] is not None:
+                a_raw = entry["a"]
+                if not isinstance(a_raw, str) or not a_raw.strip():
+                    raise ConfigurationError(f"{label}.a must be a non-empty string.")
+                arm_a = a_raw.strip()
+            elif require_arms:
+                raise ConfigurationError(f"{label}.a is required when multiple comparisons are provided.")
+            else:
+                arm_a = treatment_arm
+            if "b" in entry and entry["b"] is not None:
+                b_raw = entry["b"]
+                if not isinstance(b_raw, str) or not b_raw.strip():
+                    raise ConfigurationError(f"{label}.b must be a non-empty string.")
+                arm_b = b_raw.strip()
+            elif require_arms:
+                raise ConfigurationError(f"{label}.b is required when multiple comparisons are provided.")
+            else:
+                arm_b = baseline_arm
+        else:
+            arm_a = treatment_arm
+            arm_b = baseline_arm
+        if arm_a == arm_b or arm_a not in arm_outcomes or arm_b not in arm_outcomes:
+            raise ConfigurationError(f"{label} arms must be distinct keys in arm_outcomes.")
         ci_low = (
             None
-            if comparison.get("ci_low") is None
-            else require_finite_float("comparison.ci_low", comparison["ci_low"])
+            if entry.get("ci_low") is None
+            else require_finite_float(f"{label}.ci_low", entry["ci_low"])
         )
         ci_high = (
             None
-            if comparison.get("ci_high") is None
-            else require_finite_float("comparison.ci_high", comparison["ci_high"])
+            if entry.get("ci_high") is None
+            else require_finite_float(f"{label}.ci_high", entry["ci_high"])
         )
         if ci_low is not None and ci_high is not None and ci_low > ci_high:
-            raise ConfigurationError("comparison.ci_low must be <= comparison.ci_high.")
-        test_raw = comparison.get("test")
+            raise ConfigurationError(f"{label}.ci_low must be <= {label}.ci_high.")
+        test_raw = entry.get("test")
         if not isinstance(test_raw, str) or not test_raw.strip():
-            raise ConfigurationError("comparison.test must be a non-empty string.")
-        correction_raw = comparison.get("correction", "")
-        if not isinstance(correction_raw, str):
-            raise ConfigurationError("comparison.correction must be a string.")
-        comp = ClaimgateComparison(
-            a=treatment_arm,
-            b=baseline_arm,
+            raise ConfigurationError(f"{label}.test must be a non-empty string.")
+        if "correction" in entry:
+            correction_raw = entry["correction"]
+            if not isinstance(correction_raw, str):
+                raise ConfigurationError(f"{label}.correction must be a string.")
+            corr_clean = correction_raw.strip()
+        else:
+            corr_clean = ""
+        if not corr_clean and method_norm is not None:
+            corr_final = method_norm
+        elif corr_clean and method_norm is not None and corr_clean.lower() != method_norm:
+            raise ConfigurationError(
+                f"{label}.correction ({corr_clean!r}) disagrees with multiplicity_method ({method_norm!r})."
+            )
+        else:
+            corr_final = corr_clean
+        return ClaimgateComparison(
+            a=arm_a,
+            b=arm_b,
             effect_size=(
                 None
-                if comparison.get("effect_size") is None
-                else require_finite_float("comparison.effect_size", comparison["effect_size"])
+                if entry.get("effect_size") is None
+                else require_finite_float(f"{label}.effect_size", entry["effect_size"])
             ),
             ci_low=ci_low,
             ci_high=ci_high,
             p=(
                 None
-                if comparison.get("p") is None
-                else require_finite_float("comparison.p", comparison["p"], probability=True)
+                if entry.get("p") is None
+                else require_finite_float(f"{label}.p", entry["p"], probability=True)
             ),
             test=test_raw.strip(),
-            correction=correction_raw.strip(),
+            correction=corr_final,
         )
+
+    parsed_comparisons: list[ClaimgateComparison]
+    if comparisons is not None:
+        if isinstance(comparisons, (str, bytes)) or not isinstance(comparisons, Sequence) or not comparisons:
+            raise ConfigurationError("comparisons must be a non-empty sequence of mappings.")
+        require_arms = len(comparisons) > 1
+        parsed_comparisons = [
+            _build_comparison(
+                entry,
+                f"comparisons[{idx}]",
+                allow_arm_override=True,
+                require_arms=require_arms,
+            )
+            for idx, entry in enumerate(comparisons)
+        ]
+    elif comparison is not None:
+        parsed_comparisons = [
+            _build_comparison(
+                comparison,
+                "comparison",
+                allow_arm_override=False,
+                require_arms=False,
+            )
+        ]
+    else:
+        parsed_comparisons = [
+            ClaimgateComparison(
+                a=treatment_arm,
+                b=baseline_arm,
+                effect_size=None,
+                ci_low=None,
+                ci_high=None,
+                p=None,
+                test="",
+                correction=method_norm or "",
+            )
+        ]
+
+    raw_p_list: list[float] | None = None
+    if raw_p_values is not None:
+        if isinstance(raw_p_values, (str, bytes)) or not isinstance(raw_p_values, Sequence):
+            raise ConfigurationError("raw_p_values must be a sequence of finite floats in [0, 1].")
+        if len(raw_p_values) != len(parsed_comparisons):
+            raise ConfigurationError(
+                f"raw_p_values length ({len(raw_p_values)}) must match comparisons ({len(parsed_comparisons)})."
+            )
+        raw_p_list = [
+            require_finite_float(f"raw_p_values[{idx}]", val, probability=True)
+            for idx, val in enumerate(raw_p_values)
+        ]
+
+    if preregistered_family_size is not None:
+        if isinstance(preregistered_family_size, bool) or not isinstance(preregistered_family_size, int):
+            raise ConfigurationError("preregistered_family_size must be an integer.")
+        if preregistered_family_size < len(parsed_comparisons) or preregistered_family_size < 1:
+            raise ConfigurationError(
+                f"preregistered_family_size ({preregistered_family_size}) must be >= comparisons ({len(parsed_comparisons)})."
+            )
 
     if type(replay_verified) is not bool:
         raise ConfigurationError("replay_verified must be a boolean.")
@@ -393,6 +506,7 @@ def bundle_from_hil_study(
     extra: dict[str, object] = {
         "domain": BIOMEDICAL.name,
         "study_kind": "hil_pclc",
+        "primary_outcome": metric_name,
         "question_of_interest": qoi,
         "context_of_use": cou,
         "model_influence": influence,
@@ -404,12 +518,18 @@ def bundle_from_hil_study(
         "imdrf_n12_category": imdrf,
         "fda_2023_evidence": evidence,
         "fda_2023_evidence_names": [FDA_2023_EVIDENCE_CATEGORIES[item] for item in evidence],
-        "physics_based": bool(physics_based),
+        "physics_based": physics_based,
         "fda_2023_scope": "physics_mechanistic" if physics_based else "out_of_scope_standalone_ml",
         "mcu_provenance": parsed_mcu.to_dict(),
         **dict(BIOMEDICAL.extra_defaults),
         "engine": engine_name,
     }
+    if method_norm is not None:
+        extra["multiplicity_method"] = method_norm
+    if raw_p_list is not None:
+        extra["raw_p_values"] = raw_p_list
+    if preregistered_family_size is not None:
+        extra["preregistered_family_size"] = preregistered_family_size
     if negative_controls is not None:
         extra["negative_controls"] = negative_controls
     if decision_rule_passed is not None:
@@ -426,13 +546,14 @@ def bundle_from_hil_study(
         config_digest=canonical_digest(canonical_extra),
         arms=tuple(arms),
         outcomes=(ClaimgateOutcome(metric=metric_name, values_by_arm=values_by_arm),),
-        comparisons=(comp,),
+        comparisons=tuple(parsed_comparisons),
         replay=ClaimgateReplay(verified=replay_verified, digests=tuple(replay_digests)),
         artifacts=tuple(artifact_items),
         limitations=tuple(merged_limitations),
         preregistration_digest=preregistration_digest,
         doi=doi.strip() if doi is not None else None,
         extra=cast(Mapping[str, JsonValue], canonical_extra),
+        schema=SCHEMA_VERSION_V2,
     )
     return parse_claimgate_bundle(bundle)
 

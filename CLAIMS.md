@@ -1,11 +1,11 @@
 # CodonTrace Genesis Claim Policy
 
-Version source: `pyproject.toml` `[project].version` (currently `0.3.0b36`)
-Release DOI: none yet for `0.3.0b36`. The JOSS review archive remains `10.5281/zenodo.25433064` for `v0.3.0b35`
+Version source: `pyproject.toml` `[project].version` (currently `0.3.0b37`)
+Release DOI: concept DOI `10.5281/zenodo.20336664` (prior archived cut `v0.3.0b35`: `10.5281/zenodo.25433064`; versioned DOI minted on release/acceptance)
 License: `AGPL-3.0-or-later`
 Status: Public beta research software
 Repository: `https://github.com/Parvaz-Jamei/codontrace-genesis`
-Package: `codontrace` (git identity `0.3.0b36`; published GitHub release `v0.3.0b36`; published PyPI wheel `0.3.0b36`; already published tags are not recut)
+Package: `codontrace` (git identity `0.3.0b37`; latest published GitHub release and PyPI wheel `0.3.0b36`; already published tags are not recut)
 
 This document defines the strongest claims that CodonTrace Genesis can make today, the claims that require stronger benchmark evidence, and the claims that are explicitly blocked for the current release. Always name the project **CodonTrace Genesis** (the PyPI package remains `codontrace`).
 

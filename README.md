@@ -147,7 +147,7 @@ Claims have to pass evidence gates. See [`CLAIMS.md`](CLAIMS.md) and [`docs/WHY_
 | Field | Current status |
 |---|---|
 | Package | `codontrace` |
-| Git identity | `0.3.0b36`, the `[project].version` in `pyproject.toml`, tagged as `v0.3.0b36`. |
+| Git identity | `0.3.0b37`, the `[project].version` in `pyproject.toml`. |
 | Published GitHub releases | [Release history](https://github.com/Parvaz-Jamei/codontrace-genesis/releases). Latest GitHub release: [`v0.3.0b36`](https://github.com/Parvaz-Jamei/codontrace-genesis/releases/tag/v0.3.0b36). |
 | PyPI distribution | [Published package and version history](https://pypi.org/project/codontrace/). Local source changes require installation from this checkout to use the patched console. |
 | Python | 3.11–3.14 |
@@ -411,9 +411,9 @@ Cite the versioned software release. The DOI is the software archive, not a camp
 @software{codontrace_genesis_2026,
   title = {CodonTrace Genesis},
   author = {Jamei, Parvaz},
-  version = {0.3.0b36},
+  version = {0.3.0b37},
   url = {https://github.com/Parvaz-Jamei/codontrace-genesis},
-  note = {0.3.0b36 is the git identity, the GitHub release v0.3.0b36 and the PyPI wheel 0.3.0b36. It does not yet have its own archive. The JOSS review archive remains 10.5281/zenodo.25433064 for v0.3.0b35. Already published tags are not recut.}
+  note = {0.3.0b37 is the current git identity (latest published GitHub release and PyPI wheel: v0.3.0b36). Concept DOI: 10.5281/zenodo.20336664; prior archived cut v0.3.0b35 is 10.5281/zenodo.25433064. Already published tags are not recut.}
 }
 ```
 

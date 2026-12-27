@@ -27,12 +27,12 @@ https://joss.theoj.org/papers/new
 | Software repository | `https://github.com/Parvaz-Jamei/codontrace-genesis` |
 | Paper file | `paper/paper.md` |
 | Suggested citation | CodonTrace Genesis |
-| Version at submit | the then-current public PyPI / GitHub tag, not a forgotten beta |
+| Version at submit | `0.3.0b37` (or the then-current public GitHub tag / PyPI release) |
 | Software license | AGPL-3.0-or-later |
 | Author | Parvaz Jamei |
 | ORCID | `0009-0002-9980-270X` |
 | Affiliation | Independent researcher |
-| Archive DOI | `10.5281/zenodo.20337435` (refresh Zenodo if a newer tag exists) |
+| Archive DOI | `10.5281/zenodo.20336664` (Zenodo concept DOI; mint a versioned DOI on acceptance) |
 
 ## Honest claims only
 
@@ -57,7 +57,8 @@ https://joss.theoj.org/papers/new
    published.
 5. The AI usage disclosure in `paper.md` lists the tools and versions that were
    actually used, and you can stand behind the review statement in it.
-6. A Zenodo archive exists for the exact tag you submit. The DOI listed above
-   was minted for an early release (`v0.3.0a2`); JOSS asks for an archive of the
-   accepted version at the end of review, so plan a new release and DOI then.
+6. A Zenodo archive exists for the accepted version at the end of review. The
+   concept DOI `10.5281/zenodo.20336664` resolves to the latest archived cut
+   (currently `v0.3.0b35`, `10.5281/zenodo.25433064`); mint a versioned DOI for
+   `v0.3.0b37` (or the final accepted tag) upon acceptance.
 7. Do not use AI in editor/reviewer email.

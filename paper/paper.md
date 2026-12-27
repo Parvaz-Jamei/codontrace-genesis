@@ -16,7 +16,7 @@ authors:
 affiliations:
   - name: Independent researcher
     index: 1
-date: 20 December 2026
+date: 27 December 2026
 bibliography: paper.bib
 ---
 
@@ -113,6 +113,13 @@ warnings and requirements for the next level. For example, a failed decision
 rule can limit a completed experiment to a runtime observation even when
 some comparisons favor the treatment. The levels express the package's
 evidence policy. They do not measure the probability that a hypothesis is true.
+The auditor also enforces the exact discrete two-sided paired sign-flip floor
+($2 / 2^k$ over $k$ nonzero paired deltas, evaluated without overflow via
+`math.frexp`), caps approximate test labels (and unrecognized labels when
+$2 / 2^n \ge 0.05$) at level 1, and rejects all-zero or malformed evidence
+digests. Bundles can be exported as RO-Crate 1.1 provenance metadata via
+`--export-jsonld` [@soilandreyes2022rocrate], and a Zenodo client supports
+multi-file archival deposit staging.
 
 The separation has a practical cost. The auditor depends on the adapter to
 identify what each measurement represents. The preliminary Avida reader
@@ -121,10 +128,12 @@ reduces repeated observations to a terminal value for each seed. Both read
 exported files and cover a limited set of formats. Similar limits apply to
 other interfaces. A biomedical `DomainProfile` records a declared context of
 use and restricts claim labels. It is not a device certification.
-`SimEsp32Bridge` simulates a hardware connection and supplies no evidence
-of performance on a physical robot. An optional serial-sensor path can record
-an external reading as a replayable world event. Its companion firmware is in
-a separate repository, and no experiment has been run on a physical board.
+A domain-agnostic `McuProvenance` record and parser accompany a general
+hardware-in-the-loop bundle adapter alongside `SimEsp32Bridge`, which
+simulates a hardware connection and supplies no evidence of performance on a
+physical robot. An optional serial-sensor path can record an external reading
+as a replayable world event. Its companion firmware is in a separate
+repository, and no physical-board experiment is bundled in this repository.
 
 # Research impact statement
 
@@ -161,9 +170,11 @@ They do not estimate an error rate for published studies.
 
 The examples document use by the author. Their immediate value to other
 researchers is that they can inspect two contrasting decisions, reproduce
-the audits, and test changes to an adapter against known cases. The archived
-release reviewed with this paper is version 0.3.0b35
-([10.5281/zenodo.25433064](https://doi.org/10.5281/zenodo.25433064)).
+the audits, and test changes to an adapter against known cases. The release
+prepared for review with this paper is version 0.3.0b37, tracked under the
+Zenodo concept DOI ([10.5281/zenodo.20336664](https://doi.org/10.5281/zenodo.20336664);
+prior archived cut 0.3.0b35 is
+[10.5281/zenodo.25433064](https://doi.org/10.5281/zenodo.25433064)).
 
 # AI usage disclosure
 

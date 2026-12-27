@@ -151,7 +151,7 @@ Claims have to pass evidence gates. See [`CLAIMS.md`](CLAIMS.md) and [`docs/WHY_
 | Published GitHub releases | [Release history](https://github.com/Parvaz-Jamei/codontrace-genesis/releases). Latest GitHub release: [`v0.3.0b36`](https://github.com/Parvaz-Jamei/codontrace-genesis/releases/tag/v0.3.0b36). |
 | PyPI distribution | [Published package and version history](https://pypi.org/project/codontrace/). Local source changes require installation from this checkout to use the patched console. |
 | Python | 3.11–3.14 |
-| DOI | [`10.5281/zenodo.25433064`](https://doi.org/10.5281/zenodo.25433064), the `v0.3.0b35` software archive, not a campaign archive. Earlier archives stay put: [`10.5281/zenodo.25432890`](https://doi.org/10.5281/zenodo.25432890) is `v0.3.0b34`, and [`10.5281/zenodo.20337435`](https://doi.org/10.5281/zenodo.20337435) is `v0.3.0a2`. |
+| DOI | Concept DOI [`10.5281/zenodo.20336664`](https://doi.org/10.5281/zenodo.20336664); latest software archive is [`10.5281/zenodo.25490517`](https://doi.org/10.5281/zenodo.25490517) (`v0.3.0b36`), not a campaign archive. Earlier archives stay put: [`10.5281/zenodo.25433064`](https://doi.org/10.5281/zenodo.25433064) (`v0.3.0b35`), [`10.5281/zenodo.25432890`](https://doi.org/10.5281/zenodo.25432890) (`v0.3.0b34`), and [`10.5281/zenodo.20337435`](https://doi.org/10.5281/zenodo.20337435) (`v0.3.0a2`). |
 | License | AGPL-3.0-or-later |
 | HE01 | SCHEMA v7 locked. Ceiling at most `intervention_supported` when the full rule holds. |
 | HE02 | Research null after analysis v1b. Ceiling stays `runtime_observation`. |
@@ -413,7 +413,7 @@ Cite the versioned software release. The DOI is the software archive, not a camp
   author = {Jamei, Parvaz},
   version = {0.3.0b37},
   url = {https://github.com/Parvaz-Jamei/codontrace-genesis},
-  note = {0.3.0b37 is the current git identity (latest published GitHub release and PyPI wheel: v0.3.0b36). Concept DOI: 10.5281/zenodo.20336664; prior archived cut v0.3.0b35 is 10.5281/zenodo.25433064. Already published tags are not recut.}
+  note = {0.3.0b37 is the current git identity (latest published GitHub release and PyPI wheel: v0.3.0b36). Concept DOI: 10.5281/zenodo.20336664; latest archived cut v0.3.0b36 is 10.5281/zenodo.25490517. Already published tags are not recut.}
 }
 ```
 

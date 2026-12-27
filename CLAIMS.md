@@ -1,7 +1,7 @@
 # CodonTrace Genesis Claim Policy
 
 Version source: `pyproject.toml` `[project].version` (currently `0.3.0b37`)
-Release DOI: concept DOI `10.5281/zenodo.20336664` (prior archived cut `v0.3.0b35`: `10.5281/zenodo.25433064`; versioned DOI minted on release/acceptance)
+Release DOI: concept DOI `10.5281/zenodo.20336664` (latest archived cut `v0.3.0b36`: `10.5281/zenodo.25490517`; versioned DOI minted on release/acceptance)
 License: `AGPL-3.0-or-later`
 Status: Public beta research software
 Repository: `https://github.com/Parvaz-Jamei/codontrace-genesis`
@@ -83,7 +83,7 @@ These claims are allowed for the current public beta release because they descri
 | Area | Allowed claim | Required wording discipline |
 |---|---|---|
 | Research software | CodonTrace Genesis is public beta research software for digital evolution, causal mechanism auditing, replayable ALife experiments, and evidence-gated AI/evolution studies. | Say “research software” or “research library,” not “proven intelligence system.” |
-| Packaging | CodonTrace Genesis is published as a Python package and can be installed from PyPI as `codontrace==0.3.0b3`. | Tie install claims to the exact version. |
+| Packaging | CodonTrace Genesis is published as a Python package and can be installed from PyPI as `codontrace==0.3.0b36`. | Tie install claims to the exact version. |
 | Citation | The release has a Zenodo DOI and citation metadata. | Cite the exact DOI/version used. |
 | License | The public release uses `AGPL-3.0-or-later`. | Keep commercial/proprietary exceptions separate from the open license. |
 | Determinism | The library is designed around deterministic experiment specifications, digests, replay records, and artifact manifests. | Do not claim every user experiment is automatically deterministic unless seeds/configs/artifacts are preserved. |
@@ -500,9 +500,9 @@ Commercial or proprietary use cases that cannot comply with `AGPL-3.0-or-later` 
 
 Suggested citation target:
 
-- Software concept DOI: `10.5281/zenodo.20336664` (prior archived cut `v0.3.0b35`: `10.5281/zenodo.25433064`; earlier `v0.3.0a2`: `10.5281/zenodo.20337435`)
+- Software concept DOI: `10.5281/zenodo.20336664` (latest archived cut `v0.3.0b36`: `10.5281/zenodo.25490517`; earlier `v0.3.0b35`: `10.5281/zenodo.25433064`, `v0.3.0a2`: `10.5281/zenodo.20337435`)
 - Repository: `https://github.com/Parvaz-Jamei/codontrace-genesis`
-- Package: `codontrace==0.3.0b3`
+- Package: `codontrace==0.3.0b36` (latest published PyPI wheel; git identity `0.3.0b37`)
 
 ---
 

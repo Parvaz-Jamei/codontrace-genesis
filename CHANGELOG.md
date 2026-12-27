@@ -11,7 +11,7 @@
 
 ## [0.3.0b36] — 2026-12-21
 
-Development after v0.3.0b35. This tag does not replace the JOSS review version. The paper still reviews 0.3.0b35 (Zenodo 10.5281/zenodo.25433064). This version has no archive DOI of its own yet.
+Development after v0.3.0b35. Archived on Zenodo as `10.5281/zenodo.25490517` (concept DOI `10.5281/zenodo.20336664`); the JOSS review target was subsequently advanced to `0.3.0b37`.
 
 - Engine integrity stays fail-closed. Staged exogenous inputs are checked before they touch the live world. Resource amounts reject booleans and non-finite values. An interrupted step does not keep the previous generation result.
 - The source-digest walk skips a cache directory that disappears mid-walk. Hypothesis caches were never part of the digest.

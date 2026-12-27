@@ -60,6 +60,6 @@ https://joss.theoj.org/papers/new
    decisions, and you can stand behind the review statement in it.
 6. A Zenodo archive exists for the accepted version at the end of review. The
    concept DOI `10.5281/zenodo.20336664` resolves to the latest archived cut
-   (currently `v0.3.0b35`, `10.5281/zenodo.25433064`); mint a versioned DOI for
+   (currently `v0.3.0b36`, `10.5281/zenodo.25490517`); mint a versioned DOI for
    `v0.3.0b37` (or the final accepted tag) upon acceptance.
 7. Do not use AI in editor/reviewer email.

@@ -130,8 +130,9 @@ bundle from the command line:
 python -m codontrace.claimgate verify-he \
   docs/hard_experiment_02/results_v1.json --experiment he02
 
-# Audit any claimgate_bundle_v1 JSON and export RO-Crate 1.1 metadata
-python -m codontrace.claimgate audit bundle.json \
+# Audit a committed claimgate_bundle_v1 fixture and export RO-Crate 1.1 metadata
+python -m codontrace.claimgate audit \
+  tests/fixtures/claimgate/level2_difference.json \
   --export-jsonld ro-crate-metadata.json
 ```
 
@@ -175,12 +176,12 @@ correction fully traceable to raw seed records.
 | Artifact / Pack | $n$ | Key Contrast / Perturbation | Level | Blocking Rule / Status |
 |---|---:|---|---:|---|
 | HE01 v7 (source bias) | 30 | $+16.49$, $d_z=2.37$, $p=1.5{\times}10^{-4}$ | 4 | Passes rules; needs DOI for L5 |
-| HE02 v1b (food patch) | 30 | $+0.12$, $d_z=0.20$, $p=0.366$ (shuffled) | 1 | Failed decision rule (null) |
-| Ladder: reference | 30 | Level-4 baseline pack | 4 | Reference (needs DOI for L5) |
-| Ladder: 3 contrast defects | 30 | Identical arms, zero CI, or no pair | 1 | Expected drop (no contrast) |
-| Ladder: 2 integrity defects | 30 | Missing replay or empty limitations | 2 | Expected drop (replay / scope) |
+| HE02 v1b (food patch) | 30 | $+0.12$, $d_z=0.195$, $p=0.366$ (shuffled) | 1 | Failed decision rule (null) |
+| Ladder: reference | 16 | Level-4 baseline pack | 4 | Reference (needs DOI for L5) |
+| Ladder: 3 contrast defects | 16 | Identical arms, zero CI, or no pair | 1 | Expected drop (no contrast) |
+| Ladder: 2 integrity defects | 16 | Missing replay or empty limitations | 2 | Expected drop (replay / scope) |
 | Ladder: 3 seeds | 3 | Reduced seed count ($n < 16$) | 3 | Needs definition ($n \ge 16$) |
-| Ladder: 2 boundary packs | 30 | Placeholder hash; role relabeling | 4 | Known mismatch (see text) |
+| Ladder: 2 boundary packs | 16 | Placeholder hash; role relabeling | 4 | Known mismatch (see text) |
 
 : Summary of bundled experiments (HE01 v7, HE02 v1b) and the nine-pack ClaimGate ladder validation suite (`docs/claimgate/ladder_validation.json`).\label{tbl:audit_summary}
 
@@ -203,9 +204,9 @@ immediate value to external researchers is a reproducible reference for
 auditing paired simulation claims and testing new adapters against known pass,
 fail, and boundary cases. The release prepared for review is version 0.3.0b37,
 tracked under the Zenodo concept DOI
-([10.5281/zenodo.20336664](https://doi.org/10.5281/zenodo.20336664); prior
-archived cut 0.3.0b35 is
-[10.5281/zenodo.25433064](https://doi.org/10.5281/zenodo.25433064)).
+([10.5281/zenodo.20336664](https://doi.org/10.5281/zenodo.20336664); latest
+archived cut 0.3.0b36 is
+[10.5281/zenodo.25490517](https://doi.org/10.5281/zenodo.25490517)).
 
 # AI usage disclosure
 

@@ -172,15 +172,15 @@ original HE02 measurements alongside the v1b correction after a swallowed
 `TypeError` initially left effect sizes and $p$-values null, making the
 correction fully traceable to raw seed records.
 
-| Artifact / Pack | $n$ | Key Contrast ($\Delta$, $d_z$, $p_{\text{Holm}}$) | Level | Blocking Rule / Validation Status |
+| Artifact / Pack | $n$ | Key Contrast / Perturbation | Level | Blocking Rule / Status |
 |---|---:|---|---:|---|
-| HE01 v7 (source bias) | 30 | $+16.49$, $d_z=2.37$, $1.5{\times}10^{-4}$ | 4 | Passes all rules; needs campaign DOI for L5 |
-| HE02 v1b (food patch) | 30 | $+0.12$, $d_z=0.20$, $0.366$ (vs. shuffled) | 1 | `decision_rule_passed` (null vs. shuffled) |
-| Ladder: `reference` | 30 | Level-4 baseline pack | 4 | Reference (`archived_artifact_or_doi`) |
-| Ladder: 3 contrast defects | 30 | `identical_arms`, `zero_width_ci`, `no_paired_comparison` | 1 | Expected drop (`consistent_measured_difference`) |
-| Ladder: 2 integrity defects | 30 | `no_replay`, `empty_limitations` | 2 | Expected drop (`replay_audit` / `artifact_completeness`) |
-| Ladder: `three_seeds` | 3 | Reduced seed count ($n < 16$) | 3 | `needs_definition` (`seed_count_ge_16`) |
-| Ladder: 2 boundary packs | 30 | `placeholder_digest`, `drop_confirmatory_keep_sensitivity_role` | 4 | Known `mismatch` (semantic limits; see text) |
+| HE01 v7 (source bias) | 30 | $+16.49$, $d_z=2.37$, $p=1.5{\times}10^{-4}$ | 4 | Passes rules; needs DOI for L5 |
+| HE02 v1b (food patch) | 30 | $+0.12$, $d_z=0.20$, $p=0.366$ (shuffled) | 1 | Failed decision rule (null) |
+| Ladder: reference | 30 | Level-4 baseline pack | 4 | Reference (needs DOI for L5) |
+| Ladder: 3 contrast defects | 30 | Identical arms, zero CI, or no pair | 1 | Expected drop (no contrast) |
+| Ladder: 2 integrity defects | 30 | Missing replay or empty limitations | 2 | Expected drop (replay / scope) |
+| Ladder: 3 seeds | 3 | Reduced seed count ($n < 16$) | 3 | Needs definition ($n \ge 16$) |
+| Ladder: 2 boundary packs | 30 | Placeholder hash; role relabeling | 4 | Known mismatch (see text) |
 
 : Summary of bundled experiments (HE01 v7, HE02 v1b) and the nine-pack ClaimGate ladder validation suite (`docs/claimgate/ladder_validation.json`).\label{tbl:audit_summary}
 

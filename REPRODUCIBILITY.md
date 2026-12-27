@@ -2,12 +2,12 @@
 
 > Note: this guide was written for the `0.3.0b3` public beta, and its pins and
 > version strings below are kept as the record of that release. The current
-> version is `0.3.0b36` (see `pyproject.toml` and `CHANGELOG.md`); the steps
+> version is `0.3.0b37` (see `pyproject.toml` and `CHANGELOG.md`); the steps
 > apply unchanged, with the version pin replaced. The DOI below belongs to an
 > early software archive, not to a specific later release.
 
 Version target: `0.3.0b3`
-Release DOI: `10.5281/zenodo.20337435`
+Release DOI: concept DOI `10.5281/zenodo.20336664` (latest archived cut `v0.3.0b36`: `10.5281/zenodo.25490517`; earlier `v0.3.0b35`: `10.5281/zenodo.25433064`, `v0.3.0a2`: `10.5281/zenodo.20337435`)
 License: `AGPL-3.0-or-later`
 Status: Public beta research software
 Repository: `https://github.com/Parvaz-Jamei/codontrace-genesis`

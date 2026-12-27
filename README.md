@@ -8,7 +8,7 @@
   <a href="https://pypi.org/project/codontrace/"><img alt="PyPI" src="https://img.shields.io/pypi/v/codontrace?label=PyPI"></a>
   <a href="https://pypi.org/project/codontrace/"><img alt="Python versions (PyPI classifiers)" src="https://img.shields.io/pypi/pyversions/codontrace?label=Python"></a>
   <a href="https://github.com/Parvaz-Jamei/codontrace-genesis/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI on main" src="https://github.com/Parvaz-Jamei/codontrace-genesis/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://doi.org/10.5281/zenodo.20337435"><img alt="DOI" src="https://zenodo.org/badge/DOI/10.5281/zenodo.20337435.svg"></a>
+  <a href="https://doi.org/10.5281/zenodo.20336664"><img alt="DOI" src="https://zenodo.org/badge/DOI/10.5281/zenodo.20336664.svg"></a>
   <a href="https://github.com/Parvaz-Jamei/codontrace-genesis/blob/main/LICENSE"><img alt="License AGPL v3+" src="https://img.shields.io/badge/License-AGPL%20v3%2B-blue.svg"></a>
 </p>
 

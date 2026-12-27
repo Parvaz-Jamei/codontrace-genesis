@@ -500,7 +500,7 @@ Commercial or proprietary use cases that cannot comply with `AGPL-3.0-or-later` 
 
 Suggested citation target:
 
-- Software DOI: `10.5281/zenodo.20337435`
+- Software concept DOI: `10.5281/zenodo.20336664` (prior archived cut `v0.3.0b35`: `10.5281/zenodo.25433064`; earlier `v0.3.0a2`: `10.5281/zenodo.20337435`)
 - Repository: `https://github.com/Parvaz-Jamei/codontrace-genesis`
 - Package: `codontrace==0.3.0b3`
 

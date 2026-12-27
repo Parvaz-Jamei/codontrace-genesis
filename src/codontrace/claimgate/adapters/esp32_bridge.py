@@ -1,4 +1,4 @@
-"""ESP32 Moj-ه bridge for ClaimGate callers (re-export shim).
+"""ESP32 Moj-e bridge for ClaimGate callers (re-export shim).
 
 The device implementation lives in ``codontrace.swarm.devices.esp32`` and the STR
 disparity record and stop rule in ``codontrace.genesis.transferability``. The

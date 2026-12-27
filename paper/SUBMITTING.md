@@ -10,9 +10,9 @@ Paper files (ready now):
 - [`paper/paper.md`](paper.md)
 - [`paper/paper.bib`](paper.bib)
 
-The BAIC 2026 Persian manuscript is **not** in this repository. It is held
-outside the public tree while the congress reviews it, and `paper/baic/` is
-listed in `.gitignore`. The evidence it cites stays in the repository:
+The BAIC 2026 Persian manuscript is **not** in this repository. That earlier
+draft was not accepted or published and remains outside the public tree, with
+`paper/baic/` listed in `.gitignore`. The evidence it cites stays in the repository:
 `docs/claimgate/biomedical_study.json`, `docs/claimgate/defect_grid.json`,
 `docs/claimgate/risk_bar.json`, and `docs/hard_experiment_01/results_v7.json`.
 
@@ -55,8 +55,9 @@ https://joss.theoj.org/papers/new
    numbers it quotes).
 4. ORCID and affiliation in `paper.md` and `CITATION.cff` are what you want
    published.
-5. The AI usage disclosure in `paper.md` lists the tools and versions that were
-   actually used, and you can stand behind the review statement in it.
+5. The AI usage disclosure in `paper.md` accurately lists the AI tool families,
+   known model versions (where logged), scope of use, and human-authored design
+   decisions, and you can stand behind the review statement in it.
 6. A Zenodo archive exists for the accepted version at the end of review. The
    concept DOI `10.5281/zenodo.20336664` resolves to the latest archived cut
    (currently `v0.3.0b35`, `10.5281/zenodo.25433064`); mint a versioned DOI for

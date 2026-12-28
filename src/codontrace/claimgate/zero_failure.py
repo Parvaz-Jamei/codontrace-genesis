@@ -302,7 +302,8 @@ def cusum_two_sided(
     sigma0_floor: float = 0.25,
     *,
     reset_on_alarm: bool = True,
-    reset_on_unmask: bool = True,
+    reset_on_unmask: bool = False,
+    freeze_while_masked: bool = False,
     clean_mask: Sequence[bool] | None = None,
     period_steps: int = 288,
 ) -> CusumResult:
@@ -322,15 +323,28 @@ def cusum_two_sided(
     When ``clean_mask`` is supplied, ``episode_far_per_1000``,
     ``episode_far_per_period``, ``step_exceedance_per_1000``, ``rho1``, and the
     trend/AR(1) diagnostics are evaluated strictly over clean steps (returning
-    ``nan`` for FAR rates if zero clean steps remain). Deterministic linear
-    drift is separated from serial correlation via OLS linear detrending on
-    the clean series: ``linear_trend_warning`` flags ``R^2 >= 0.5`` with total
-    span ``|slope| * (clean_indices[-1] - clean_indices[0]) >= 0.5 * sigma0_effective``, while
-    ``ar1_warning`` tests ``|rho1_detrended| >= 0.1`` (Johnson & Bagshaw, 1974).
-    By default (``reset_on_unmask=True``), ``S_t^+``/``S_t^-`` reset on
-    ``False -> True`` transitions of ``clean_mask`` so masked fault intervals do
-    not bleed into subsequent clean steps; ``rho1`` and OLS detrending use true
-    step indices and contiguous clean pairs only.
+    ``nan`` for FAR rates if zero clean steps remain, and ``nan`` for ``rho1``
+    if ``n_clean >= 2`` with zero contiguous clean pairs). By default
+    (``reset_on_unmask=False, freeze_while_masked=False``), ``S_t^+``/``S_t^-``
+    accumulate continuously across masked steps so persistent faults straddling
+    a mask are not delayed; ``alarm_indices``, ``episode_start_indices``, and
+    ``first_alarm_index`` still include masked steps unless
+    ``freeze_while_masked=True`` skips updating the accumulator during masked
+    intervals (preserving pre-mask clean buildup while ignoring masked spikes).
+    Setting ``reset_on_unmask=True`` zeroes ``S_t^+``/``S_t^-`` on
+    ``False -> True`` transitions of ``clean_mask``; combining
+    ``freeze_while_masked=True`` with ``reset_on_unmask=True`` both skips
+    masked-step updates and discards pre-mask buildup upon unmasking. On gappy
+    clean series, lag-1 autocorrelation uses the missing-pair ratio
+    ``c1 / c0`` (Parzen, 1963; Dunsmuir & Robinson, 1981), which is not
+    guaranteed positive-definite on finite samples and is clamped to
+    ``[-1.0, 1.0]``. Deterministic linear drift
+    is separated from serial correlation via OLS linear detrending over true
+    step indices of the clean series: ``linear_trend_warning`` flags
+    ``R^2 >= 0.5`` with total span
+    ``|slope| * (clean_indices[-1] - clean_indices[0]) >= 0.5 * sigma0_effective``,
+    while ``ar1_warning`` tests ``math.isfinite(rho1_detrended) and abs(rho1_detrended) >= 0.1``
+    (Johnson & Bagshaw, 1974).
     """
     res = [_require_finite_float(r, f"residuals[{i}]") for i, r in enumerate(residuals)]
     if not res:
@@ -352,6 +366,8 @@ def cusum_two_sided(
         raise TypeError(f"reset_on_alarm must be a strict bool, got {reset_on_alarm!r}")
     if not isinstance(reset_on_unmask, bool):
         raise TypeError(f"reset_on_unmask must be a strict bool, got {reset_on_unmask!r}")
+    if not isinstance(freeze_while_masked, bool):
+        raise TypeError(f"freeze_while_masked must be a strict bool, got {freeze_while_masked!r}")
 
     if clean_mask is None:
         clean_indices = list(range(len(res)))
@@ -382,6 +398,11 @@ def cusum_two_sided(
             s_p = 0.0
             s_n = 0.0
             in_alarm_prev = False
+        if freeze_while_masked and not is_clean:
+            s_pos_list.append(s_p)
+            s_neg_list.append(s_n)
+            prev_clean = is_clean
+            continue
         z = r / sigma_eff
         s_p = max(0.0, s_p + z - k_f)
         s_n = max(0.0, s_n - z - k_f)
@@ -417,20 +438,25 @@ def cusum_two_sided(
         ep_far_period = math.nan
 
     def _contiguous_rho1(idx_seq: Sequence[int], vals: Sequence[float]) -> float:
-        if len(vals) < 2:
+        n_v = len(vals)
+        if n_v < 2:
             return 0.0
-        mean_v = math.fsum(vals) / float(len(vals))
+        mean_v = math.fsum(vals) / float(n_v)
         denom_v = math.fsum((v - mean_v) ** 2 for v in vals)
-        if denom_v == 0.0:
-            return 0.0
         pairs = [
             (vals[pos] - mean_v) * (vals[pos - 1] - mean_v)
-            for pos in range(1, len(idx_seq))
+            for pos in range(1, n_v)
             if idx_seq[pos] == idx_seq[pos - 1] + 1
         ]
         if not pairs:
+            return math.nan
+        if denom_v == 0.0:
             return 0.0
-        return math.fsum(pairs) / denom_v
+        if len(pairs) == n_v - 1:
+            return math.fsum(pairs) / denom_v
+        c1 = math.fsum(pairs) / float(len(pairs))
+        c0 = denom_v / float(n_v)
+        return max(-1.0 + 1e-9, min(1.0 - 1e-9, c1 / c0))
 
     clean_vals = [res[i] for i in clean_indices]
     rho1_raw = _contiguous_rho1(clean_indices, clean_vals)
@@ -455,7 +481,11 @@ def cusum_two_sided(
             ss_res = math.fsum(d * d for d in detrended)
             r2 = max(0.0, min(1.0, 1.0 - (ss_res / s_yy)))
             if ss_res <= 1e-24 * max(1.0, s_yy):
-                rho1_det = 0.0
+                has_contig = any(
+                    clean_indices[pos] == clean_indices[pos - 1] + 1
+                    for pos in range(1, n_clean)
+                )
+                rho1_det = 0.0 if has_contig else math.nan
             else:
                 rho1_det = _contiguous_rho1(clean_indices, detrended)
             span = float(clean_indices[-1] - clean_indices[0])
@@ -477,7 +507,7 @@ def cusum_two_sided(
         reset_on_alarm=reset_on_alarm,
         rho1=rho1_raw,
         rho1_detrended=rho1_det,
-        ar1_warning=abs(rho1_det) >= 0.1,
+        ar1_warning=math.isfinite(rho1_det) and abs(rho1_det) >= 0.1,
         linear_trend_slope=slope,
         linear_trend_r2=r2,
         linear_trend_warning=linear_warn,

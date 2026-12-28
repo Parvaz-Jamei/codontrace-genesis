@@ -334,8 +334,30 @@ def test_evaluate_detectability_frontier_generic_and_clamped() -> None:
         evaluate_detectability_frontier([1.0], baseline_value=101.0, clamp_bounds=(0.0, 100.0))
 
 
-def test_cusum_resets_on_unmask_and_avoids_gap_bridged_rho1() -> None:
-    # Sub-threshold buildup during masked fault steps (0..1) must not carry into clean index 2.
+def test_cusum_unmask_modes_and_gappy_rho1() -> None:
+    # Default (reset_on_unmask=False) preserves pre-mask buildup so a persistent fault
+    # straddling a masked window is detected without reset delay.
+    persist_res = [1.0, 1.0, 1.0, 1.0, 1.0]
+    persist_mask = [True, True, False, True, True]
+    c_default = cusum_two_sided(persist_res, sigma0=0.5, k=0.5, h=5.0, sigma0_floor=0.25, clean_mask=persist_mask)
+    assert c_default.alarm_indices == (3,)
+    c_zero = cusum_two_sided(
+        persist_res, sigma0=0.5, k=0.5, h=5.0, sigma0_floor=0.25, clean_mask=persist_mask, reset_on_unmask=True
+    )
+    assert c_zero.alarm_indices == ()
+    assert c_zero.s_pos[3] == 1.5
+
+    # freeze_while_masked=True preserves pre-mask clean buildup while ignoring masked spikes.
+    spike_res = [1.0, 10.0, 1.0, 1.0]
+    spike_mask = [True, False, True, True]
+    c_freeze = cusum_two_sided(
+        spike_res, sigma0=0.5, k=0.5, h=5.0, sigma0_floor=0.25, clean_mask=spike_mask, freeze_while_masked=True
+    )
+    assert c_freeze.s_pos[1] == 1.5
+    assert c_freeze.s_pos[2] == 3.0
+    assert c_freeze.alarm_indices == ()
+
+    # Sub-threshold buildup during masked fault steps (0..1) resets on unmask when reset_on_unmask=True.
     res = [1.0, 0.25, 0.625, 0.0, 0.0, 0.0]
     mask = [False, False, True, True, True, True]
     c_reset = cusum_two_sided(res, sigma0=0.25, k=0.5, h=5.0, sigma0_floor=0.25, clean_mask=mask, reset_on_unmask=True)
@@ -348,10 +370,41 @@ def test_cusum_resets_on_unmask_and_avoids_gap_bridged_rho1() -> None:
     assert c_carry.alarm_indices == (2,)
     assert c_carry.episode_far_per_1000 > 0.0
 
-    # Non-contiguous clean indices (0, 2, 4, 6) have zero contiguous (i-1, i) pairs => rho1 must be 0.0.
+    # Non-contiguous clean indices (0, 2, 4, 6) have zero contiguous (i-1, i) pairs => rho1 is NaN.
     alt_res = [1.0, 0.0, -1.0, 0.0, 1.0, 0.0, -1.0]
     alt_mask = [True, False, True, False, True, False, True]
     c_gap = cusum_two_sided(alt_res, sigma0=1.0, k=0.5, h=5.0, sigma0_floor=0.25, clean_mask=alt_mask)
-    assert c_gap.rho1 == 0.0
-    assert c_gap.rho1_detrended == 0.0
+    assert math.isnan(c_gap.rho1)
+    assert math.isnan(c_gap.rho1_detrended)
+    assert c_gap.ar1_warning is False
+
+    # Constant values over non-contiguous indices still yield NaN (not 0.0).
+    const_res = [1.0, 9.0, 1.0, 9.0, 1.0]
+    const_mask = [True, False, True, False, True]
+    c_const_gap = cusum_two_sided(const_res, sigma0=1.0, k=0.5, h=5.0, sigma0_floor=0.25, clean_mask=const_mask)
+    assert math.isnan(c_const_gap.rho1)
+    assert math.isnan(c_const_gap.rho1_detrended)
+    assert c_const_gap.ar1_warning is False
+
+    # Gappy contiguous pairs do not suffer missing-pair denominator attenuation,
+    # and clamp inside (-1, 1) so downstream effective_sample_size_ar1 never raises.
+    pair_res = [1.0, 1.0, 0.0, -1.0, -1.0, 0.0, 1.0, 1.0, 0.0, -1.0, -1.0]
+    pair_mask = [True, True, False, True, True, False, True, True, False, True, True]
+    c_pairs = cusum_two_sided(pair_res, sigma0=1.0, k=0.5, h=5.0, sigma0_floor=0.25, clean_mask=pair_mask)
+    assert math.isclose(c_pairs.rho1, 1.0 - 1e-9, abs_tol=1e-12)
+    assert effective_sample_size_ar1(8, c_pairs.rho1) >= 1.0
+
+    # OLS detrending over gappy clean indices uses true step indices (0, 1, 5, 6), not compressed ranks.
+    lin_res = [1.0, 3.0, 99.0, 99.0, 99.0, 11.0, 13.0]
+    lin_mask = [True, True, False, False, False, True, True]
+    c_lin = cusum_two_sided(lin_res, sigma0=1.0, k=0.5, h=5.0, sigma0_floor=0.25, clean_mask=lin_mask)
+    assert math.isclose(c_lin.linear_trend_slope, 2.0, abs_tol=1e-12)
+    assert math.isclose(c_lin.linear_trend_r2, 1.0, abs_tol=1e-12)
+    assert c_lin.linear_trend_warning is True
+    assert c_lin.rho1_detrended == 0.0
+
+    with pytest.raises(TypeError):
+        cusum_two_sided([0.1, 0.2], sigma0=1.0, reset_on_unmask=1)
+    with pytest.raises(TypeError):
+        cusum_two_sided([0.1, 0.2], sigma0=1.0, freeze_while_masked=1)
 

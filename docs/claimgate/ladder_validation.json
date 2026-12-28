@@ -1,5 +1,5 @@
 {
-  "digest": "c0ae679b6d4a94043999a6d483c2157f97f5cbb8fce2f953076f614f5d9dde6e",
+  "digest": "476466462964f516c491d6804973a490c691e80de4661be84e2255007f8a951e",
   "external_raters": false,
   "n_packs": 9,
   "not_a_population_error_rate": true,
@@ -22,7 +22,7 @@
       "paper_label": "expected",
       "paper_table3_level": 1,
       "public_name": "runtime_observation",
-      "report_digest": "e9a3df1083d552e9883e8ecb8b900a7c6b4c4016ae808fb913897ffbda373150"
+      "report_digest": "0618b168a89122a4c779703b60f09983cdb1b9959807fde3a1f66ee3b97d51ee"
     },
     {
       "auditor_level": 1,

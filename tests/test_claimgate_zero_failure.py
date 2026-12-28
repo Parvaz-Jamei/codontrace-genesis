@@ -332,3 +332,26 @@ def test_evaluate_detectability_frontier_generic_and_clamped() -> None:
         evaluate_detectability_frontier([1.0], baseline_value=10.0, clamp_bounds=(100.0, 0.0))
     with pytest.raises(ValueError):
         evaluate_detectability_frontier([1.0], baseline_value=101.0, clamp_bounds=(0.0, 100.0))
+
+
+def test_cusum_resets_on_unmask_and_avoids_gap_bridged_rho1() -> None:
+    # Sub-threshold buildup during masked fault steps (0..1) must not carry into clean index 2.
+    res = [1.0, 0.25, 0.625, 0.0, 0.0, 0.0]
+    mask = [False, False, True, True, True, True]
+    c_reset = cusum_two_sided(res, sigma0=0.25, k=0.5, h=5.0, sigma0_floor=0.25, clean_mask=mask, reset_on_unmask=True)
+    assert c_reset.s_pos[2] == 2.0
+    assert c_reset.episode_far_per_1000 == 0.0
+    assert c_reset.alarm_indices == ()
+
+    c_carry = cusum_two_sided(res, sigma0=0.25, k=0.5, h=5.0, sigma0_floor=0.25, clean_mask=mask, reset_on_unmask=False)
+    assert c_carry.s_pos[2] == 6.0
+    assert c_carry.alarm_indices == (2,)
+    assert c_carry.episode_far_per_1000 > 0.0
+
+    # Non-contiguous clean indices (0, 2, 4, 6) have zero contiguous (i-1, i) pairs => rho1 must be 0.0.
+    alt_res = [1.0, 0.0, -1.0, 0.0, 1.0, 0.0, -1.0]
+    alt_mask = [True, False, True, False, True, False, True]
+    c_gap = cusum_two_sided(alt_res, sigma0=1.0, k=0.5, h=5.0, sigma0_floor=0.25, clean_mask=alt_mask)
+    assert c_gap.rho1 == 0.0
+    assert c_gap.rho1_detrended == 0.0
+

@@ -250,6 +250,11 @@ def lag1_autocorr_marriott_pope(values: Sequence[float]) -> float:
     approximation ``E[r_1] ~ rho - (1 + 3 * rho) / n`` to yield
     ``r1_mp = (n * r1 + 1) / (n - 3)`` for ``n >= 4``, clamped strictly to
     ``(-1 + 1e-9, 1 - 1e-9)`` for stationarity-safe downstream use.
+
+    Note: for small samples (``n = 4..8``), the factor ``(n / (n - 3))^2``
+    inflates variance by ``2.56x..16x`` and frequently saturates at the
+    stationarity clamp (collapsing ``N_eff`` to ``1.0``); prefer ``n >= 15-20``
+    for reliable bias-corrected ``rho_1`` estimates.
     """
     cleaned = [_require_finite_float(v, f"values[{i}]") for i, v in enumerate(values)]
     n = len(cleaned)
@@ -297,6 +302,7 @@ def cusum_two_sided(
     sigma0_floor: float = 0.25,
     *,
     reset_on_alarm: bool = True,
+    reset_on_unmask: bool = True,
     clean_mask: Sequence[bool] | None = None,
     period_steps: int = 288,
 ) -> CusumResult:
@@ -319,8 +325,12 @@ def cusum_two_sided(
     ``nan`` for FAR rates if zero clean steps remain). Deterministic linear
     drift is separated from serial correlation via OLS linear detrending on
     the clean series: ``linear_trend_warning`` flags ``R^2 >= 0.5`` with total
-    span ``|slope| * (n_clean - 1) >= 0.5 * sigma0_effective``, while
+    span ``|slope| * (clean_indices[-1] - clean_indices[0]) >= 0.5 * sigma0_effective``, while
     ``ar1_warning`` tests ``|rho1_detrended| >= 0.1`` (Johnson & Bagshaw, 1974).
+    By default (``reset_on_unmask=True``), ``S_t^+``/``S_t^-`` reset on
+    ``False -> True`` transitions of ``clean_mask`` so masked fault intervals do
+    not bleed into subsequent clean steps; ``rho1`` and OLS detrending use true
+    step indices and contiguous clean pairs only.
     """
     res = [_require_finite_float(r, f"residuals[{i}]") for i, r in enumerate(residuals)]
     if not res:
@@ -340,6 +350,8 @@ def cusum_two_sided(
     p_steps = _require_strict_int(period_steps, "period_steps", min_value=1)
     if not isinstance(reset_on_alarm, bool):
         raise TypeError(f"reset_on_alarm must be a strict bool, got {reset_on_alarm!r}")
+    if not isinstance(reset_on_unmask, bool):
+        raise TypeError(f"reset_on_unmask must be a strict bool, got {reset_on_unmask!r}")
 
     if clean_mask is None:
         clean_indices = list(range(len(res)))
@@ -363,7 +375,13 @@ def cusum_two_sided(
     s_p = 0.0
     s_n = 0.0
     in_alarm_prev = False
+    prev_clean = True
     for idx, r in enumerate(res):
+        is_clean = True if clean_mask is None else clean_mask[idx]
+        if reset_on_unmask and is_clean and not prev_clean:
+            s_p = 0.0
+            s_n = 0.0
+            in_alarm_prev = False
         z = r / sigma_eff
         s_p = max(0.0, s_p + z - k_f)
         s_n = max(0.0, s_n - z - k_f)
@@ -382,6 +400,7 @@ def cusum_two_sided(
                 in_alarm_prev = True
         else:
             in_alarm_prev = False
+        prev_clean = is_clean
 
     clean_set = set(clean_indices)
     n_clean = len(clean_indices)
@@ -397,29 +416,50 @@ def cusum_two_sided(
         ep_far_1000 = math.nan
         ep_far_period = math.nan
 
+    def _contiguous_rho1(idx_seq: Sequence[int], vals: Sequence[float]) -> float:
+        if len(vals) < 2:
+            return 0.0
+        mean_v = math.fsum(vals) / float(len(vals))
+        denom_v = math.fsum((v - mean_v) ** 2 for v in vals)
+        if denom_v == 0.0:
+            return 0.0
+        pairs = [
+            (vals[pos] - mean_v) * (vals[pos - 1] - mean_v)
+            for pos in range(1, len(idx_seq))
+            if idx_seq[pos] == idx_seq[pos - 1] + 1
+        ]
+        if not pairs:
+            return 0.0
+        return math.fsum(pairs) / denom_v
+
     clean_vals = [res[i] for i in clean_indices]
-    rho1_raw = lag1_autocorrelation(clean_vals)
+    rho1_raw = _contiguous_rho1(clean_indices, clean_vals)
     slope = 0.0
     r2 = 0.0
     rho1_det = rho1_raw
     linear_warn = False
     if n_clean >= 3:
-        t_mean = 0.5 * float(n_clean - 1)
+        t_mean = math.fsum(float(i) for i in clean_indices) / float(n_clean)
         y_mean = math.fsum(clean_vals) / float(n_clean)
-        s_tt = math.fsum((float(t) - t_mean) ** 2 for t in range(n_clean))
-        s_ty = math.fsum((float(t) - t_mean) * (y - y_mean) for t, y in enumerate(clean_vals))
+        s_tt = math.fsum((float(i) - t_mean) ** 2 for i in clean_indices)
+        s_ty = math.fsum(
+            (float(i) - t_mean) * (y - y_mean) for i, y in zip(clean_indices, clean_vals, strict=True)
+        )
         s_yy = math.fsum((y - y_mean) ** 2 for y in clean_vals)
         if s_tt > 0.0 and s_yy > 0.0:
             slope = s_ty / s_tt
             intercept = y_mean - slope * t_mean
-            detrended = [y - (intercept + slope * float(t)) for t, y in enumerate(clean_vals)]
+            detrended = [
+                y - (intercept + slope * float(i)) for i, y in zip(clean_indices, clean_vals, strict=True)
+            ]
             ss_res = math.fsum(d * d for d in detrended)
             r2 = max(0.0, min(1.0, 1.0 - (ss_res / s_yy)))
             if ss_res <= 1e-24 * max(1.0, s_yy):
                 rho1_det = 0.0
             else:
-                rho1_det = lag1_autocorrelation(detrended)
-            linear_warn = (r2 >= 0.5) and (abs(slope) * float(n_clean - 1) >= 0.5 * sigma_eff)
+                rho1_det = _contiguous_rho1(clean_indices, detrended)
+            span = float(clean_indices[-1] - clean_indices[0])
+            linear_warn = (r2 >= 0.5) and (abs(slope) * span >= 0.5 * sigma_eff)
 
     return CusumResult(
         s_pos=tuple(s_pos_list),

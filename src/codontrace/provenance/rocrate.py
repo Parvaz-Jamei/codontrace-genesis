@@ -172,6 +172,36 @@ def build_rocrate_metadata(
             }
         )
 
+    # RO-Crate 1.1 requires flattened JSON-LD: every entity is a direct child of
+    # @graph, and references use {"@id": ...} (spec sections "RO-Crate
+    # Structure" and appendix "RO-Crate JSON-LD"). Each additionalProperty
+    # PropertyValue is therefore a top-level contextual entity with a stable
+    # local @id derived from the root dataset and the property name.
+    property_nodes: list[dict[str, Any]] = []
+    property_refs: list[dict[str, str]] = []
+
+    def _add_root_property(name: str, value: Any) -> None:
+        node_id = f"#root-{name}"
+        property_nodes.append(
+            {
+                "@id": node_id,
+                "@type": "PropertyValue",
+                "name": name,
+                "value": value,
+            }
+        )
+        property_refs.append({"@id": node_id})
+
+    _add_root_property("code_sha", record.code_sha)
+    _add_root_property("config_digest", record.config_digest)
+    _add_root_property("seeds", list(record.seeds))
+    if record.preregistration_digest:
+        _add_root_property("preregistration_digest", record.preregistration_digest)
+    if record.report_digest is not None:
+        _add_root_property("claim_audit_report_digest", record.report_digest)
+    if record.achieved_level is not None:
+        _add_root_property("achieved_claim_level", record.achieved_level)
+
     root_dataset: dict[str, Any] = {
         "@id": "./",
         "@type": ["Dataset", "prov:Entity"],
@@ -182,38 +212,10 @@ def build_rocrate_metadata(
         "prov:wasGeneratedBy": {"@id": activity_id},
         "prov:wasAttributedTo": {"@id": software_id},
         "identifier": record.bundle_digest or record.config_digest,
-        "additionalProperty": [
-            {"@type": "PropertyValue", "name": "code_sha", "value": record.code_sha},
-            {"@type": "PropertyValue", "name": "config_digest", "value": record.config_digest},
-            {"@type": "PropertyValue", "name": "seeds", "value": list(record.seeds)},
-        ],
+        "additionalProperty": property_refs,
     }
     if record.timestamp:
         root_dataset["datePublished"] = record.timestamp
-    if record.preregistration_digest:
-        root_dataset["additionalProperty"].append(
-            {
-                "@type": "PropertyValue",
-                "name": "preregistration_digest",
-                "value": record.preregistration_digest,
-            }
-        )
-    if record.report_digest is not None:
-        root_dataset["additionalProperty"].append(
-            {
-                "@type": "PropertyValue",
-                "name": "claim_audit_report_digest",
-                "value": record.report_digest,
-            }
-        )
-    if record.achieved_level is not None:
-        root_dataset["additionalProperty"].append(
-            {
-                "@type": "PropertyValue",
-                "name": "achieved_claim_level",
-                "value": record.achieved_level,
-            }
-        )
 
     activity_node: dict[str, Any] = {
         "@id": activity_id,
@@ -262,6 +264,7 @@ def build_rocrate_metadata(
         software_node,
         config_node,
         seeds_node,
+        *property_nodes,
     ]
     if record.preregistration_digest:
         graph.append(

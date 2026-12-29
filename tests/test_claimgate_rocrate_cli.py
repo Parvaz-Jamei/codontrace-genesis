@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from codontrace.claimgate.__main__ import main
 from codontrace.claimgate.adapters.codontrace import bundle_from_hard_experiment_01
@@ -43,7 +44,7 @@ def test_cli_export_jsonld_writes_valid_deterministic_rocrate(tmp_path: Path, ca
     by_id = {node["@id"]: node for node in exported["@graph"]}
     assert by_id[ROCRATE_METADATA_FILENAME]["conformsTo"] == {"@id": ROCRATE_SPEC_ID}
     root = by_id["./"]
-    props = {item["name"]: item["value"] for item in root["additionalProperty"]}
+    props = _resolve_additional_properties(exported, root)
     assert props["config_digest"] == bundle.config_digest
     assert props["seeds"] == list(bundle.seeds)
     assert props["achieved_claim_level"] == 4
@@ -134,3 +135,19 @@ def test_cli_export_jsonld_sanitizes_unsafe_run_id_fragments(tmp_path: Path, cap
     validate_rocrate_metadata(fallback_exported)
     fallback_by_id = {node["@id"]: node for node in fallback_exported["@graph"]}
     assert fallback_by_id["./"]["prov:wasGeneratedBy"] == {"@id": "#campaign-run"}
+
+
+def _resolve_additional_properties(payload: dict[str, Any], root: dict[str, Any]) -> dict[str, Any]:
+    """Map root additionalProperty @id references to their top-level PropertyValue entities.
+
+    RO-Crate 1.1 flattened JSON-LD keeps every PropertyValue as a direct child of
+    @graph, so the root dataset only stores {"@id": ...} references.
+    """
+    by_id = {node["@id"]: node for node in payload["@graph"]}
+    resolved = {}
+    for ref in root["additionalProperty"]:
+        assert set(ref) == {"@id"}, ref
+        entity = by_id[ref["@id"]]
+        assert entity["@type"] == "PropertyValue"
+        resolved[entity["name"]] = entity["value"]
+    return resolved

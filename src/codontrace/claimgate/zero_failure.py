@@ -338,7 +338,7 @@ def cusum_two_sided(
     clean series, lag-1 autocorrelation uses the missing-pair ratio
     ``c1 / c0`` (Parzen, 1963; Dunsmuir & Robinson, 1981), which is not
     guaranteed positive-definite on finite samples and is clamped to
-    ``[-1.0, 1.0]``. Deterministic linear drift
+    ``[-(1 - 1e-9), 1 - 1e-9]``. Deterministic linear drift
     is separated from serial correlation via OLS linear detrending over true
     step indices of the clean series: ``linear_trend_warning`` flags
     ``R^2 >= 0.5`` with total span

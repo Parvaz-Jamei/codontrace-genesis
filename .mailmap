@@ -1,0 +1,11 @@
+# Canonical author identity for git log / shortlog / blame (see gitmailmap(5)).
+# All entries below are the same person (Parvaz Jamei), recorded under
+# different local git configurations over the project's history.
+Parvaz Jamei <parvaz.jamie@gmail.com> parvaz-jamie <parvaz.jamie@gmail.com>
+Parvaz Jamei <parvaz.jamie@gmail.com> <75752108+Parvaz-Jamei@users.noreply.github.com>
+Parvaz Jamei <parvaz.jamie@gmail.com> <parvaz.jamei@users.noreply.github.com>
+Parvaz Jamei <parvaz.jamie@gmail.com> <Parvaz-Jamei@users.noreply.github.com>
+Parvaz Jamei <parvaz.jamie@gmail.com> <parvaz.nic@gmail.com>
+Parvaz Jamei <parvaz.jamie@gmail.com> <parvaz@local>
+Parvaz Jamei <parvaz.jamie@gmail.com> <codontrace@local>
+Parvaz Jamei <parvaz.jamie@gmail.com> <eldred.becker@users.noreply.local>

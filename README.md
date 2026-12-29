@@ -355,6 +355,7 @@ The second call stays on the biomedical port. It does not start the engine. Map:
 
 | Document | Use it for |
 |---|---|
+| [`docs/API_REFERENCE.md`](docs/API_REFERENCE.md) | Public API reference: main classes, functions, and CLI commands |
 | [`CLAIMS.md`](CLAIMS.md) | Allowed, candidate, and blocked claims |
 | [`docs/WHY_NOT_INTELLIGENCE_YET.md`](docs/WHY_NOT_INTELLIGENCE_YET.md) | Why the literature gap is not a near miss |
 | [`docs/PHASE_INDEX.md`](docs/PHASE_INDEX.md) | Pointers for phases H–L |

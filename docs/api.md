@@ -1,5 +1,7 @@
 # Public API Highlights
 
+For signatures of the main classes, functions and CLI commands, see [`API_REFERENCE.md`](API_REFERENCE.md); this page shows worked usage examples.
+
 ## Professional multi-agent run
 
 ```python

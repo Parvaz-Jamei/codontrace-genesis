@@ -16,168 +16,213 @@ authors:
 affiliations:
   - name: Independent researcher
     index: 1
-date: 20 December 2026
+date: 27 December 2026
 bibliography: paper.bib
 ---
 
 # Summary
 
-Imagine a population of computer programs that can send each other messages
-about where to find food. When the programs exchange messages, they finish
-with more energy than when the channel is switched off. Does that mean they
-used the information in the messages? One way to find out is to leave the
-channel open and shuffle the messages. If performance holds up,
-what benefit can we attribute to the information itself?
+When digital organisms exchange messages about food and finish with more energy
+than when the channel is switched off, does the benefit come from message
+content or merely from keeping the channel active? Shuffling the messages while
+leaving the channel open tests that distinction directly: if performance holds
+up under shuffled messages, the experiment has not isolated an informational
+advantage.
 
 CodonTrace Genesis is a Python package for running digital evolution
-experiments and inspecting the evidence behind their conclusions. Researchers
-can simulate populations of digital organisms, change how they exchange
-information, and track what happens to individual organisms and their
-descendants. A separate component, ClaimGate, reads the experiment records.
-It reports which conclusions meet a stated set of requirements and identifies
-the evidence missing for a stronger claim. A reviewer can inspect that
-decision without running the simulated world.
+experiments and auditing the evidence behind their conclusions. Researchers can
+simulate populations of digital organisms, manipulate how they exchange
+information, and record per-seed trajectories and energy ledgers. A decoupled
+component, ClaimGate, evaluates structured experiment bundles against an
+explicit six-level evidence policy, reporting which conclusions are supported
+and which requirements remain unmet for a stronger claim. Reviewers can inspect
+and replay that audit without executing the simulated world.
 
 # Statement of need
 
-A result in digital evolution often rests on several comparisons. Turning off
-a communication channel tests whether access to the channel matters. Changing
-the contents of messages while keeping the channel open asks a different
-question. A table of average outcomes can obscure which comparison the
-researcher designated as decisive, particularly when several controls give
-similar results.
+Conclusions in digital evolution and agent-based modeling often depend on a
+hierarchy of negative controls. Disabling a communication channel tests channel
+access, whereas replacing or shuffling message payloads while keeping the
+channel active isolates message content. Aggregate tables frequently obscure
+which contrast was pre-designated as decisive, especially when several controls
+produce similar means.
 
-The unit of replication matters as well. A simulation may record thousands
-of observations from one world. Those observations share a history. Treating
-each as an independent experiment can give a misleading impression of
-precision. Researchers comparing interventions need to preserve the
-relationship between runs started with the same random seed. Reviewers need
-to see which observations entered each comparison and what happened when
-a required control failed.
-
-CodonTrace Genesis keeps the roles of the experimental groups, the outcomes
-for each seed, and the decision rule together. This gives researchers a
-record they can revisit when a summary changes or a proposed explanation
-comes under scrutiny.
+The unit of replication is equally critical. One simulated world can emit
+thousands of organism-level measurements that share a common lineage and
+environment; treating them as independent observations introduces
+pseudoreplication [@hurlbert1984pseudoreplication] and inflates apparent
+precision. Comparing interventions reliably requires pairing runs started from
+the same random seed, tracking multiplicity across contrasts, and preserving
+failed controls alongside positive ones. CodonTrace Genesis binds experimental
+arm roles, per-seed outcomes, replay digests, and decision rules into one
+auditable record that authors and reviewers can re-evaluate whenever an
+analysis is corrected or challenged.
 
 # State of the field
 
-Avida supports experiments with populations of self-replicating programs
-[@ofria2004avida]. MABE lets researchers combine different models of agents,
-environments, and evolution [@bohm2017mabe]. Work on quality diversity has
-also shown why performance and reproducibility deserve separate attention
-when evaluating solutions under uncertainty [@flageat2026reproducibility].
+Mature platforms support constructing and analyzing digital evolution and
+agent-based systems. Avida [@ofria2004avida] and MABE [@bohm2017mabe] enable
+controlled studies of self-replicating programs and modular evolving agents,
+while Empirical [@vostinar2024empirical] provides a C++ library for research
+and educational artificial-life software. Downstream analysis tools such as
+hstrat [@moreno2022hstrat] and the MODES toolbox [@dolson2019modes] quantify
+phylogenetic history and open-ended dynamics, Mesa 3 [@terhoeven2025mesa3]
+anchors Python agent-based modeling, and quality-diversity research highlights
+why performance and reproducibility require separate evaluation under
+uncertainty [@flageat2026reproducibility].
 
-Related tools address different parts of the review process.
-The ODD protocol provides a structure for describing how a model works
-[@grimm2020odd]. The statistical checking tool `statcheck` can detect
-inconsistencies between reported test statistics and their associated
-$p$-values [@nuijten2020statcheck]. Even a well-documented model with internally consistent statistics can
-lack the control needed to support a particular explanation.
+Complementary ecosystems address documentation, provenance, and statistical
+checking. The ODD protocol standardizes model descriptions [@grimm2020odd],
+`statcheck` flags arithmetic inconsistencies between reported test statistics
+and $p$-values [@nuijten2020statcheck], and `simChef` structures reproducible
+simulation workflows in R [@duncan2024simchef]. Provenance systems such as
+BioProv [@salazar2021bioprov], DataLad [@halchenko2021datalad], Consist
+[@needell2026consist], and RO-Crate [@soilandreyes2022rocrate] track execution
+lineage, caching, and archival packaging. Yet even a well-documented workflow
+with intact provenance and consistent arithmetic can still lack the negative
+control or paired replication required to justify a causal claim.
 
-That gap motivated a separate auditor. Building the decision rules into a
-single simulator would tie each rule to that simulator's representation of
-a population. Instead, ClaimGate accepts a common record of the experiment.
-The accompanying simulator provides a working example in which the full
-path from an intervention to the audit can be inspected. An adapter for
-another simulator needs to establish how its output maps to the same
-experimental roles and measurements.
+Rather than embedding policy rules inside one simulator or duplicating general
+workflow engines, CodonTrace Genesis introduces a simulator-agnostic evidence
+auditor (ClaimGate) paired with a reference digital-evolution simulator. This
+separation lets external adapters map exported logs into the same evidence
+schema while keeping the simulator self-contained as an end-to-end verifiable
+benchmark.
 
 # Software design
 
-The simulator represents organisms with heritable genomes and records
-energy transactions in a ledger. Organisms can exchange small messages
-called capsules. An experiment can change which senders are eligible,
-replace message contents, or disable exchange. The recorded energy balance,
-called ATP in the software, is a quantity defined by the model. It has no
-calibration in physical units.
+The simulator models organisms with heritable genomes, an internal energy
+ledger (called ATP in the software, with no physical calibration), and
+exchangeable messages called capsules. Experiments can alter sender
+eligibility, substitute fixed payloads, shuffle messages, or disable exchange.
+Adapters serialize outputs into a canonical JSON evidence bundle
+(`claimgate_bundle_v1`) containing the software version, configuration SHA-256
+digest, random seeds, arm roles, paired outcomes, replay digests, and declared
+limitations (\autoref{fig:architecture}). A matching digest verifies recorded
+inputs but does not prove prospective preregistration.
 
-An adapter assembles a structured record called an evidence bundle. It
-includes the software version, a fingerprint of the configuration, random
-seeds, experimental groups, measurements, comparisons, and references to
-the files supporting the analysis. The audit can therefore distinguish
-a missing comparison from a measured difference close to zero. A matching
-fingerprint helps identify the recorded inputs but cannot establish that
-a protocol was registered before data collection.
+![ClaimGate architecture and evidence flow from simulator adapters to the six-level audit ladder.\label{fig:architecture}](figures/claimgate_architecture.png){ width=100% }
 
-For paired experiments, the statistical routines work with differences
-between outcomes for the same seed. They provide standardized effect sizes,
-bootstrap confidence intervals, and sign-flip tests. By default, the test
-enumerates all sign patterns for up to 20 pairs and samples patterns above
-that limit. An opt-in exact meet-in-the-middle calculation supports up to
-40 pairs. Keeping this choice explicit lets a researcher trade computation
-time for the removal of sampling variability in the test itself.
+For paired contrasts, the statistical engine operates on within-seed
+differences, computing Cohen's $d_z$, bias-corrected and accelerated (BCa)
+bootstrap confidence intervals [@efron1987bootstrap], Holm-adjusted $p$-values,
+and paired sign-flip tests. By default, sign flips are enumerated exactly up to
+20 pairs and sampled via Monte Carlo above that threshold; an
+opt-in exact meet-in-the-middle routine covers up to 40 pairs to eliminate
+Monte Carlo variability when desired. Following discrete permutation bounds
+[@phipson2010permutation], ClaimGate enforces the exact two-sided paired
+sign-flip floor ($2 / 2^k$ over $k$ nonzero paired deltas, evaluated without
+overflow via `math.frexp`), caps approximate test labels (and unrecognized
+labels when $2 / 2^n \ge 0.05$) at level 1, and rejects all-zero, placeholder-prefixed,
+or malformed evidence digests.
 
-ClaimGate assigns one of six ordered levels, from 0 to 5. Its report lists
-warnings and requirements for the next level. For example, a failed decision
-rule can limit a completed experiment to a runtime observation even when
-some comparisons favor the treatment. The levels express the package's
-evidence policy. They do not measure the probability that a hypothesis is true.
+ClaimGate assigns one of six ordered policy levels (0--5) and lists
+`missing_for_next` requirements and warnings. Levels represent checklist
+compliance rather than hypothesis probabilities: a failed decision rule caps a
+completed run at level 1 even if secondary contrasts favor treatment. Bundles
+export to RO-Crate 1.1 JSON-LD via `--export-jsonld`
+[@soilandreyes2022rocrate], and a Zenodo client stages multi-file archival
+deposits. A reviewer can replay a bundled experiment or audit a standalone
+bundle from the command line:
 
-The separation has a practical cost. The auditor depends on the adapter to
-identify what each measurement represents. The preliminary Avida reader
-distinguishes a fitness column from the simulation clock. The MABE2 reader
-reduces repeated observations to a terminal value for each seed. Both read
-exported files and cover a limited set of formats. Similar limits apply to
-other interfaces. A biomedical `DomainProfile` records a declared context of
-use and restricts claim labels. It is not a device certification.
-`SimEsp32Bridge` simulates a hardware connection and supplies no evidence
-of performance on a physical robot. An optional serial-sensor path can record
-an external reading as a replayable world event. Its companion firmware is in
-a separate repository, and no experiment has been run on a physical board.
+```bash
+# Replay paired contrasts and audit HE02 from committed artifacts
+python -m codontrace.claimgate verify-he \
+  docs/hard_experiment_02/results_v1.json --experiment he02
+
+# Audit a committed claimgate_bundle_v1 fixture and export RO-Crate 1.1 metadata
+python -m codontrace.claimgate audit \
+  tests/fixtures/claimgate/level2_difference.json \
+  --export-jsonld ro-crate-metadata.json
+```
+
+Decoupling carries an explicit boundary: the auditor trusts each adapter to map
+external columns faithfully. The preliminary Avida and MABE2 readers parse
+exported tabular logs for a limited set of formats (distinguishing fitness from
+clock columns or reducing trajectories to terminal per-seed values). Likewise,
+a biomedical `DomainProfile` records declared context of use and restricts
+claim labels—it is not a device certification. The hardware-in-the-loop bundle
+adapter (`bundle_from_hil_study`, currently housed alongside `DomainProfile`
+in the biomedical adapter module) and `McuProvenance` (in the ESP32 device
+module) pair with `SimEsp32Bridge`, which simulates a serial link and supplies
+no physical-hardware evidence; an optional serial-sensor path records external
+readings as replayable world events, while companion firmware lives in a
+separate repository and no physical-board experiment is bundled here.
 
 # Research impact statement
 
-The repository includes two experiments that illustrate how the choice of
-control affects interpretation. Both use 30 paired seeds and measure the
-mean energy remaining in receiving organisms at the end of a run. In the
-first experiment (HE01), the treatment favors senders with higher fitness.
-The recorded comparisons include removing that preference, disabling the
-channel, and replacing the message with a fixed instruction. ClaimGate
-assigns the version 7 record level 4. The package names that level a
-replicated effect, and the stored ceiling field `intervention_supported`
-occupies the same rung. The replication here is across seeds within one study.
+Two bundled 30-seed experiments demonstrate how ClaimGate distinguishes
+supported interventions from plausible-looking nulls (\autoref{tbl:audit_summary}).
+In HE01 (schema v7), preferring higher-fitness senders increases receiver
+terminal ATP by $+16.49$ units over unbiased sending ($d_z = 2.37$,
+$p_{\text{Holm}} = 1.5 \times 10^{-4}$) and $+30.67$ over channel-off and
+content-null controls ($d_z = 2.31$). Because all required controls, replay
+verification, and sample-size thresholds ($n \ge 16$) pass, ClaimGate assigns
+level 4 (`replicated_effect`, ceiling `intervention_supported`, representing
+within-study multi-seed replication).
 
-The food-patch experiment (HE02) returns to the question in the opening
-example. The treatment exceeded both the channel-off control and the
-fixed-instruction control by an average of 0.53 model energy units. Against
-shuffled messages, the difference was 0.12 units, with a Holm-adjusted
-$p$-value of 0.366. The experiment did not establish an advantage over the
-shuffled control. ClaimGate therefore retains level 1, a runtime observation.
-Receivers adopted 22.4 messages per run in the treatment, 20.3 when the
-payload was a fixed instruction, and 19.47 when messages were shuffled.
-A shuffled control matched for adoption count would help distinguish the
-effects of message content and frequency.
+In HE02 (food-patch messaging), treatment exceeds channel-off and content-null
+controls by $+0.53$ units ($d_z = 1.13$, $p_{\text{Holm}} = 1.5 \times 10^{-4}$),
+but differs from shuffled messages by only $+0.12$ units ($d_z = 0.195$,
+$p_{\text{Holm}} = 0.366$). Because the decisive informational control fails,
+ClaimGate holds HE02 at level 1 (`runtime_observation`). Mean receiver
+adoptions were 22.4 (treatment), 20.3 (content-null), and 19.47 (shuffled),
+indicating that an adoption-matched shuffle control is needed to separate
+content from message frequency. Crucially, the repository preserves the
+original HE02 measurements alongside the v1b correction after a swallowed
+`TypeError` initially left effect sizes and $p$-values null, making the
+correction fully traceable to raw seed records.
 
-The repository preserves the original measurements alongside a corrected
-analysis of HE02. A software error had left the effect size and $p$-value
-empty. The correction used the same seed records, so the revised comparisons
-can be traced to the original observations. The release also includes six
-planted defects, scored against a level 4 reference. A missing paired
-comparison, identical arms, or a zero-width interval each falls to level 1.
-A missing replay record or an empty limitations list falls to level 2.
-A sample of three seeds falls to level 3. These cases check specific rules.
-They do not estimate an error rate for published studies.
+| Artifact / Pack | $n$ | Key Contrast / Perturbation | Level | Blocking Rule / Status |
+|---|---:|---|---:|---|
+| HE01 v7 (source bias) | 30 | $+16.49$, $d_z=2.37$, $p=1.5{\times}10^{-4}$ | 4 | Passes rules; needs DOI for L5 |
+| HE02 v1b (food patch) | 30 | $+0.12$, $d_z=0.195$, $p=0.366$ (shuffled) | 1 | Failed decision rule (null) |
+| Ladder: reference | 16 | Level-4 baseline pack | 4 | Reference (needs DOI for L5) |
+| Ladder: 3 contrast defects | 16 | Identical arms, zero CI, or no pair | 1 | Expected drop (no contrast) |
+| Ladder: 2 integrity defects | 16 | Missing replay or empty limitations | 2 | Expected drop (replay / scope) |
+| Ladder: 3 seeds | 3 | Reduced seed count ($n < 16$) | 3 | Needs definition ($n \ge 16$) |
+| Ladder: 2 boundary packs | 16 | Placeholder hash; role relabeling | 4 | Known mismatch (see text) |
 
-The examples document use by the author. Their immediate value to other
-researchers is that they can inspect two contrasting decisions, reproduce
-the audits, and test changes to an adapter against known cases. The archived
-release reviewed with this paper is version 0.3.0b35
-([10.5281/zenodo.25433064](https://doi.org/10.5281/zenodo.25433064)).
+: Summary of bundled experiments (HE01 v7, HE02 v1b) and the nine-pack ClaimGate ladder validation suite (`docs/claimgate/ladder_validation.json`).\label{tbl:audit_summary}
+
+The committed validation suite (`docs/claimgate/ladder_validation.json`,
+$n_{\text{packs}} = 9$) scores eight perturbed packs against a level-4
+reference. Five defects drop as expected to level 1 or 2, and `three_seeds`
+drops to level 3 (`needs_definition`). Two further packs are explicitly
+recorded as `mismatch` cases that remain at level 4: `placeholder_digest`
+stores `sha256("placeholder")`, which satisfies 64-character hex syntax even
+though its semantic origin is synthetic, and
+`drop_confirmatory_keep_sensitivity_role` relabels a confirmatory arm as a
+sensitivity arm so a paired contrast still exists. Keeping both boundary cases
+visible in the validation artifact documents what syntactic policy checks can
+and cannot catch without estimating a population error rate.
+
+The examples document use by the author, including a separate companion
+hardware-in-the-loop benchmark archive exercising ClaimGate and RO-Crate 1.1
+([10.5281/zenodo.25585554](https://doi.org/10.5281/zenodo.25585554)). Their
+immediate value to external researchers is a reproducible reference for
+auditing paired simulation claims and testing new adapters against known pass,
+fail, and boundary cases. The release prepared for review is version 0.3.0b37,
+tracked under the Zenodo concept DOI
+([10.5281/zenodo.20336664](https://doi.org/10.5281/zenodo.20336664); latest
+archived cut 0.3.0b36 is
+[10.5281/zenodo.25490517](https://doi.org/10.5281/zenodo.25490517)).
 
 # AI usage disclosure
 
-The author used Grok and the Grok Bot environment (xAI), Claude (Anthropic),
-ChatGPT (OpenAI), and Google Antigravity during development. Model versions
-varied across sessions. Assistance included code generation, refactoring,
-test scaffolding, documentation, and work on the companion Arduino library
-and web panel. ChatGPT also assisted with drafting and revising this paper.
-The author made the core design decisions, including the separation of the
-auditor from the simulator and the choice of controls. The author reviewed,
-edited, and validated the AI-assisted outputs. Verification included code
-inspection, automated tests, and checks of the manuscript against the
-recorded experiments. The author did not use conversational AI to interact
-with JOSS editors or reviewers.
+The author used generative AI assistants across four tool families during
+development: Grok and the Grok Bot environment (xAI), Claude (Anthropic),
+ChatGPT (OpenAI), and Google Antigravity. Specific minor model versions were
+not logged per session across earlier development phases. AI assistance covered
+code generation, refactoring, test scaffolding, documentation edits, companion
+Arduino/web tooling, and manuscript drafting and revision (ChatGPT and Grok
+Bot). The author originated the core architecture and scientific invariants—
+including decoupling ClaimGate from the simulator, specifying the 0--5 evidence
+ladder and blocking rules, designing the paired control hierarchy in HE01 and
+HE02, and preserving negative and boundary results—and independently reviewed,
+edited, and verified all code, automated tests, citations, and manuscript
+numbers against repository artifacts. The author did not use conversational AI
+to interact with JOSS editors or reviewers.
 
 # Acknowledgements
 

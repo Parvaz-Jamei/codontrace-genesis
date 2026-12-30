@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 from copy import deepcopy
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -81,7 +82,7 @@ def test_rocrate_export_from_he01_bundle_contains_required_prov_graph(tmp_path: 
     assert root["prov:wasGeneratedBy"] == {"@id": "#he01-v7"}
     assert root["prov:wasAttributedTo"] == {"@id": "#software"}
 
-    props = {item["name"]: item["value"] for item in root["additionalProperty"]}
+    props = _resolve_additional_properties(metadata, root)
     assert props["config_digest"] == bundle.config_digest
     assert props["seeds"] == list(bundle.seeds)
     assert props["achieved_claim_level"] == 4
@@ -141,3 +142,19 @@ def test_rocrate_includes_preregistration_entity_and_rejects_corrupt_graph() -> 
     bad_graph["@graph"] = [n for n in bad_graph["@graph"] if n["@id"] != "#prereg-check"]
     with pytest.raises(ConfigurationError, match="prov:wasGeneratedBy"):
         validate_rocrate_metadata(bad_graph)
+
+
+def _resolve_additional_properties(payload: dict[str, Any], root: dict[str, Any]) -> dict[str, Any]:
+    """Map root additionalProperty @id references to their top-level PropertyValue entities.
+
+    RO-Crate 1.1 flattened JSON-LD keeps every PropertyValue as a direct child of
+    @graph, so the root dataset only stores {"@id": ...} references.
+    """
+    by_id = {node["@id"]: node for node in payload["@graph"]}
+    resolved = {}
+    for ref in root["additionalProperty"]:
+        assert set(ref) == {"@id"}, ref
+        entity = by_id[ref["@id"]]
+        assert entity["@type"] == "PropertyValue"
+        resolved[entity["name"]] = entity["value"]
+    return resolved

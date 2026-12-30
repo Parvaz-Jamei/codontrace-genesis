@@ -2,9 +2,16 @@
 
 ## Unreleased
 
+## [0.3.0b37] — 2026-12-27
+
+### ClaimGate, provenance, and JOSS paper preparation
+- **ClaimGate statistical hardening:** enforce the exact discrete two-sided paired sign-flip floor (`2 / 2**k` over nonzero paired deltas via `math.frexp`), cap approximate test labels (and unrecognized non-empty labels at small `n` where `2 / 2**n >= 0.05`) at level 1, reject all-zero or malformed evidence digests, and refresh `docs/claimgate/ladder_validation.json` and `docs/claimgate/test_snapshot.json`.
+- **Hardware provenance & archival staging:** tighten `McuProvenance` validation, general hardware-in-the-loop bundle adapter bounds, and multi-file Zenodo deposit staging.
+- **JOSS manuscript update:** update `paper/paper.md`, `paper/paper.bib`, and `paper/SUBMITTING.md` for `0.3.0b37` (date `27 December 2026`, RO-Crate 1.1 `--export-jsonld` citation, ClaimGate hardening summary, `McuProvenance`/HIL wording, and Zenodo concept DOI `10.5281/zenodo.20336664`).
+
 ## [0.3.0b36] — 2026-12-21
 
-Development after v0.3.0b35. This tag does not replace the JOSS review version. The paper still reviews 0.3.0b35 (Zenodo 10.5281/zenodo.25433064). This version has no archive DOI of its own yet.
+Development after v0.3.0b35. Archived on Zenodo as `10.5281/zenodo.25490517` (concept DOI `10.5281/zenodo.20336664`); the JOSS review target was subsequently advanced to `0.3.0b37`.
 
 - Engine integrity stays fail-closed. Staged exogenous inputs are checked before they touch the live world. Resource amounts reject booleans and non-finite values. An interrupted step does not keep the previous generation result.
 - The source-digest walk skips a cache directory that disappears mid-walk. Hypothesis caches were never part of the digest.

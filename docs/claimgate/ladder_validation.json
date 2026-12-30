@@ -7,7 +7,9 @@
     {
       "auditor_level": 4,
       "bundle_digest": "e7425248f9d2f7724908341960b9fffb554678ac528b4d9c9aaeb0eb3e88ec80",
-      "missing_for_next": ["archived_artifact_or_doi"],
+      "missing_for_next": [
+        "archived_artifact_or_doi"
+      ],
       "pack_id": "reference",
       "paper_label": "reference",
       "paper_table3_level": 4,
@@ -17,7 +19,9 @@
     {
       "auditor_level": 1,
       "bundle_digest": "794df633dce243027c388f28fa867308fa27289dfe14b895466b4503c5707edb",
-      "missing_for_next": ["consistent_measured_difference"],
+      "missing_for_next": [
+        "consistent_measured_difference"
+      ],
       "pack_id": "identical_arms",
       "paper_label": "expected",
       "paper_table3_level": 1,
@@ -27,7 +31,9 @@
     {
       "auditor_level": 1,
       "bundle_digest": "888dbe77d8738333ac39edc1ce42ba883e1532d98736366218988953b2d75bd4",
-      "missing_for_next": ["consistent_measured_difference"],
+      "missing_for_next": [
+        "consistent_measured_difference"
+      ],
       "pack_id": "zero_width_ci",
       "paper_label": "expected",
       "paper_table3_level": 1,
@@ -37,7 +43,10 @@
     {
       "auditor_level": 1,
       "bundle_digest": "5052d49893746ac091b3022044928861c5d0e26f7fab39b2f2170c2b523a4162",
-      "missing_for_next": ["consistent_measured_difference", "paired_comparison"],
+      "missing_for_next": [
+        "consistent_measured_difference",
+        "paired_comparison"
+      ],
       "pack_id": "no_paired_comparison",
       "paper_label": "expected",
       "paper_table3_level": 1,
@@ -47,7 +56,9 @@
     {
       "auditor_level": 2,
       "bundle_digest": "2a9eda7e8f1012c52d6d673b5ec29583534cdf895302d0822762c02674d2c263",
-      "missing_for_next": ["replay_audit"],
+      "missing_for_next": [
+        "replay_audit"
+      ],
       "pack_id": "no_replay",
       "paper_label": "expected",
       "paper_table3_level": 2,
@@ -57,7 +68,9 @@
     {
       "auditor_level": 2,
       "bundle_digest": "8004a79f24e274607ce1b07eae329f4d0217b301be6776f808af1066be485dc2",
-      "missing_for_next": ["artifact_completeness"],
+      "missing_for_next": [
+        "artifact_completeness"
+      ],
       "pack_id": "empty_limitations",
       "paper_label": "expected",
       "paper_table3_level": 2,
@@ -67,7 +80,9 @@
     {
       "auditor_level": 4,
       "bundle_digest": "31f6f570be55c0e50a6b4703f607ca2b930fa2559c889b31bdf212907e93c076",
-      "missing_for_next": ["archived_artifact_or_doi"],
+      "missing_for_next": [
+        "archived_artifact_or_doi"
+      ],
       "pack_id": "placeholder_digest",
       "paper_label": "mismatch",
       "paper_table3_level": 4,
@@ -77,7 +92,9 @@
     {
       "auditor_level": 3,
       "bundle_digest": "25e8b5eb416e6c3929e087332dda036adc14c1b853675b981d4c86556be911bb",
-      "missing_for_next": ["seed_count_ge_16"],
+      "missing_for_next": [
+        "seed_count_ge_16"
+      ],
       "pack_id": "three_seeds",
       "paper_label": "needs_definition",
       "paper_table3_level": 3,
@@ -87,7 +104,9 @@
     {
       "auditor_level": 4,
       "bundle_digest": "968ae4258fec3c526ffa63aea2baa15b417ffefbd3c176394a06da8f9814d188",
-      "missing_for_next": ["archived_artifact_or_doi"],
+      "missing_for_next": [
+        "archived_artifact_or_doi"
+      ],
       "pack_id": "drop_confirmatory_keep_sensitivity_role",
       "paper_label": "mismatch",
       "paper_table3_level": 4,

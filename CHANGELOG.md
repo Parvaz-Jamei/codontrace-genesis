@@ -2,12 +2,23 @@
 
 ## Unreleased
 
-## [0.3.0b37] — 2026-12-27
+## [0.3.0b37] — 2026-12-31
 
 ### ClaimGate, provenance, and JOSS paper preparation
 - **ClaimGate statistical hardening:** enforce the exact discrete two-sided paired sign-flip floor (`2 / 2**k` over nonzero paired deltas via `math.frexp`), cap approximate test labels (and unrecognized non-empty labels at small `n` where `2 / 2**n >= 0.05`) at level 1, reject all-zero or malformed evidence digests, and refresh `docs/claimgate/ladder_validation.json` and `docs/claimgate/test_snapshot.json`.
 - **Hardware provenance & archival staging:** tighten `McuProvenance` validation, general hardware-in-the-loop bundle adapter bounds, and multi-file Zenodo deposit staging.
 - **JOSS manuscript update:** update `paper/paper.md`, `paper/paper.bib`, and `paper/SUBMITTING.md` for `0.3.0b37` (date `27 December 2026`, RO-Crate 1.1 `--export-jsonld` citation, ClaimGate hardening summary, `McuProvenance`/HIL wording, and Zenodo concept DOI `10.5281/zenodo.20336664`).
+
+### Generic diagnostics and line framing
+- Add `codontrace.claimgate.zero_failure`: standard-library zero-failure upper bounds (exact, effective-sample, rule-of-three, anytime-valid, and tolerance-limit forms), AR(1) and cluster effective sample sizes, lag-1 autocorrelation with bias correction, a two-sided tabular CUSUM with mask, reset, and episode options, an exact McNemar test, and a Gaussian detectability frontier. The module has no engine imports and draws no random numbers.
+- Refine the CUSUM: optional reset when a masked interval ends, optional freezing of the accumulator while masked, and lag-1 autocorrelation over contiguous clean pairs only, clamped to +/-(1 - 1e-9) on gappy series.
+- Add `codontrace.swarm.transport.line_frame`: CRC-16/CCITT-FALSE line framing and strict parsing for serial and stream transports.
+
+### Provenance, documentation, and repository hygiene
+- Write RO-Crate `additionalProperty` values as top-level `PropertyValue` entities.
+- Add `docs/API_REFERENCE.md` and link it from `README.md` and `docs/api.md`.
+- Add `.mailmap` to unify author identities.
+- Show `0.3.0b37` as the console release identity.
 
 ## [0.3.0b36] — 2026-12-21
 
